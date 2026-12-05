@@ -811,7 +811,7 @@ def level1():
     L.hole(117, 118)
     L.beers(119, 9, 3)
     # ---- le rond-point (decor au premier arriere-plan)
-    L.roundabout = 136
+    L.roundabout = 145
     L.plat(128, 7, 3)
     L.beers(128, 6, 3)
     L.e("pigeon", 133)
@@ -1248,46 +1248,68 @@ class Popup:
 
 
 def draw_roundabout(surf, sx, gy, t, font):
-    """Rond-point du premier arriere-plan, avec sa sculpture jaune en spirale."""
-    # ilot de verdure et bordure rouge/blanc
-    pygame.draw.ellipse(surf, (60, 120, 55), (sx - 70, gy - 16, 140, 22))
-    pygame.draw.ellipse(surf, (85, 150, 70), (sx - 64, gy - 14, 128, 16))
-    for i in range(24):
-        a = math.pi * i / 23
-        x = sx - math.cos(a) * 70
-        y = gy - 5 - math.sin(a) * 11
-        pygame.draw.rect(surf, (220, 40, 40) if i % 2 else (245, 245, 245), (x - 2, y - 1, 5, 3))
-    rnd = random.Random(5)
-    for _ in range(18):
-        fx = sx + rnd.randint(-55, 55)
-        fy = gy - 12 + rnd.randint(0, 8)
-        pygame.draw.rect(surf, rnd.choice([(240, 200, 40), (230, 60, 60), (250, 250, 250)]), (fx, fy, 2, 2))
-    # socle
-    pygame.draw.rect(surf, (150, 150, 158), (sx - 12, gy - 34, 24, 22))
-    pygame.draw.rect(surf, (185, 185, 192), (sx - 12, gy - 34, 24, 3))
-    pygame.draw.rect(surf, (110, 110, 118), (sx - 12, gy - 14, 24, 2))
-    # sculpture : grande spirale jaune a taches noires
+    """Rond-point de Charleroi, d'apres la photo : rocher gris, fontaines, muret blanc,
+    panneaux de direction, et la sculpture jaune a taches noires au sommet."""
+    # grand reverbere derriere
+    lx = sx + 44
+    pygame.draw.line(surf, (150, 155, 165), (lx, gy - 6), (lx, gy - 150), 3)
+    pygame.draw.line(surf, (150, 155, 165), (lx, gy - 150), (lx - 10, gy - 154), 2)
+    pygame.draw.rect(surf, (230, 230, 220), (lx - 14, gy - 156, 6, 3))
+    # bassin + jets d'eau tout autour du rocher
+    pygame.draw.ellipse(surf, (70, 110, 150), (sx - 58, gy - 22, 116, 18))
+    pygame.draw.ellipse(surf, (110, 160, 200), (sx - 52, gy - 20, 104, 12))
+    for k in range(9):
+        bx = sx - 48 + k * 12
+        h = 14 + (k % 3) * 4 + int(math.sin(t * 0.2 + k) * 2)
+        for d in range(0, h, 2):
+            u = d / float(h)
+            px = bx + (4 if k % 2 else -4) * u
+            surf.fill((210, 235, 250), (int(px), gy - 14 - d, 1, 2))
+        surf.fill((240, 250, 255), (bx - 1, gy - 15 - h, 3, 2))
+    # le rocher gris (socle a facettes)
+    rock = [(sx - 30, gy - 16), (sx - 34, gy - 40), (sx - 24, gy - 66), (sx - 8, gy - 78),
+            (sx + 10, gy - 76), (sx + 26, gy - 60), (sx + 32, gy - 36), (sx + 30, gy - 16)]
+    pygame.draw.polygon(surf, (125, 130, 138), rock)
+    pygame.draw.polygon(surf, (160, 166, 175), [(sx - 34, gy - 40), (sx - 24, gy - 66), (sx - 8, gy - 78),
+                                                 (sx - 4, gy - 52), (sx - 14, gy - 30)])
+    pygame.draw.polygon(surf, (98, 102, 112), [(sx + 10, gy - 76), (sx + 26, gy - 60), (sx + 32, gy - 36),
+                                                (sx + 30, gy - 16), (sx + 12, gy - 22), (sx + 6, gy - 50)])
+    for a, b in (((sx - 4, gy - 52), (sx + 6, gy - 50)), ((sx - 14, gy - 30), (sx + 12, gy - 22)),
+                 ((sx - 20, gy - 60), (sx - 10, gy - 44))):
+        pygame.draw.line(surf, (85, 88, 98), a, b)
+    pygame.draw.lines(surf, (60, 62, 70), True, rock, 1)
+    # cordes beiges drapees sur le rocher
+    for k, (y0, sag) in enumerate(((gy - 64, 10), (gy - 44, 12))):
+        pts = [(sx - 26 + i * 4, y0 + math.sin(math.pi * i / 13.0) * sag) for i in range(14)]
+        pygame.draw.lines(surf, (200, 180, 130), False, pts, 1)
+    # la sculpture : grande forme jaune a taches noires, enroulee en spirale
     pts = []
     for i in range(60):
         u = i / 59.0
-        r = 16 * (1 - u) + 3
-        a = u * 5.5 * math.pi + math.sin(t * 0.03) * 0.15
-        pts.append((sx + math.cos(a) * r, gy - 36 - u * 70 + math.sin(a) * 3))
-    pygame.draw.lines(surf, (120, 90, 10), False, pts, 6)
-    pygame.draw.lines(surf, (245, 205, 30), False, pts, 4)
-    for i in range(4, 60, 7):
+        r = 14 * (1 - u) + 3
+        a = u * 5.0 * math.pi + math.sin(t * 0.03) * 0.15
+        pts.append((sx + math.cos(a) * r, gy - 80 - u * 62 + math.sin(a) * 3))
+    pygame.draw.lines(surf, (120, 90, 10), False, pts, 7)
+    pygame.draw.lines(surf, (245, 205, 30), False, pts, 5)
+    for i in range(3, 60, 6):
         pygame.draw.circle(surf, (25, 20, 15), (int(pts[i][0]), int(pts[i][1])), 1)
-    # panneau "rond-point" (rond bleu a fleches) + plaque de nom
-    px = sx + 86
-    pygame.draw.line(surf, (90, 90, 95), (px, gy), (px, gy - 40), 2)
-    pygame.draw.circle(surf, (30, 90, 200), (px, gy - 46), 9)
-    pygame.draw.circle(surf, (250, 250, 250), (px, gy - 46), 9, 1)
-    for k in range(3):
-        a = t * 0.0 + k * 2 * math.pi / 3
-        a2 = a + 1.4
-        pygame.draw.arc(surf, (250, 250, 250), (px - 5, gy - 51, 10, 10), a, a2, 2)
+    # muret blanc en beton au premier plan + pelouse
+    pygame.draw.rect(surf, (80, 140, 60), (sx - 76, gy - 8, 152, 8))
+    pygame.draw.rect(surf, (235, 235, 228), (sx - 78, gy - 10, 156, 5))
+    pygame.draw.rect(surf, (190, 190, 185), (sx - 78, gy - 6, 156, 2))
+    # panneaux de direction (bleu et vert) a droite
+    px = sx + 84
+    pygame.draw.line(surf, (160, 165, 170), (px, gy), (px, gy - 50), 2)
+    for k, (label, col) in enumerate((("Centre", (30, 80, 170)), ("Bruxelles", (30, 120, 70)))):
+        img = font.render(label, False, (250, 250, 250))
+        r = img.get_rect(midleft=(px - 22, gy - 44 + k * 13))
+        pygame.draw.rect(surf, col, r.inflate(14, 4))
+        pygame.draw.rect(surf, (250, 250, 250), r.inflate(14, 4), 1)
+        surf.blit(img, r.move(4, 0))
+        pygame.draw.polygon(surf, (250, 250, 250), [(r.left - 4, r.centery), (r.left, r.centery - 3), (r.left, r.centery + 3)])
+    # plaque avec le nom du rond-point
     plate = font.render("Rond-point du Marsupilami", False, (20, 20, 30))
-    pr = plate.get_rect(midbottom=(px, gy - 57))
+    pr = plate.get_rect(midbottom=(sx - 92, gy - 4))
     pygame.draw.rect(surf, (250, 250, 245), pr.inflate(6, 4))
     pygame.draw.rect(surf, (30, 90, 200), pr.inflate(6, 4), 1)
     surf.blit(plate, pr)
