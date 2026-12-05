@@ -1247,7 +1247,7 @@ class Popup:
         self.life = 45
 
 
-def draw_roundabout(surf, sx, gy, t, font):
+def draw_roundabout(surf, sx, gy, t, font, art=None):
     """Rond-point de Charleroi, d'apres la photo : rocher gris, fontaines, muret blanc,
     panneaux de direction, et la sculpture jaune a taches noires au sommet."""
     # grand reverbere derriere
@@ -1282,17 +1282,32 @@ def draw_roundabout(surf, sx, gy, t, font):
     for k, (y0, sag) in enumerate(((gy - 64, 10), (gy - 44, 12))):
         pts = [(sx - 26 + i * 4, y0 + math.sin(math.pi * i / 13.0) * sag) for i in range(14)]
         pygame.draw.lines(surf, (200, 180, 130), False, pts, 1)
-    # la sculpture : grande forme jaune a taches noires, enroulee en spirale
-    pts = []
-    for i in range(60):
-        u = i / 59.0
-        r = 14 * (1 - u) + 3
-        a = u * 5.0 * math.pi + math.sin(t * 0.03) * 0.15
-        pts.append((sx + math.cos(a) * r, gy - 80 - u * 62 + math.sin(a) * 3))
-    pygame.draw.lines(surf, (120, 90, 10), False, pts, 7)
-    pygame.draw.lines(surf, (245, 205, 30), False, pts, 5)
-    for i in range(3, 60, 6):
-        pygame.draw.circle(surf, (25, 20, 15), (int(pts[i][0]), int(pts[i][1])), 1)
+    # la statue : le heros au mulet, une biere levee, et sa longue queue jaune a taches
+    # noires qui s'enroule en spirale derriere lui
+    if art is not None:
+        top = gy - 77
+        pts = []
+        for i in range(70):
+            u = i / 69.0
+            r = 4 + 14 * u
+            a = u * 4.6 * math.pi + math.sin(t * 0.03) * 0.12
+            pts.append((sx - 12 - u * 6 + math.cos(a) * r, top - 14 - u * 44 + math.sin(a) * 4))
+        pygame.draw.lines(surf, (120, 90, 10), False, pts, 6)
+        pygame.draw.lines(surf, (245, 205, 30), False, pts, 4)
+        for i in range(4, 70, 6):
+            pygame.draw.circle(surf, (25, 20, 15), (int(pts[i][0]), int(pts[i][1])), 1)
+        hero = pygame.transform.scale(art.player[("stand", 1)], (32, 48))
+        hx, hy = sx - 16, top - 48
+        surf.blit(hero, (hx, hy))
+        draw_mullet(surf, hx + 4, hy + 10, -1, 0, 1.2)
+        # bras leve avec une biere
+        sh = (hx + 24, hy + 22)
+        hand = (hx + 34, hy + 4)
+        pygame.draw.line(surf, (35, 25, 25), sh, hand, 5)
+        pygame.draw.line(surf, (205, 30, 40), sh, ((sh[0] + hand[0]) // 2, (sh[1] + hand[1]) // 2), 3)
+        pygame.draw.line(surf, SKIN, ((sh[0] + hand[0]) // 2, (sh[1] + hand[1]) // 2), hand, 3)
+        mug = pygame.transform.scale(art.beer, (15, 15))
+        surf.blit(mug, (hand[0] - 4, hand[1] - 15))
     # muret blanc en beton au premier plan + pelouse
     pygame.draw.rect(surf, (80, 140, 60), (sx - 76, gy - 8, 152, 8))
     pygame.draw.rect(surf, (235, 235, 228), (sx - 78, gy - 10, 156, 5))
@@ -2353,7 +2368,7 @@ class Game:
         if self.roundabout_x is not None:
             rx = self.roundabout_x - camx
             if -160 < rx < W + 160:
-                draw_roundabout(surf, rx, gy, self.t, self.font_s)
+                draw_roundabout(surf, rx, gy, self.t, self.font_s, self.art)
         fx = self.flag_x - camx
         if -260 < fx < W + 90:
             draw_stadium(surf, fx, gy, self.t, self.font_s)
