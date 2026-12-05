@@ -1,2 +1,13 @@
-# tim_game
-Charleroi big ride
+# Mulet à Vélo — Charleroi
+
+Jeu rétro en 3 niveaux autour de Charleroi, jouable dans le navigateur :
+https://timgame-charleroi.vercel.app
+
+1. **Ville-Basse** — plateforme : bières, pigeons, rond-point, arrivée au stade.
+2. **Le Stade** — vu de dos, 3 voies : évite les jets de bière, les joueurs au sol et les ballons.
+3. **La Course des Terrils** — tape « bière » le plus vite possible pour gagner la course.
+
+## Contenu
+- `index.html`, `mulet.apk`, `mulet.tar.gz` : version web (pygame → WebAssembly avec pygbag).
+- `source/mulet_a_velo.py` : le jeu (lancer avec `python mulet_a_velo.py`, nécessite `pygame-ce`).
+- `source/build_web.py` : reconstruit la version web (`pip install pygbag`).
