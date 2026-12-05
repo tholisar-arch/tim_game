@@ -1976,6 +1976,16 @@ class Game:
                 self.sticker = None
         self.state = "splash" if self.sticker else "title"
         self.t = 0
+        if WEB:
+            # dans le navigateur, la page HTML affiche deja le logo pendant le chargement :
+            # on enchaine sans repartir du noir, puis on retire le logo HTML
+            if self.state == "splash":
+                self.t = 40
+            try:
+                import platform as web_platform
+                web_platform.window.document.getElementById("splash").style.display = "none"
+            except Exception:
+                pass
         self.camx = 0.0
         self.shake = 0
         self.flash = 0
