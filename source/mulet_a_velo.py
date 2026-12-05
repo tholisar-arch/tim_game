@@ -450,10 +450,12 @@ def draw_bike(surf, x, y, wheel_ang, facing=1, col=(200, 40, 40)):
 
 
 def draw_hat(surf, x, y, lean):
-    """Bonnet de nain rouge (base a gauche x, y = bas du bonnet)."""
+    """Bonnet de nain aux couleurs belges (base a gauche x, y = bas du bonnet)."""
     tip = (x + 6 + lean, y - 13)
-    pygame.draw.polygon(surf, (200, 25, 30), [(x, y), (x + 12, y), (tip[0] + 1, tip[1] + 2), tip])
-    pygame.draw.polygon(surf, (150, 15, 20), [(x + 7, y), (x + 12, y), (tip[0] + 1, tip[1] + 2)])
+    # trois bandes aux couleurs du drapeau belge : noir, jaune, rouge
+    for k, col in enumerate(((25, 25, 25), (250, 210, 20), (225, 30, 40))):
+        pygame.draw.polygon(surf, col, [(x + k * 4, y), (x + k * 4 + 4, y), (tip[0] + 1, tip[1] + 1), tip])
+    pygame.draw.polygon(surf, (10, 10, 10), [(x, y), (x + 12, y), (tip[0] + 1, tip[1] + 1), tip], 1)
     pygame.draw.rect(surf, (240, 235, 225), (x - 1, y - 1, 14, 3))
     pygame.draw.circle(surf, (250, 250, 250), tip, 2)
 
