@@ -1378,7 +1378,7 @@ class LaneStage:
     LENGTH = 14000
     name = "Niveau 2 - Le Stade"
     tips = ["Gauche / Droite : changer de voie    Haut / Espace : sauter",
-            "Évite les jets de bière ! Saute les ballons et les joueurs au sol."]
+            "Saute ou évite les jets de bière, les ballons et les joueurs au sol !"]
 
     def __init__(self, game):
         self.g = game
@@ -1481,11 +1481,11 @@ class LaneStage:
             self.lane = min(2, self.lane + 1)
         self.lx += clamp(self.lane - self.lx, -0.15, 0.15)
         if inp.jump_pressed and self.jump_h == 0:
-            self.jump_v = 5.0
+            self.jump_v = 5.8
             self.g.audio.play("jump")
         if self.jump_h > 0 or self.jump_v > 0:
             self.jump_h += self.jump_v
-            self.jump_v -= 0.3
+            self.jump_v -= 0.26
             if self.jump_h <= 0:
                 self.jump_h = self.jump_v = 0.0
         if self.inv:
@@ -1510,7 +1510,8 @@ class LaneStage:
                 self.g.add_beer(1)
                 self.pops.append(["+1", CX + (self.lx - 1) * LANE_W, PY - 70, 30])
             elif o["kind"] == "jet":
-                self.hit("jet")
+                if self.jump_h < 12:  # on peut sauter par-dessus la flaque / le jet
+                    self.hit("jet")
             elif self.jump_h < 10:
                 self.hit(o["kind"])
         self.objs = [o for o in self.objs if o["at"] - self.dist > -60 and not o.get("taken")]
@@ -2800,6 +2801,23 @@ def selftest():
     for _ in range(120):
         g.update(Input())
     assert g.lives == 2 and g.kind == "lanes" and g.state == "intro", (g.lives, g.state)
+    # niveau 2 : sauter au bon moment passe au-dessus d'un jet de biere
+    g.lives = 3
+    g.load_level(1)
+    g.state = "play"
+    st2 = g.stage
+    st2.next_row = 1e9
+    st2.objs = [{"kind": "jet", "lane": 1, "at": st2.dist + 60, "done": False, "ph": 0, "side": 1}]
+    hearts = st2.hearts
+    jumped = False
+    for _ in range(60):
+        inp = Input()
+        z = st2.objs[0]["at"] - st2.dist if st2.objs else 0
+        if not jumped and z < 45:
+            inp.jump_pressed = True
+            jumped = True
+        g.update(inp)
+    assert st2.hearts == hearts, "le saut aurait du passer au-dessus du jet"
     # niveau 3 : une faute ralentit sans arreter
     g.load_level(2)
     g.state = "play"
