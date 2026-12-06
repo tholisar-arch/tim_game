@@ -1797,9 +1797,12 @@ def draw_stadium(surf, gx, gy, t, font):
     # drapeaux zebres sur le toit
     for fx in (left + 60, left + 150, left + 240):
         pygame.draw.line(surf, (200, 200, 205), (fx, gy - 122), (fx, gy - 140), 1)
-        wave = int(math.sin(t * 0.15 + fx) * 2)
-        for k in range(3):
-            pygame.draw.rect(surf, (20, 20, 20) if k % 2 else (245, 245, 245), (fx + 1, gy - 140 + k * 3 + wave * (k == 2), 12, 3))
+        # drapeau zebre noir et blanc, bandes verticales, qui ondule au vent
+        for k in range(6):
+            wave = int(math.sin(t * 0.15 + fx + k * 0.6) * k * 0.4)
+            col = (20, 20, 20) if k % 2 else (245, 245, 245)
+            pygame.draw.rect(surf, col, (fx + 1 + k * 2, gy - 140 + wave, 2, 10))
+        pygame.draw.rect(surf, (20, 20, 20), (fx + 1, gy - 140, 1, 10))
 
 
 # ================================================================== NIVEAU 2 : LE STADE (3 voies, vu de dos)
