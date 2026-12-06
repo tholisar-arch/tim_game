@@ -1891,9 +1891,20 @@ def draw_roundabout(surf, sx, gy, t, font, art=None):
         pygame.draw.ellipse(surf, yel_dk, (sx - 14, top - 41, 28, 37))
         pygame.draw.ellipse(surf, yel, (sx - 13, top - 40, 26, 35))
         pygame.draw.ellipse(surf, belly, (sx - 8, top - 33, 16, 24))
+        # t-shirt zebre noir et blanc (bandes verticales), coupe a la forme du corps
+        shirt = pygame.Surface((26, 35), pygame.SRCALPHA)
+        for zx in range(0, 26, 3):
+            shirt.fill((245, 245, 245) if (zx // 3) % 2 == 0 else (22, 22, 24), (zx, 0, 3, 35))
+        mask = pygame.Surface((26, 35), pygame.SRCALPHA)
+        pygame.draw.ellipse(mask, (255, 255, 255, 255), (0, 0, 26, 35))
+        shirt.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+        surf.blit(shirt, (sx - 13, top - 40), pygame.Rect(0, 0, 26, 24))
+        pygame.draw.line(surf, (22, 22, 24), (sx - 11, top - 17), (sx + 11, top - 17), 1)
         # bras gauche sur la hanche
         pygame.draw.line(surf, yel_dk, (sx - 11, top - 32), (sx - 17, top - 22), 5)
         pygame.draw.line(surf, yel, (sx - 11, top - 32), (sx - 17, top - 22), 3)
+        pygame.draw.line(surf, (245, 245, 245), (sx - 11, top - 32), (sx - 13, top - 29), 4)
+        pygame.draw.line(surf, (22, 22, 24), (sx - 12, top - 31), (sx - 12, top - 29), 1)
         # le mulet, derriere la tete
         pygame.draw.polygon(surf, hair_dk, [(sx - 9, top - 60), (sx - 18, top - 46), (sx - 15, top - 34), (sx - 6, top - 40),
                                             (sx - 2, top - 52)])
@@ -1923,6 +1934,9 @@ def draw_roundabout(surf, sx, gy, t, font, art=None):
         hand = (sx + 19, top - 58)
         pygame.draw.line(surf, yel_dk, sh, hand, 5)
         pygame.draw.line(surf, yel, sh, hand, 3)
+        slv = (sh[0] + (hand[0] - sh[0]) * 0.22, sh[1] + (hand[1] - sh[1]) * 0.22)
+        pygame.draw.line(surf, (245, 245, 245), sh, slv, 5)
+        pygame.draw.line(surf, (22, 22, 24), (sh[0] + 1, sh[1] - 1), (slv[0] + 1, slv[1]), 1)
         pygame.draw.circle(surf, yel, hand, 3)
         mug = pygame.transform.scale(art.beer, (15, 15))
         surf.blit(mug, (hand[0] - 4, hand[1] - 15))
