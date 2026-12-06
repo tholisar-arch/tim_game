@@ -7,6 +7,7 @@ https://timgame-charleroi.vercel.app
 2. **Le Stade** — vu de dos, 3 voies : évite les jets de bière, les joueurs au sol et les ballons.
 3. **La Course des Terrils** — tape « bière » le plus vite possible pour gagner la course.
 4. **Bois du Cazier** — la mine : chauves-souris, rats, galeries à pied et à vélo, jusqu'à la cage de remontée.
+5. **Chez Robert la frite** — la friterie : double cuisson à la belge (1er bain blond, repos, 2e bain doré), sauces et clients qui font la file sous la pluie.
 
 ## Contenu
 - `index.html`, `mulet.apk`, `mulet.tar.gz` : version web (pygame → WebAssembly avec pygbag).

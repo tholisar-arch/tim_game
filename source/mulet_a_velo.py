@@ -585,16 +585,16 @@ def draw_mullet(surf, x, y, dirx, t, wind):
         pygame.draw.lines(surf, HAIR if i % 2 else HAIR_DK, False, pts, 2)
 
 
-def draw_back_rider(surf, cx, by, t, pedal):
-    """Le heros vu de dos sur son velo (bas centre = cx, by)."""
+def draw_back_rider(surf, cx, by, t, pedal, bike=True):
+    """Le heros vu de dos, sur son velo ou debout (bas centre = cx, by)."""
     k = (30, 22, 20)
-    # roue arriere vue de dos
-    pygame.draw.ellipse(surf, (20, 20, 22), (cx - 4, by - 21, 8, 21))
-    pygame.draw.ellipse(surf, (95, 95, 100), (cx - 2, by - 19, 4, 17))
-    pygame.draw.line(surf, (200, 40, 40), (cx, by - 26), (cx, by - 18), 3)
+    if bike:  # roue arriere vue de dos
+        pygame.draw.ellipse(surf, (20, 20, 22), (cx - 4, by - 21, 8, 21))
+        pygame.draw.ellipse(surf, (95, 95, 100), (cx - 2, by - 19, 4, 17))
+        pygame.draw.line(surf, (200, 40, 40), (cx, by - 26), (cx, by - 18), 3)
     # jambes qui pedalent (les mollets bien visibles)
     for side, sgn in ((-1, 1), (1, -1)):
-        lift = int((math.sin(pedal) * sgn + 1) * 4)
+        lift = int((math.sin(pedal) * sgn + 1) * 4) if bike else 0
         lx = cx + side * 8 - 3
         top = by - 30 - lift
         pygame.draw.rect(surf, k, (lx - 1, top - 1, 8, 15))
@@ -2443,16 +2443,439 @@ class RaceStage:
             g.text(surf, msg, g.font_m, CX, 60, (255, 230, 80) if self.result == 1 else (255, 120, 120), center=True)
 
 
+# ================================================================== NIVEAU 5 : CHEZ ROBERT LA FRITE
+SAUCES = [("Mayo", (250, 240, 190)), ("Andalouse", (240, 140, 60)), ("Samouraï", (225, 70, 40)),
+          ("Ketchup", (190, 25, 30))]
+FRY_X = [W // 2 - 104, W // 2, W // 2 + 104]
+BATH_TOP, BATH_BOT = 128, 168
+WIN1 = (60, 80)    # fenetre du 1er bain (frites blondes)
+WIN2 = (65, 84)    # fenetre du 2e bain (frites dorees)
+
+
+def fry_color(stage, cook):
+    """Couleur des frites selon la cuisson."""
+    raw, pale, gold, brown, burnt = (246, 236, 182), (238, 214, 130), (226, 168, 48), (150, 88, 28), (45, 35, 28)
+
+    def mix(a, b, u):
+        u = clamp(u, 0.0, 1.0)
+        return tuple(int(a[i] + (b[i] - a[i]) * u) for i in range(3))
+    if stage == "brule":
+        return burnt
+    if stage in ("bain1",):
+        return mix(raw, pale, cook / 75.0) if cook < 100 else mix(pale, burnt, (cook - 100) / 18.0)
+    if stage in ("bain2", "pret"):
+        if cook < 75:
+            return mix(pale, gold, cook / 75.0)
+        return mix(gold, brown, (cook - 75) / 25.0) if cook < 100 else mix(brown, burnt, (cook - 100) / 18.0)
+    return pale
+
+
+class FritesStage:
+    name = "Niveau 5 - Chez Robert la frite"
+    tips = ["Gauche/Droite : panier   Bas : plonger   Haut : sortir",
+            "1er bain blond, repos, 2e bain doré ! Sauce 1-4, ESPACE : servir"]
+    GOAL = 8
+    TIME = 150 * FPS
+    MAX_ANGRY = 4
+
+    def __init__(self, game):
+        self.g = game
+        self.t = 0
+        self.sel = 1
+        self.hx = float(FRY_X[1])
+        self.sauce = 0
+        self.rnd = random.Random(12)
+        self.baskets = [{"st": "vide", "cook": 0.0, "rest": 0.0, "q1": None, "rest_ok": True} for _ in range(3)]
+        self.ready = []
+        self.queue = [self.new_customer() for _ in range(3)]
+        for i, c in enumerate(self.queue):
+            c["x"] = W // 2 - 70 + i * 42
+        self.next_cust = 4 * FPS
+        self.served = 0
+        self.angry = 0
+        self.timer = self.TIME
+        self.pops = []
+        self.parts = []
+        self.end = 0
+        self.result = None
+        self.rnd = random.Random(12)
+        self.rain = [(random.randint(0, W), random.randint(0, 200)) for _ in range(70)]
+        self.bg_back, self.bg_front = self._make_bg(game.font_s, game.font_sign)
+
+    # -------------------------------------------------- decor fixe
+    def _make_bg(self, small, big):
+        back = pygame.Surface((W, H))
+        back.fill((16, 16, 18))
+        wx0, wy0, wx1, wy1 = 18, 24, W - 18, 96
+        for y in range(wy0, wy1):  # ciel gris et pluvieux
+            k = (y - wy0) / float(wy1 - wy0)
+            pygame.draw.line(back, (int(150 + 35 * k), int(154 + 31 * k), int(162 + 26 * k)), (wx0, y), (wx1, y))
+        pygame.draw.rect(back, (150, 72, 52), (wx0, 50, wx1 - wx0, 14))  # muret de briques en face
+        for y in range(50, 64, 4):
+            pygame.draw.line(back, (120, 56, 40), (wx0, y), (wx1, y))
+        pygame.draw.rect(back, (85, 120, 60), (wx0, 46, 90, 5))
+        pygame.draw.line(back, (90, 92, 100), (W - 64, 26), (W - 64, 66), 3)  # poteau
+        for y in range(64, wy1):  # paves jaunes en arete de poisson
+            k = (y - 64) / float(wy1 - 64)
+            col = (int(176 + 20 * k), int(140 + 16 * k), int(58 + 8 * k))
+            pygame.draw.line(back, col, (wx0, y), (wx1, y))
+        for y in range(66, wy1, 5):
+            off = (y // 5) % 2 * 6
+            for x in range(wx0 + off, wx1, 12):
+                pygame.draw.line(back, (150, 115, 45), (x, y), (x + 6, y + 4))
+        # auvent noir et toit en tuiles au-dessus de l'ouverture
+        pygame.draw.rect(back, (12, 12, 14), (0, 0, W, wy0))
+        for x in range(0, W, 10):
+            pygame.draw.line(back, (40, 42, 48), (x, 0), (x + 6, wy0 - 4))
+        pygame.draw.rect(back, (28, 28, 32), (0, wy0 - 4, W, 4))
+        # enseigne en arc, facon friterie
+        cx = W // 2 + 70
+        pygame.draw.ellipse(back, (14, 14, 16), (cx - 62, -30, 124, 78))
+        pygame.draw.ellipse(back, (230, 230, 230), (cx - 62, -30, 124, 78), 1)
+        name = big.render("Robert", False, (245, 245, 245))
+        back.blit(name, name.get_rect(center=(cx, 18)))
+        sub = small.render("LA FRITE DEPUIS 1952", False, (230, 230, 230))
+        back.blit(sub, sub.get_rect(center=(cx, 34)))
+        txt = small.render("LA VRAIE FRITE BELGE", False, (240, 240, 240))
+        pygame.draw.rect(back, (14, 14, 16), (wx0, wy0, txt.get_width() + 12, 14))
+        back.blit(txt, (wx0 + 6, wy0 + 1))
+        pygame.draw.rect(back, (50, 52, 58), (wx0 - 2, wy0, 2, wy1 - wy0))
+        pygame.draw.rect(back, (50, 52, 58), (wx1, wy0, 2, wy1 - wy0))
+        front = pygame.Surface((W, H), pygame.SRCALPHA)
+        # comptoir inox
+        pygame.draw.rect(front, (190, 195, 202), (0, 96, W, 8))
+        pygame.draw.line(front, (235, 238, 242), (0, 96), (W, 96))
+        pygame.draw.rect(front, (118, 122, 130), (0, 104, W, 10))
+        # friteuse inox avec trois bains d'huile
+        pygame.draw.rect(front, (140, 145, 152), (8, 114, W - 16, H - 114))
+        pygame.draw.rect(front, (175, 180, 188), (8, 114, W - 16, 3))
+        for x in FRY_X:
+            pts = [(x - 44, BATH_TOP), (x + 44, BATH_TOP), (x + 50, BATH_BOT), (x - 50, BATH_BOT)]
+            pygame.draw.polygon(front, (98, 102, 110), [(p[0] + (-3 if i in (0, 3) else 3), p[1] + (-3 if i < 2 else 3))
+                                                        for i, p in enumerate(pts)])
+            pygame.draw.polygon(front, (122, 84, 18), pts)
+            pygame.draw.line(front, (200, 150, 50), pts[0], pts[1], 1)
+        for x in range(30, W - 30, 40):  # boutons du thermostat
+            pygame.draw.circle(front, (60, 62, 68), (x, 190), 4)
+            pygame.draw.circle(front, (220, 60, 40), (x, 190), 1)
+        return back, front
+
+    # -------------------------------------------------- logique
+    def new_customer(self):
+        r = self.rnd
+        return {"sauce": r.randrange(4), "pat": 1.0,
+                "col": r.choice([(70, 72, 80), (40, 42, 48), (120, 130, 150), (150, 40, 40), (60, 90, 140), (200, 200, 205)]),
+                "hood": r.random() < 0.6, "pants": r.choice([(40, 50, 80), (30, 30, 34), (150, 140, 120)]),
+                "skin": r.choice([SKIN, (205, 160, 120), (150, 105, 75)]), "x": W + 20.0}
+
+    def pop(self, text, x, y, col=(255, 230, 90)):
+        self.pops.append([text, x, y, 60, col])
+
+    def serve(self):
+        portion = self.ready.pop(0)
+        c = self.queue.pop(0)
+        g = self.g
+        x = W // 2
+        if portion["q1"] == "cru" or portion["q2"] == "cru":
+            self.pop("C'est cru, fieu !", x, 70, (255, 120, 120))
+            g.audio.play("wrong")
+        elif portion["q2"] == "trop" or portion["q1"] == "trop":
+            self.pop("C'est trop cuit !", x, 70, (255, 120, 120))
+            g.audio.play("wrong")
+        elif self.sauce != c["sauce"]:
+            self.pop("Pas la bonne sauce...", x, 70, (255, 160, 100))
+            g.audio.play("wrong")
+        else:
+            self.served += 1
+            if portion["rest_ok"]:
+                self.pop("Une frite comme chez Robert ! +3", x, 70)
+                g.add_beer(3)
+            else:
+                self.pop("Bonnes frites ! +1", x, 70)
+                g.add_beer(1)
+            for _ in range(12):
+                self.parts.append([x, 60, random.uniform(-2, 2), random.uniform(-3, -1), 30, (255, 220, 80)])
+
+    def update(self, inp):
+        g = self.g
+        self.t += 1
+        for p in self.parts:
+            p[0] += p[2]
+            p[1] += p[3]
+            p[3] += 0.12
+            p[4] -= 1
+        self.parts = [p for p in self.parts if p[4] > 0]
+        for p in self.pops:
+            p[2] -= 0.4
+            p[3] -= 1
+        self.pops = [p for p in self.pops if p[3] > 0]
+        if self.end:
+            self.end -= 1
+            return self.result if self.end == 0 else None
+        self.timer -= 1
+        # clients
+        self.next_cust -= 1
+        if self.next_cust <= 0 and len(self.queue) < 5:
+            self.queue.append(self.new_customer())
+            self.next_cust = self.rnd.randint(4 * FPS, 7 * FPS)
+        for i, c in enumerate(self.queue):
+            c["pat"] -= 1.0 / ((30 if i == 0 else 48) * FPS)
+            tx = W // 2 - 70 + i * 42
+            c["x"] += (tx - c["x"]) * 0.05
+        gone = [c for c in self.queue if c["pat"] <= 0]
+        if gone:
+            self.queue = [c for c in self.queue if c["pat"] > 0]
+            self.angry += len(gone)
+            g.audio.play("hurt")
+            self.pop("Trop long ! Il s'en va...", W // 2, 60, (255, 120, 120))
+        # commandes du joueur
+        if inp.left_pressed:
+            self.sel = max(0, self.sel - 1)
+        if inp.right_pressed:
+            self.sel = min(2, self.sel + 1)
+        self.hx += (FRY_X[self.sel] - self.hx) * 0.3
+        b = self.baskets[self.sel]
+        x = FRY_X[self.sel]
+        if inp.down_pressed:
+            if b["st"] == "vide":
+                b.update(st="bain1", cook=0.0, rest_ok=True)
+                g.audio.play("splash")
+                self.pop("Plouf ! 1er bain", x, 120, (255, 255, 255))
+            elif b["st"] == "repos":
+                b["rest_ok"] = b["rest"] >= 100
+                b.update(st="bain2", cook=0.0)
+                g.audio.play("splash")
+                self.pop("2e bain !" if b["rest_ok"] else "Pas assez reposé...", x, 120,
+                         (255, 255, 255) if b["rest_ok"] else (255, 160, 100))
+        if inp.up_pressed:
+            if b["st"] == "bain1":
+                c = b["cook"]
+                b["q1"] = "cru" if c < WIN1[0] else ("trop" if c > WIN1[1] else "ok")
+                b.update(st="repos", rest=0.0)
+                g.audio.play("stomp")
+                self.pop({"ok": "Blondes, parfait !", "cru": "Trop tôt !", "trop": "Trop tard !"}[b["q1"]], x, 120,
+                         (140, 255, 140) if b["q1"] == "ok" else (255, 160, 100))
+            elif b["st"] == "bain2":
+                c = b["cook"]
+                q2 = "cru" if c < WIN2[0] else ("trop" if c > WIN2[1] else "ok")
+                if len(self.ready) < 4:
+                    self.ready.append({"q1": b["q1"], "q2": q2, "rest_ok": b["rest_ok"], "cook": c})
+                    self.pop({"ok": "Dorées ! Au cornet", "cru": "Pas assez dorées...", "trop": "Trop cuites !"}[q2], x, 120,
+                             (140, 255, 140) if q2 == "ok" else (255, 160, 100))
+                b.update(st="vide", cook=0.0, q1=None)
+                g.audio.play("block")
+            elif b["st"] == "brule":
+                b.update(st="vide", cook=0.0, q1=None)
+                self.pop("À la poubelle !", x, 120, (255, 120, 120))
+                g.audio.play("block")
+        if inp.digit:
+            self.sauce = inp.digit - 1
+            g.audio.play("key")
+        if inp.space_pressed:
+            if not self.ready:
+                self.pop("Pas encore de frites prêtes !", W // 2, 90, (255, 255, 255))
+            elif not self.queue:
+                self.pop("Personne à servir", W // 2, 90, (255, 255, 255))
+            else:
+                self.serve()
+        # cuisson
+        for i, bk in enumerate(self.baskets):
+            bx = FRY_X[i]
+            if bk["st"] in ("bain1", "bain2"):
+                bk["cook"] += 100.0 / ((4.2 if bk["st"] == "bain1" else 3.4) * FPS)
+                if self.t % 3 == 0:
+                    self.parts.append([bx + random.uniform(-36, 36), random.uniform(BATH_TOP + 6, BATH_BOT - 4),
+                                       0, -0.4, 14, (250, 225, 140)])
+                if bk["cook"] >= 118:
+                    bk["st"] = "brule"
+                    g.audio.play("hurt")
+                    self.pop("Brûlé !!", bx, 120, (255, 90, 90))
+            elif bk["st"] == "repos":
+                bk["rest"] = min(100.0, bk["rest"] + 100.0 / (2.5 * FPS))
+            elif bk["st"] == "brule" and self.t % 4 == 0:
+                self.parts.append([bx + random.uniform(-20, 20), BATH_TOP, random.uniform(-0.3, 0.3), -0.8, 40, (60, 60, 64)])
+        # fin du service
+        if self.served >= self.GOAL:
+            self.result, self.end = "clear", 160
+            g.audio.play("crowd")
+            self.pop("Service terminé : bravo !", W // 2, 70)
+        elif self.timer <= 0 or self.angry >= self.MAX_ANGRY:
+            self.result, self.end = "dead", 160
+            g.audio.play("die")
+            self.pop("Trop de clients mécontents..." if self.angry >= self.MAX_ANGRY else "Fini le temps !",
+                     W // 2, 70, (255, 120, 120))
+        return None
+
+    # -------------------------------------------------- dessin
+    def draw_customer(self, surf, c, x, feet, sc, first):
+        h = int(44 * sc)
+        w = int(20 * sc)
+        top = feet - h
+        k = (25, 22, 22)
+        pygame.draw.rect(surf, c["pants"], (x - w // 2 + 2, top + int(h * 0.62), w - 4, int(h * 0.38)))
+        pygame.draw.rect(surf, k, (x - w // 2 - 1, top + int(h * 0.22) - 1, w + 2, int(h * 0.44) + 2), border_radius=3)
+        pygame.draw.rect(surf, c["col"], (x - w // 2, top + int(h * 0.22), w, int(h * 0.44)), border_radius=3)
+        r = max(3, int(7 * sc))
+        hc = (top + int(h * 0.12))
+        if c["hood"]:
+            pygame.draw.circle(surf, c["col"], (x, hc), r + 2)
+        pygame.draw.circle(surf, c["skin"], (x, hc + 1), r)
+        if sc > 0.7:
+            surf.fill((20, 20, 20), (x - 3, hc, 2, 2))
+            surf.fill((20, 20, 20), (x + 2, hc, 2, 2))
+        name, col = SAUCES[c["sauce"]]
+        pc = c["pat"]
+        barc = (90, 220, 90) if pc > 0.5 else ((240, 200, 60) if pc > 0.25 else (240, 60, 50))
+        if not first:  # petite pastille de sauce + patience
+            dy = top - 9
+            pygame.draw.circle(surf, col, (x, dy), 4)
+            pygame.draw.circle(surf, (30, 20, 15), (x, dy), 4, 1)
+            pygame.draw.rect(surf, (40, 40, 40), (x - 8, dy - 8, 16, 2))
+            pygame.draw.rect(surf, barc, (x - 8, dy - 8, int(16 * clamp(pc, 0, 1)), 2))
+        # bulle de commande + patience pour le premier client
+        if first:
+            bw = 46
+            by = top - 26
+            pygame.draw.rect(surf, (250, 250, 248), (x - bw // 2, by, bw, 20), border_radius=5)
+            pygame.draw.polygon(surf, (250, 250, 248), [(x - 3, by + 20), (x + 3, by + 20), (x, by + 25)])
+            pygame.draw.polygon(surf, (236, 226, 205), [(x - bw // 2 + 4, by + 4), (x - bw // 2 + 14, by + 4),
+                                                        (x - bw // 2 + 9, by + 17)])
+            for fx in range(3):
+                surf.fill((226, 168, 48), (x - bw // 2 + 6 + fx * 3, by + 1, 2, 5))
+            pygame.draw.circle(surf, col, (x + 2, by + 10), 5)
+            pygame.draw.circle(surf, (60, 40, 30), (x + 2, by + 10), 5, 1)
+            num = self.g.font_s.render(str(c["sauce"] + 1), False, (20, 20, 20))
+            surf.blit(num, (x + 11, by + 3))
+            pygame.draw.rect(surf, (40, 40, 40), (x - bw // 2, by - 5, bw, 3))
+            pygame.draw.rect(surf, barc, (x - bw // 2, by - 5, int(bw * clamp(pc, 0, 1)), 3))
+
+    def draw_basket(self, surf, i):
+        b = self.baskets[i]
+        x = FRY_X[i]
+        st = b["st"]
+        lowered = st in ("bain1", "bain2", "brule")
+        top = BATH_TOP + 8 if lowered else BATH_TOP - 22
+        bw, bh = 64, 22
+        # anse vers le heros
+        pygame.draw.line(surf, (60, 60, 66), (x, top + bh), (x, top + bh + 18), 3)
+        pygame.draw.rect(surf, (30, 30, 30), (x - 4, top + bh + 14, 8, 8))
+        if st != "vide":
+            fc = fry_color("pret" if st == "repos" else st, b["cook"] if st != "repos" else 30)
+            if st == "repos":
+                fc = fry_color("bain1", 70)
+            for k in range(16):
+                fx = x - bw // 2 + 4 + (k * 37) % (bw - 8)
+                fy = top + 2 + (k * 13) % 8
+                pygame.draw.line(surf, fc, (fx, fy + 6), (fx + 3, fy), 2)
+        pygame.draw.rect(surf, (170, 175, 182), (x - bw // 2, top, bw, bh), 1)
+        for gx in range(x - bw // 2 + 6, x + bw // 2, 6):
+            pygame.draw.line(surf, (150, 155, 162), (gx, top), (gx, top + bh))
+        if lowered:  # huile qui frit par-dessus
+            oil = pygame.Surface((bw + 8, 10), pygame.SRCALPHA)
+            oil.fill((150, 100, 20, 150))
+            surf.blit(oil, (x - bw // 2 - 4, top + bh - 8))
+        elif st == "repos" and self.t % 20 < 10:  # egouttage
+            surf.fill((220, 190, 90), (x - 10 + (self.t // 20) % 3 * 10, top + bh + 2, 1, 3))
+
+    def draw_gauge(self, surf, i):
+        b = self.baskets[i]
+        x = FRY_X[i]
+        st = b["st"]
+        gx, gy, gw = x - 36, 117, 72
+        g = self.g
+        label = {"vide": "Bas : plonger", "bain1": "1er bain", "repos": "Repos...", "bain2": "2e bain",
+                 "brule": "BRÛLÉ ! Haut : jeter"}[st]
+        if st == "repos" and b["rest"] >= 100:
+            label = "Reposé : Bas !"
+        col = (255, 120, 120) if st == "brule" else (255, 255, 255)
+        g.text(surf, label, g.font_s, x, 107, col, center=True)
+        pygame.draw.rect(surf, (25, 25, 28), (gx - 1, gy - 1, gw + 2, 7))
+        if st in ("bain1", "bain2"):
+            win = WIN1 if st == "bain1" else WIN2
+            wcol = (120, 220, 110) if st == "bain1" else (235, 180, 50)
+            sc = gw / 118.0
+            pygame.draw.rect(surf, (70, 60, 50), (gx, gy, gw, 5))
+            pygame.draw.rect(surf, wcol, (gx + int(win[0] * sc), gy, int((win[1] - win[0]) * sc), 5))
+            pygame.draw.rect(surf, (170, 40, 30), (gx + int(100 * sc), gy, gw - int(100 * sc), 5))
+            nx = gx + int(min(b["cook"], 118) * sc)
+            pygame.draw.rect(surf, (255, 255, 255), (nx - 1, gy - 2, 3, 9))
+            inwin = win[0] <= b["cook"] <= win[1]
+            if inwin and (self.t // 6) % 2:
+                g.text(surf, "Haut !", g.font_s, x + 46, 114, (140, 255, 140))
+        elif st == "repos":
+            pygame.draw.rect(surf, (60, 80, 120), (gx, gy, int(gw * b["rest"] / 100.0), 5))
+
+    def draw(self, surf):
+        g = self.g
+        surf.blit(self.bg_back, (0, 0))
+        # file d'attente (du plus loin au plus proche)
+        for i in range(len(self.queue) - 1, -1, -1):
+            c = self.queue[i]
+            sc = max(0.45, 1.0 - 0.13 * i)
+            feet = 98 - i * 5
+            self.draw_customer(surf, c, int(c["x"]), feet, sc, i == 0)
+        # pluie
+        surf.set_clip(pygame.Rect(18, 24, W - 36, 72))
+        for k, (rx, ry) in enumerate(self.rain):
+            yy = (ry + self.t * 4) % 90 + 20
+            xx = (rx - self.t) % W
+            pygame.draw.line(surf, (200, 210, 225), (xx, yy), (xx - 1, yy + 4))
+        surf.set_clip(None)
+        surf.blit(self.bg_front, (0, 0))
+        # cornets prets sur le comptoir
+        for i, p in enumerate(self.ready):
+            cx = 26 + i * 22
+            pygame.draw.polygon(surf, (238, 230, 214), [(cx - 7, 88), (cx + 7, 88), (cx, 103)])
+            pygame.draw.line(surf, (200, 190, 170), (cx - 7, 88), (cx, 103))
+            fc = fry_color("pret", p["cook"])
+            for k in range(5):
+                pygame.draw.line(surf, fc, (cx - 5 + k * 2.5, 88), (cx - 6 + k * 3, 80 + (k % 2) * 2), 2)
+        # sauces (1 a 4)
+        for i, (name, col) in enumerate(SAUCES):
+            sx = W - 150 + i * 36
+            sel = i == self.sauce
+            up = 4 if sel else 0
+            pygame.draw.rect(surf, (30, 30, 30), (sx - 1, 79 - up, 14, 19), border_radius=3)
+            pygame.draw.rect(surf, col, (sx, 80 - up, 12, 17), border_radius=3)
+            pygame.draw.rect(surf, (240, 240, 240), (sx + 4, 75 - up, 4, 5))
+            g.text(surf, str(i + 1), g.font_s, sx + 6, 89 - up, (20, 20, 20), center=True, shadow=False)
+            if sel:
+                pygame.draw.rect(surf, (255, 220, 60), (sx - 3, 73 - up, 18, 27), 1)
+        g.text(surf, SAUCES[self.sauce][0], g.font_s, W - 150 + self.sauce * 36 + 6, 99, (255, 230, 120), center=True)
+        # paniers, jauges
+        for i in range(3):
+            self.draw_basket(surf, i)
+            self.draw_gauge(surf, i)
+        sx = FRY_X[self.sel]
+        pygame.draw.polygon(surf, (255, 220, 60), [(sx - 5, 172), (sx + 5, 172), (sx, 178)])
+        for p in self.parts:
+            surf.fill(p[5], (int(p[0]), int(p[1]), 2, 2))
+        # le heros, de dos, au fourneau
+        draw_back_rider(surf, int(self.hx), H + 22, self.t, 0, bike=False)
+        # HUD
+        sec = max(0, self.timer // FPS)
+        g.text(surf, "%d:%02d" % (sec // 60, sec % 60), g.font_m, 8, 2, (255, 255, 255) if sec > 20 else (255, 90, 90))
+        g.text(surf, "Servis %d/%d" % (self.served, self.GOAL), g.font_s, 60, 6, (140, 255, 140))
+        g.text(surf, "Partis %d/%d" % (self.angry, self.MAX_ANGRY), g.font_s, 134, 6, (255, 150, 150))
+        surf.blit(g.art.beer, (W - 46, 3))
+        g.text(surf, "x %d" % g.beers, g.font_s, W - 34, 5, (255, 240, 180))
+        g.text(surf, "Bas plonger - Haut sortir - 1-4 sauce - ESPACE servir", g.font_s, 4, H - 13, (230, 230, 230))
+        for p in self.pops:
+            g.text(surf, p[0], g.font_m, int(p[1]), int(p[2]), p[4], center=True)
+
+
 # ================================================================== ENTREES
 class Input:
     def __init__(self):
         self.left = self.right = self.jump_held = False
         self.jump_pressed = self.attack_pressed = self.start_pressed = False
         self.left_pressed = self.right_pressed = self.space_pressed = False
+        self.up_pressed = self.down_pressed = False
+        self.digit = 0
         self.typed = []
 
 
-LEVEL_KINDS = ["plat", "lanes", "race", "plat"]
+LEVEL_KINDS = ["plat", "lanes", "race", "plat", "fries"]
 
 
 # ================================================================== JEU
@@ -2593,6 +3016,9 @@ class Game:
             return
         if self.kind == "race":
             self.stage = RaceStage(self)
+            return
+        if self.kind == "fries":
+            self.stage = FritesStage(self)
             return
         self.stage = None
         lb = PLAT_LEVELS[i]()
@@ -3130,8 +3556,8 @@ class Game:
                 self.text(s, "Les pigeons ont gagné cette fois...", self.font_m, W // 2, 108, (230, 230, 230), center=True)
             else:
                 self.text(s, "CHAMPION !", self.font_b, W // 2, 48, (255, 220, 80), center=True)
-                self.text(s, "Le roi du mulet a dompté les terrils", self.font_m, W // 2, 84, (240, 240, 240), center=True)
-                self.text(s, "et le Bois du Cazier.", self.font_m, W // 2, 102, (240, 240, 240), center=True)
+                self.text(s, "Terrils, Bois du Cazier, et maintenant", self.font_m, W // 2, 84, (240, 240, 240), center=True)
+                self.text(s, "les meilleures frites de chez Robert !", self.font_m, W // 2, 102, (240, 240, 240), center=True)
                 self.text(s, "Il est temps d'aller boire une bonne bière.", self.font_m, W // 2, 120,
                           (240, 240, 240), center=True)
             self.text(s, "Bières : %d    Ennemis : %d" % (self.beers, self.score), self.font_m, W // 2, 150,
@@ -3223,7 +3649,7 @@ class Game:
         s.blit(panel, (20, 8))
         self.text(s, "MULET À VÉLO", self.font_b, W // 2, 28, (255, 210, 60), center=True)
         self.text(s, "Les aventures d'un moustachu à Charleroi", self.font_s, W // 2, 48, (230, 230, 240), center=True)
-        lines = ["Ville-Basse - Le Stade - Les Terrils - Bois du Cazier",
+        lines = ["Ville, Stade, Terrils, Bois du Cazier, Robert la frite",
                  "Flèches : bouger    Haut / Espace : sauter",
                  "X ou Ctrl : coup de vélo    Bonnet de nain = BOUM !",
                  "M : son    P : pause    F11 : plein écran"]
@@ -3311,6 +3737,14 @@ class Game:
                     inp.left_pressed = True
                 if ev.key in (pygame.K_RIGHT, pygame.K_d):
                     inp.right_pressed = True
+                if ev.key in (pygame.K_UP, pygame.K_z, pygame.K_w):
+                    inp.up_pressed = True
+                if ev.key in (pygame.K_DOWN, pygame.K_s):
+                    inp.down_pressed = True
+                for d, chars, kp in ((1, "1&", pygame.K_KP1), (2, "2é", pygame.K_KP2),
+                                     (3, '3"', pygame.K_KP3), (4, "4'", pygame.K_KP4)):
+                    if (ev.unicode and ev.unicode in chars) or ev.key == kp:
+                        inp.digit = d
                 if ev.key in (pygame.K_x, pygame.K_LCTRL, pygame.K_RCTRL, pygame.K_c):
                     inp.attack_pressed = True
                 if ev.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
@@ -3399,6 +3833,39 @@ def bot_input(g, f):
                 inp.left_pressed = True
             else:
                 inp.right_pressed = True
+    elif g.kind == "fries":
+        st = g.stage
+        target = action = None
+        for i, b in enumerate(st.baskets):
+            if (b["st"] == "bain1" and b["cook"] >= 66) or (b["st"] == "bain2" and b["cook"] >= 72) or b["st"] == "brule":
+                target, action = i, "up"
+                break
+        if target is None:
+            for i, b in enumerate(st.baskets):
+                if b["st"] == "repos" and b["rest"] >= 100:
+                    target, action = i, "down"
+                    break
+        busy = sum(1 for b in st.baskets if b["st"] in ("bain1", "repos", "bain2"))
+        if target is None and len(st.ready) + busy < 3:
+            for i, b in enumerate(st.baskets):
+                if b["st"] == "vide":
+                    target, action = i, "down"
+                    break
+        if target is not None:
+            if st.sel < target:
+                inp.right_pressed = True
+            elif st.sel > target:
+                inp.left_pressed = True
+            elif action == "up":
+                inp.up_pressed = True
+            else:
+                inp.down_pressed = True
+        if st.queue and st.ready:
+            want = st.queue[0]["sauce"]
+            if st.sauce != want:
+                inp.digit = want + 1
+            elif f % 3 == 0:
+                inp.space_pressed = True
     elif g.kind == "race":
         st = g.stage
         if f % 8 == 0:
