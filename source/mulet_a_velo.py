@@ -30,7 +30,8 @@ if SELFTEST:
 import pygame
 
 # ---------------------------------------------------------------- constantes
-W, H = 320, 180          # resolution interne (style Super NES)
+W, H = 384, 216          # resolution interne (16:9, pixels un peu plus fins)
+LH = 180                 # hauteur des couches de decor (calees sur le sol)
 CX = W // 2
 TILE = 16
 ROWS = 12
@@ -719,18 +720,18 @@ class Art:
     def _mine(self):
         LW = 640
         rnd = random.Random(31)
-        far = pygame.Surface((LW, H))
-        for y in range(H):
-            k = y / H
+        far = pygame.Surface((LW, LH))
+        for y in range(LH):
+            k = y / LH
             pygame.draw.line(far, (int(28 + 16 * k), int(25 + 13 * k), int(28 + 12 * k)), (0, y), (LW, y))
         for _ in range(260):
-            x, y = rnd.randint(0, LW), rnd.randint(0, H)
+            x, y = rnd.randint(0, LW), rnd.randint(0, LH)
             c = rnd.choice([(46, 41, 40), (22, 20, 23), (52, 46, 44)])
             pygame.draw.ellipse(far, c, (x, y, rnd.randint(6, 22), rnd.randint(3, 9)))
         for y0 in (52, 96, 128):  # veines de charbon
             pts = [(x, y0 + math.sin(x * 0.02 + y0) * 6) for x in range(0, LW + 10, 10)]
             pygame.draw.lines(far, (12, 12, 16), False, pts, 3)
-        mid = pygame.Surface((LW, H), pygame.SRCALPHA)
+        mid = pygame.Surface((LW, LH), pygame.SRCALPHA)
         pygame.draw.rect(mid, (24, 21, 23), (0, 0, LW, 30))
         for x in range(0, LW, 8):
             pygame.draw.polygon(mid, (24, 21, 23), [(x, 30), (x + 4, 30 + rnd.randint(2, 9)), (x + 8, 30)])
@@ -747,7 +748,7 @@ class Art:
                 pygame.draw.circle(mid, (255, 200, 110, a), (lx, 52), r)
             pygame.draw.rect(mid, (60, 60, 60), (lx - 3, 47, 7, 3))
             pygame.draw.rect(mid, (255, 225, 140), (lx - 2, 50, 5, 5))
-        near = pygame.Surface((LW, H), pygame.SRCALPHA)
+        near = pygame.Surface((LW, LH), pygame.SRCALPHA)
         for x in range(40, LW, 160):  # wagonnets charges de charbon
             pygame.draw.polygon(near, (82, 82, 90), [(x, 128), (x + 34, 128), (x + 30, 146), (x + 4, 146)])
             pygame.draw.line(near, (120, 120, 130), (x, 128), (x + 34, 128), 2)
@@ -764,7 +765,7 @@ class Art:
         pygame.draw.line(near, (90, 92, 100), (0, 70), (LW, 70), 3)  # conduite d'air
         for x in range(0, LW, 64):
             pygame.draw.rect(near, (70, 72, 80), (x, 67, 4, 9))
-        pygame.draw.rect(near, (30, 27, 29), (0, 150, LW, H - 150))
+        pygame.draw.rect(near, (30, 27, 29), (0, 150, LW, LH - 150))
         return [(far, 0.2), (mid, 0.5), (near, 0.8)]
 
     def _cazier(self):
@@ -780,13 +781,13 @@ class Art:
                 pygame.draw.ellipse(sky, (245, 248, 252), (x + i * 12, y - (i % 2) * 5, 34, 16))
         LW = 640
         base = 150
-        trees = pygame.Surface((LW, H), pygame.SRCALPHA)
+        trees = pygame.Surface((LW, LH), pygame.SRCALPHA)
         for x in range(-10, LW + 10, 14):
             r = rnd.randint(12, 20)
             pygame.draw.circle(trees, rnd.choice([(55, 105, 50), (70, 125, 60), (45, 90, 45)]),
                                (x, base - 18 - rnd.randint(0, 14)), r)
         pygame.draw.rect(trees, (55, 100, 50), (0, base - 18, LW, 18))
-        site = pygame.Surface((LW, H), pygame.SRCALPHA)
+        site = pygame.Surface((LW, LH), pygame.SRCALPHA)
 
         def headframe(s, x, h, scale):
             col, dk = (62, 72, 92), (40, 46, 60)
@@ -824,7 +825,7 @@ class Art:
             pygame.draw.line(site, (130, 70, 35), (cx, cy), (cx + math.cos(a) * r, cy + math.sin(a) * r), 2)
         pygame.draw.circle(site, (100, 55, 30), (cx, cy), 4)
         pygame.draw.line(site, (150, 155, 165), (0, base - 36), (64, base - 36), 2)
-        pygame.draw.rect(site, (44, 40, 42), (0, base, LW, H - base))
+        pygame.draw.rect(site, (44, 40, 42), (0, base, LW, LH - base))
         return sky, [(trees, 0.15), (site, 0.35)]
 
     def _darkness(self):
@@ -854,7 +855,7 @@ class Art:
             for off in (-LW, 0, LW):
                 fn(surf, off)
 
-        far = pygame.Surface((LW, H), pygame.SRCALPHA)
+        far = pygame.Surface((LW, LH), pygame.SRCALPHA)
         terrils = [(70, 260, 125), (300, 220, 100), (500, 300, 135)]
 
         def draw_far(s, off):
@@ -883,7 +884,7 @@ class Art:
             pygame.draw.rect(s, col, (hx - 26, base - 24, 18, 24))
         wrap(far, draw_far)
 
-        mid = pygame.Surface((LW, H), pygame.SRCALPHA)
+        mid = pygame.Surface((LW, LH), pygame.SRCALPHA)
         halls = [(20, 90), (180, 70), (330, 110), (520, 80)]
 
         def draw_mid(s, off):
@@ -907,7 +908,7 @@ class Art:
                                        (cx + 4 + i * 9, base - 100 - i * 6), r)
         wrap(mid, draw_mid)
 
-        near = pygame.Surface((LW, H), pygame.SRCALPHA)
+        near = pygame.Surface((LW, LH), pygame.SRCALPHA)
         widths = []
         while sum(widths) < LW:
             widths.append(rnd.choice([32, 40, 48]))
@@ -945,7 +946,7 @@ class Art:
             pygame.draw.line(near, (40, 55, 45), (lx, base), (lx, base - 40), 2)
             pygame.draw.line(near, (40, 55, 45), (lx, base - 40), (lx + 6, base - 40), 2)
             pygame.draw.rect(near, (245, 225, 150), (lx + 5, base - 39, 4, 3))
-        pygame.draw.rect(near, (44, 40, 42), (0, base, LW, H - base))
+        pygame.draw.rect(near, (44, 40, 42), (0, base, LW, LH - base))
         return sky, [(far, 0.12), (mid, 0.3), (near, 0.55)]
 
 
@@ -1660,7 +1661,7 @@ def draw_city_sign(surf, cx, gy, font):
     """Panneau belge d'entree d'agglomeration : blanc, cadre noir, nom + silhouette de ville."""
     name = font.render("Charleroi", False, (15, 15, 15))
     pw = max(name.get_width() + 16, 66)
-    ph = 48
+    ph = 52
     left, top = cx - pw // 2, gy - 22 - ph
     pygame.draw.rect(surf, (150, 155, 160), (cx - 2, top + ph - 2, 4, gy - (top + ph) + 2))
     pygame.draw.rect(surf, (120, 120, 125), (left - 1, top - 1, pw + 2, ph + 2), border_radius=4)
@@ -1803,8 +1804,8 @@ def draw_stadium(surf, gx, gy, t, font):
 
 # ================================================================== NIVEAU 2 : LE STADE (3 voies, vu de dos)
 LANE_W = 64
-HOR = 60
-PY = 172
+HOR = 60 + (H - 180) // 2
+PY = H - 8
 DCAM = 120.0
 SPAWN_Z = 760.0
 
@@ -1857,11 +1858,11 @@ class LaneStage:
                 pygame.draw.line(s, (45, 45, 52), (0, y), (W, y))
         for i in range(0, W, 8):  # tifo zebre
             s.fill((20, 20, 20) if (i // 8) % 2 else (245, 245, 245), (i, HOR - 16, 8, 6))
-        for x in range(0, W, 64):  # panneaux publicitaires
-            dark = (x // 64) % 2 == 0
-            s.fill((20, 20, 24) if dark else (240, 240, 240), (x, HOR - 10, 64, 10))
+        for x in range(0, W, 96):  # panneaux publicitaires
+            dark = (x // 96) % 2 == 0
+            s.fill((20, 20, 24) if dark else (240, 240, 240), (x, HOR - 10, 96, 10))
             txt = font.render("CHARLEROI" if dark else "BIÈRE", False, (255, 255, 255) if dark else (200, 30, 40))
-            s.blit(txt, txt.get_rect(center=(x + 32, HOR - 5)))
+            s.blit(txt, txt.get_rect(center=(x + 48, HOR - 5)))
         for lx in (14, W - 14):  # projecteurs
             pygame.draw.line(s, (80, 80, 90), (lx, 14), (lx, 4), 2)
             s.fill((255, 250, 210), (lx - 10, 0, 20, 6))
@@ -2100,8 +2101,8 @@ class Racer:
 class RaceStage:
     FINISH = 3300
     name = "Niveau 3 - La Course des Terrils"
-    tips = ["Tape B-I-È-R-E (ou b-i-e-r-e) le plus vite possible pour pédaler !",
-            "Une faute te ralentit. ESPACE devant un supporter : sa bière = vitesse x1,2 (20 s)"]
+    tips = ["Tape B-I-È-R-E le plus vite possible pour pédaler !",
+            "Faute = ralenti. ESPACE devant un supporter : bière x1,2 (20 s)"]
     HILLS = [(520, 260, 70), (1280, 310, 100), (2120, 290, 85), (3300, 420, 130)]
     ACCEPT = [("b",), ("i",), ("e", "è", "é", "ê"), ("r",), ("e", "è", "é", "ê")]
     WORD = "BIÈRE"
@@ -2220,7 +2221,7 @@ class RaceStage:
                     g.audio.play("crowd" if self.result == 1 else "hurt")
         target_cx = self.me.x - 110
         self.camx += (target_cx - self.camx) * 0.2
-        self.camy += ((self.ground(self.me.x) - 120) - self.camy) * 0.1
+        self.camy += ((self.ground(self.me.x) - (H - 60)) - self.camy) * 0.1
         self.camy = clamp(self.camy, -90, 0)
         if self.end_t:
             self.end_t -= 1
@@ -2273,8 +2274,8 @@ class RaceStage:
         for layer, f in g.art.layers[:1]:
             lw = layer.get_width()
             off = -int(self.camx * f) % lw
-            surf.blit(layer, (off - lw, -int(self.camy * 0.3) - 10))
-            surf.blit(layer, (off, -int(self.camy * 0.3) - 10))
+            surf.blit(layer, (off - lw, -int(self.camy * 0.3) - 10 + H - LH))
+            surf.blit(layer, (off, -int(self.camy * 0.3) - 10 + H - LH))
         cx, cy = self.camx, self.camy
         pts = [(sx, self.ground(cx + sx) - cy) for sx in range(0, W + 8, 4)]
         pygame.draw.polygon(surf, (58, 56, 60), pts + [(W + 8, H), (0, H)])
@@ -2315,7 +2316,7 @@ class RaceStage:
         for p in self.pops:
             g.text(surf, p[0], g.font_m, int(p[1] - cx), int(p[2] - cy), (255, 230, 90), center=True)
         # HUD : progression, place, bonus, mot a taper
-        bar_x, bar_w = 60, 200
+        bar_x, bar_w = 60, W - 120
         pygame.draw.rect(surf, (20, 20, 25), (bar_x - 2, 4, bar_w + 4, 8))
         for c, hw, h in self.HILLS:
             hx = bar_x + int(bar_w * c / self.FINISH)
@@ -2346,7 +2347,7 @@ class RaceStage:
         pygame.draw.rect(surf, (40, 40, 50), (W - 58, H - 20, 52, 8))
         pygame.draw.rect(surf, (240, 120, 40), (W - 57, H - 19, speed_w, 6))
         if self.count > 0 or self.go_t:
-            label = str(self.count // FPS + 1) if self.count > 0 else "GO !"
+            label = str((self.count - 1) // FPS + 1) if self.count > 0 else "GO !"
             g.text(surf, label, g.font_b, CX, 70, (255, 230, 80), center=True)
         if self.result:
             msg = "1er ! Champion des terrils !" if self.result == 1 else "Tu termines %de... Réessaie !" % self.result
@@ -2372,7 +2373,7 @@ class Game:
         pygame.init()
         pygame.display.set_caption("Mulet à Vélo - Charleroi")
         info = pygame.display.Info()
-        scale = 4 if (info.current_h or 900) >= 820 else 3
+        scale = max(2, min(int((info.current_w or 1600) * 0.9) // W, int((info.current_h or 900) * 0.85) // H))
         if WEB:
             scale = 3
         self.win_size = (W * scale, H * scale)
@@ -2380,10 +2381,10 @@ class Game:
         self.window = pygame.display.set_mode(self.win_size)
         self.canvas = pygame.Surface((W, H))
         self.clock = pygame.time.Clock()
-        self.font_s = pygame.font.Font(None, 14)
-        self.font_m = pygame.font.Font(None, 20)
-        self.font_sign = pygame.font.Font(None, 22)
-        self.font_b = pygame.font.Font(None, 44)
+        self.font_s = pygame.font.Font(None, 16)
+        self.font_m = pygame.font.Font(None, 22)
+        self.font_sign = pygame.font.Font(None, 24)
+        self.font_b = pygame.font.Font(None, 48)
         self.text(self.canvas, "Chargement...", self.font_m, W // 2, H // 2, (255, 255, 255), center=True)
         self.present()
         self.art = Art()
@@ -2867,8 +2868,8 @@ class Game:
         for layer, f in layers:
             lw = layer.get_width()
             off = -int(camx * f) % lw
-            surf.blit(layer, (off - lw, 0))
-            surf.blit(layer, (off, 0))
+            surf.blit(layer, (off - lw, H - LH))
+            surf.blit(layer, (off, H - LH))
 
     def draw_mine_background(self, surf, camx):
         ex = self.entrance_x - camx
@@ -2877,6 +2878,7 @@ class Game:
             self.draw_layers(surf, self.art.cazier_layers, camx)
         if ex < W:
             surf.set_clip(pygame.Rect(max(0, int(ex) + 16), 0, W, H))
+            surf.fill((26, 23, 26))
             self.draw_layers(surf, self.art.mine_layers, camx)
             surf.set_clip(None)
 
@@ -2888,8 +2890,8 @@ class Game:
         for layer, f in self.art.layers:
             lw = layer.get_width()
             off = -int(camx * f) % lw
-            surf.blit(layer, (off - lw, 0))
-            surf.blit(layer, (off, 0))
+            surf.blit(layer, (off - lw, H - LH))
+            surf.blit(layer, (off, H - LH))
 
     def draw_world(self, surf):
         camx = int(self.camx)
@@ -3017,18 +3019,18 @@ class Game:
             dark.fill((0, 0, 0, 150))
             s.blit(dark, (0, 0))
             if st == "gameover":
-                self.text(s, "GAME OVER", self.font_b, W // 2, 60, (240, 60, 60), center=True)
-                self.text(s, "Les pigeons ont gagné cette fois...", self.font_m, W // 2, 95, (230, 230, 230), center=True)
+                self.text(s, "GAME OVER", self.font_b, W // 2, 70, (240, 60, 60), center=True)
+                self.text(s, "Les pigeons ont gagné cette fois...", self.font_m, W // 2, 108, (230, 230, 230), center=True)
             else:
-                self.text(s, "CHAMPION !", self.font_b, W // 2, 45, (255, 220, 80), center=True)
-                self.text(s, "Le roi du mulet a dompté les terrils et le Bois du Cazier.", self.font_m, W // 2, 80,
+                self.text(s, "CHAMPION !", self.font_b, W // 2, 48, (255, 220, 80), center=True)
+                self.text(s, "Le roi du mulet a dompté les terrils", self.font_m, W // 2, 84, (240, 240, 240), center=True)
+                self.text(s, "et le Bois du Cazier.", self.font_m, W // 2, 102, (240, 240, 240), center=True)
+                self.text(s, "Il est temps d'aller boire une bonne bière.", self.font_m, W // 2, 120,
                           (240, 240, 240), center=True)
-                self.text(s, "Il est temps d'aller boire une bonne bière.", self.font_m, W // 2, 98,
-                          (240, 240, 240), center=True)
-            self.text(s, "Bières : %d    Ennemis : %d" % (self.beers, self.score), self.font_m, W // 2, 125,
+            self.text(s, "Bières : %d    Ennemis : %d" % (self.beers, self.score), self.font_m, W // 2, 150,
                       (255, 240, 180), center=True)
             if self.t > 60 and (self.t // 30) % 2:
-                self.text(s, "ENTRÉE pour revenir au menu", self.font_s, W // 2, 155, (255, 255, 255), center=True)
+                self.text(s, "ENTRÉE pour revenir au menu", self.font_s, W // 2, 185, (255, 255, 255), center=True)
             return
         if st == "transition":
             self.draw_transition(s)
@@ -3043,10 +3045,11 @@ class Game:
             p = self.player
             self.iris(s, int(p.x - self.camx) + 5, int(p.y - CAM_Y) + 10, int(8 * self.t))
         if st == "intro":
-            band = pygame.Surface((W, 56), pygame.SRCALPHA)
+            by0 = H // 2 - 40
+            band = pygame.Surface((W, 78), pygame.SRCALPHA)
             band.fill((0, 0, 0, 185))
-            s.blit(band, (0, 58))
-            self.text(s, self.level_name(), self.font_m, W // 2, 72, (255, 230, 120), center=True)
+            s.blit(band, (0, by0))
+            self.text(s, self.level_name(), self.font_m, W // 2, by0 + 15, (255, 230, 120), center=True)
             if self.kind == "plat" and self.theme == "mine":
                 tips = ["Gare aux chauves-souris et aux rats dans les galeries !",
                         "À pied et à vélo jusqu'à la cage de remontée (SORTIE)."]
@@ -3056,12 +3059,12 @@ class Game:
             else:
                 tips = self.stage.tips
             for i, ln in enumerate(tips):
-                self.text(s, ln, self.font_s, W // 2, 90 + i * 11, (240, 240, 240), center=True)
+                self.text(s, ln, self.font_s, W // 2, by0 + 36 + i * 13, (240, 240, 240), center=True)
             if self.t > 20 and (self.t // 30) % 2:
-                self.text(s, "ENTRÉE pour démarrer", self.font_s, W // 2, 122, (255, 255, 255), center=True)
+                self.text(s, "ENTRÉE pour démarrer", self.font_s, W // 2, by0 + 66, (255, 255, 255), center=True)
         elif st == "clear":
-            self.text(s, "NIVEAU TERMINÉ !", self.font_b, W // 2, 70, (255, 220, 80), center=True)
-            self.text(s, "Bières : %d" % self.beers, self.font_m, W // 2, 100, (255, 255, 255), center=True)
+            self.text(s, "NIVEAU TERMINÉ !", self.font_b, W // 2, 84, (255, 220, 80), center=True)
+            self.text(s, "Bières : %d" % self.beers, self.font_m, W // 2, 116, (255, 255, 255), center=True)
         if self.paused and st == "play":
             self.text(s, "PAUSE", self.font_b, W // 2, H // 2, (255, 255, 255), center=True)
 
@@ -3108,7 +3111,7 @@ class Game:
         s.blit(e_img, (200 + int(math.sin(self.t * 0.03) * 20), gy - 12))
         s.blit(self.art.beer, (110, gy - 34 + int(math.sin(self.t * 0.1) * 2)))
         s.blit(self.art.beer, (126, gy - 38 + int(math.sin(self.t * 0.1 + 1) * 2)))
-        panel = pygame.Surface((W - 40, 98), pygame.SRCALPHA)
+        panel = pygame.Surface((W - 40, 116), pygame.SRCALPHA)
         panel.fill((10, 10, 20, 150))
         s.blit(panel, (20, 8))
         self.text(s, "MULET À VÉLO", self.font_b, W // 2, 28, (255, 210, 60), center=True)
@@ -3118,9 +3121,9 @@ class Game:
                  "X ou Ctrl : coup de vélo    Bonnet de nain = BOUM !",
                  "M : son    P : pause    F11 : plein écran"]
         for i, ln in enumerate(lines):
-            self.text(s, ln, self.font_s, W // 2, 62 + i * 10, (210, 220, 230), center=True)
+            self.text(s, ln, self.font_s, W // 2, 66 + i * 13, (210, 220, 230), center=True)
         if (self.t // 30) % 2:
-            self.text(s, "ENTRÉE pour jouer", self.font_m, W // 2, 118, (255, 255, 255), center=True)
+            self.text(s, "ENTRÉE pour jouer", self.font_m, W // 2, 140, (255, 255, 255), center=True)
 
     def draw_splash(self):
         """Ecran d'ouverture en pleine resolution : l'autocollant sur fond noir."""
