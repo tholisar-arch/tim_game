@@ -12,3 +12,8 @@ https://timgame-charleroi.vercel.app
 - `index.html`, `mulet.apk`, `mulet.tar.gz` : version web (pygame → WebAssembly avec pygbag).
 - `source/mulet_a_velo.py` : le jeu (lancer avec `python mulet_a_velo.py`, nécessite `pygame-ce`).
 - `source/build_web.py` : reconstruit la version web (`pip install pygbag`).
+
+## Musique
+« Pays de Charleroi » (paroles Jacques Bertrand, musique Louis Canivez, 1860 — domaine public),
+arrangée en chiptune. Mélodie transcrite d'après l'enregistrement « Payis d' Tchålerwè » de Lucien Mahin
+(Wikimedia Commons, CC BY-SA 4.0).

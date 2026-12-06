@@ -116,46 +116,84 @@ def crowd():
 
 
 def gen_music():
-    """Petite boucle originale, electro 'oldies' en la mineur."""
-    step = 0.19
+    """'Pays de Charleroi' (Jacques Bertrand / Louis Canivez, 1860, domaine public),
+    arrangee facon jeu video : melodie en signaux carres, basse sautillante, arpege et batterie.
+    Melodie transcrite (approximativement) d'un enregistrement chante libre de droits (Wikimedia Commons)."""
+    step = 0.165  # duree d'une croche
     n = int(RATE * step)
-    mel_a = [69, 72, 76, 72, 74, 72, 69, 67,
-             65, 69, 72, 69, 71, 69, 65, 64,
-             64, 67, 72, 67, 76, 74, 72, 71,
-             67, 71, 74, 71, 74, 76, 79, 0]
-    mel_b = [81, 0, 79, 76, 79, 0, 76, 74,
-             77, 0, 76, 72, 76, 0, 72, 69,
-             72, 74, 76, 79, 76, 74, 72, 74,
-             76, 0, 75, 0, 71, 0, 68, 0]
-    mel = mel_a + mel_b
-    roots = [45, 41, 48, 43, 45, 41, 48, 40]
+    # (note MIDI, nombre de croches) ; 0 = silence. Tonalite : fa majeur.
+    phrase_a = [(69, 2), (65, 4), (0, 2), (65, 1), (64, 1), (67, 2), (67, 4), (62, 2), (64, 2), (62, 4), (0, 0)]
+    phrase_a2 = [(69, 2), (65, 4), (0, 2), (64, 2), (65, 2), (67, 4), (62, 2), (64, 2), (62, 4), (0, 0)]
+    phrase_b = [(65, 2), (64, 2), (67, 4), (64, 1), (65, 1), (69, 2), (69, 4),
+                (67, 1), (65, 1), (64, 2), (65, 4), (62, 2), (60, 2), (62, 4)]
+    phrase_c = [(60, 2), (57, 2), (60, 4), (65, 1), (64, 1), (62, 2), (60, 1), (59, 1), (60, 2), (0, 4)]
+    refrain_1 = [(60, 1), (65, 1), (69, 6), (67, 3), (67, 3), (65, 2),
+                 (57, 2), (60, 2), (60, 4), (60, 2), (60, 2), (57, 1), (60, 3)]
+    refrain_2 = [(70, 1), (69, 1), (65, 6), (64, 2), (65, 2), (67, 4), (62, 2), (64, 2), (62, 4), (0, 0)]
+    refrain_3 = [(57, 2), (60, 2), (59, 1), (60, 1), (65, 2), (60, 2), (57, 2), (53, 4),
+                 (57, 1), (57, 1), (58, 2), (60, 4), (65, 2), (67, 2), (70, 1), (69, 7),
+                 (64, 4), (65, 4), (67, 2), (67, 2), (67, 2), (67, 2), (69, 1), (70, 3), (69, 2), (70, 2),
+                 (69, 2), (65, 6)]
+    song = phrase_a + phrase_a2 + phrase_b + phrase_c + refrain_1 + refrain_2 + refrain_3
+    mel = []  # par croche : (note, nouvelle attaque ?)
+    for note, length in song:
+        for k in range(length):
+            mel.append((note, k == 0))
+    while len(mel) % 8:
+        mel.append((0, True))
+    bars = len(mel) // 8
+    # harmonisation automatique, mesure par mesure
+    chords = {"F": (53, (0, 4, 7)), "C7": (48, (0, 4, 7, 10)), "Bb": (46, (0, 4, 7)),
+              "Dm": (50, (0, 3, 7)), "Gm": (55, (0, 3, 7)), "Am": (45, (0, 3, 7))}
+    prefer = {"F": 1.0, "C7": 0.8, "Bb": 0.6, "Dm": 0.3, "Gm": 0.2, "Am": 0.1}
+    bar_chord = []
+    for b in range(bars):
+        notes = [m for m, _ in mel[b * 8:(b + 1) * 8] if m]
+        best, best_s = "F", -1
+        for name, (root, ivs) in chords.items():
+            pcs = {(root + i) % 12 for i in ivs}
+            s = sum(1 for m in notes if m % 12 in pcs) + prefer[name]
+            if s > best_s:
+                best, best_s = name, s
+        bar_chord.append(best)
+    if bar_chord:
+        bar_chord[-1] = "F"
     out = []
-    pm = pb = 0.0
+    pm = pb = pa = 0.0
     rnd = random.Random(3)
-    for i, m in enumerate(mel):
-        bass = roots[i // 8] + (12 if i % 2 else 0)
-        fm = midi_freq(m) if m else 0.0
+    env_age = 0
+    for i, (m, onset) in enumerate(mel):
+        root, ivs = chords[bar_chord[i // 8]]
+        bass = root - 12 + (12 if i % 2 else 0)
         fb = midi_freq(bass)
+        fm = midi_freq(m + 12) if m else 0.0
+        if onset:
+            env_age = 0
         drum = "k" if i % 4 == 0 else ("s" if i % 4 == 2 else "h")
         pk = 0.0
         for j in range(n):
-            t = j / n
             v = 0.0
             if fm:
-                pm += fm * (1 + 0.004 * math.sin(j / 300.0)) / RATE
-                env = 1.0 if t < 0.65 else (1 - t) / 0.35
-                v += (0.13 if (pm % 1.0) < 0.25 else -0.13) * env
+                age = env_age * n + j
+                env = min(1.0, age / 200.0) * (0.75 + 0.25 * math.exp(-age / 4000.0))
+                pm += fm * (1 + 0.006 * math.sin(age / 500.0)) / RATE
+                v += (0.12 if (pm % 1.0) < 0.25 else -0.12) * env
             pb += fb / RATE
-            v += (4 * abs((pb % 1.0) - 0.5) - 1) * 0.24 * (1 - 0.5 * t)
+            v += (4 * abs((pb % 1.0) - 0.5) - 1) * 0.22 * (1 - 0.5 * j / n)
+            # arpege discret (doubles-croches sur les notes de l'accord)
+            ai = ivs[(i * 2 + (2 * j) // n) % len(ivs)]
+            pa += midi_freq(root + 12 + ai) / RATE
+            v += (0.035 if (pa % 1.0) < 0.125 else -0.035)
             if drum == "k":
                 fk = 150 * math.exp(-j / 700.0) + 45
                 pk += fk / RATE
-                v += math.sin(2 * math.pi * pk) * 0.4 * math.exp(-j / 2200.0)
+                v += math.sin(2 * math.pi * pk) * 0.38 * math.exp(-j / 2200.0)
             elif drum == "s":
-                v += rnd.uniform(-1, 1) * 0.16 * math.exp(-j / 1400.0)
+                v += rnd.uniform(-1, 1) * 0.15 * math.exp(-j / 1400.0)
             else:
-                v += rnd.uniform(-1, 1) * 0.05 * math.exp(-j / 250.0)
+                v += rnd.uniform(-1, 1) * 0.045 * math.exp(-j / 250.0)
             out.append(v)
+        env_age += 1
     return out
 
 
