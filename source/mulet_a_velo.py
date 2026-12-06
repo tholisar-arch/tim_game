@@ -1249,6 +1249,27 @@ class Popup:
         self.life = 45
 
 
+CITY_SILHOUETTE = [(0, 1), (0, 0.4), (0.11, 0.45), (0.11, 0.55), (0.28, 0.5), (0.28, 0.17), (0.35, 0),
+                   (0.43, 0.17), (0.43, 0.55), (0.53, 0.47), (0.6, 0.6), (0.66, 0.62), (0.66, 0.72), (0.71, 0.72),
+                   (0.71, 0.92), (0.75, 0.92), (0.75, 0.68), (1, 0.45), (1, 1)]
+
+
+def draw_city_sign(surf, cx, gy, font):
+    """Panneau belge d'entree d'agglomeration : blanc, cadre noir, nom + silhouette de ville."""
+    name = font.render("Charleroi", False, (15, 15, 15))
+    pw = max(name.get_width() + 16, 66)
+    ph = 48
+    left, top = cx - pw // 2, gy - 22 - ph
+    pygame.draw.rect(surf, (150, 155, 160), (cx - 2, top + ph - 2, 4, gy - (top + ph) + 2))
+    pygame.draw.rect(surf, (120, 120, 125), (left - 1, top - 1, pw + 2, ph + 2), border_radius=4)
+    pygame.draw.rect(surf, (250, 250, 248), (left, top, pw, ph), border_radius=4)
+    pygame.draw.rect(surf, (15, 15, 15), (left + 2, top + 2, pw - 4, ph - 4), 1, border_radius=2)
+    surf.blit(name, name.get_rect(midtop=(cx, top + 4)))
+    w, h = 36, 20
+    x0, y0 = cx - w // 2, top + ph - 5 - h
+    pygame.draw.polygon(surf, (15, 15, 15), [(x0 + u * w, y0 + v * h) for u, v in CITY_SILHOUETTE])
+
+
 def draw_roundabout(surf, sx, gy, t, font, art=None):
     """Rond-point de Charleroi, d'apres la photo : rocher gris, fontaines, muret blanc,
     panneaux de direction, et la sculpture jaune a taches noires au sommet."""
@@ -1958,6 +1979,7 @@ class Game:
         self.clock = pygame.time.Clock()
         self.font_s = pygame.font.Font(None, 14)
         self.font_m = pygame.font.Font(None, 20)
+        self.font_sign = pygame.font.Font(None, 22)
         self.font_b = pygame.font.Font(None, 44)
         self.text(self.canvas, "Chargement...", self.font_m, W // 2, H // 2, (255, 255, 255), center=True)
         self.present()
@@ -2389,13 +2411,7 @@ class Game:
             if sx < -40 or sx > W + 40:
                 continue
             if kind == "city":
-                tw = self.font_s.size("CHARLEROI")[0]
-                pw = tw + 12
-                pygame.draw.line(surf, (90, 90, 95), (sx + 2, gy), (sx + 2, gy - 24), 2)
-                pygame.draw.line(surf, (90, 90, 95), (sx + 16, gy), (sx + 16, gy - 24), 2)
-                pygame.draw.rect(surf, (250, 250, 245), (sx + 9 - pw // 2, gy - 41, pw, 18))
-                pygame.draw.rect(surf, (200, 30, 40), (sx + 9 - pw // 2, gy - 41, pw, 18), 2)
-                self.text(surf, "CHARLEROI", self.font_s, sx + 9, gy - 32, (20, 20, 20), center=True, shadow=False)
+                draw_city_sign(surf, sx + 9, gy, self.font_sign)
             elif kind == "bike":
                 pygame.draw.line(surf, (90, 90, 95), (sx + 8, gy), (sx + 8, gy - 22), 2)
                 pygame.draw.circle(surf, (30, 90, 200), (sx + 8, gy - 32), 11)
