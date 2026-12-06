@@ -47,6 +47,8 @@ POWER_TIME = 8 * FPS
 BEERS_PER_LIFE = 50
 
 SOLID = set("#=?Xb")
+POLE_BOTTOM = 10 * TILE          # pied du mat (haut du sol)
+POLE_TOP = POLE_BOTTOM - 104     # sommet du mat
 SPLASH_TIME = 270  # ~4,5 s
 SPLASH_TEXT = "Vos estoz l'binvenu a Tcharlerwé"
 
@@ -733,6 +735,7 @@ class LB:
         self.start = 2
         self.flag = w - 10
         self.roundabout = None
+        self.pole = None
 
     def ground(self, x0, x1, top=10):
         for x in range(x0, x1 + 1):
@@ -826,11 +829,12 @@ def level1():
     L.plat(155, 7, 4)
     L.beers(155, 6, 2)
     L.e("pigeon", 156, 6)
-    L.stairs(161, 4)
-    L.stairs(165, 4, down=True)
-    L.e("pigeon", 171)
-    L.e("rat", 174)
-    # ---- arrivee : l'entree du stade
+    L.stairs(160, 3)
+    L.stairs(163, 3, down=True)
+    # ---- ligne droite a velo pour prendre de l'elan, saut au mat (drapeau belge)
+    L.zones.append((166, 176, 3.4))
+    L.pole = 174
+    # ---- puis entree du stade
     L.flag = 182
     return L
 
@@ -923,6 +927,8 @@ class Player(Body):
         self.wheel = 0.0
         self.bell_cd = 0
         self.t = 0
+        self.run_t = 0
+        self.bike_max = BIKE_SPEED
 
     def attack_rect(self):
         if self.attack <= 0:
@@ -938,12 +944,21 @@ class Player(Body):
         lvl = game.level
         self.t += 1
         if self.mode == "bike":
-            self.vx = BIKE_SPEED
+            # le velo prend de la vitesse jusqu'a sa vitesse max
+            self.vx = clamp(max(self.vx, 1.6) + 0.06, 0.0, self.bike_max)
             self.facing = 1
         elif self.knock > 0:
             self.knock -= 1
         else:
-            target = (int(inp.right) - int(inp.left)) * RUN
+            dirx = int(inp.right) - int(inp.left)
+            if dirx and dirx != self.facing:
+                self.run_t = 0
+            elif dirx and self.on_ground:
+                self.run_t = min(self.run_t + 1, 60)
+            elif not dirx:
+                self.run_t = 0
+            # en courant longtemps dans la meme direction, on prend de l'elan (jusqu'a +40 %)
+            target = dirx * RUN * (1 + 0.4 * self.run_t / 60.0)
             if target:
                 acc = 0.25 if self.on_ground else 0.16
                 self.vx += clamp(target - self.vx, -acc, acc)
@@ -955,7 +970,8 @@ class Player(Body):
         self.jbuf = 7 if inp.jump_pressed else max(0, self.jbuf - 1)
         self.coyote = 6 if self.on_ground else max(0, self.coyote - 1)
         if self.jbuf and self.coyote:
-            self.vy = BIKE_JUMP_V if self.mode == "bike" else JUMP_V
+            base = BIKE_JUMP_V if self.mode == "bike" else JUMP_V
+            self.vy = base - 0.5 * max(0.0, abs(self.vx) - 1.2)  # plus on va vite, plus on saute haut
             self.jbuf = self.coyote = 0
             self.on_ground = False
             game.audio.play("jump")
@@ -1247,6 +1263,27 @@ class Popup:
     def __init__(self, text, x, y, col, img=None):
         self.text, self.x, self.y, self.col, self.img = text, x, y, col, img
         self.life = 45
+
+
+def draw_flagpole(surf, px, fy, t):
+    """Mat facon Mario, avec le drapeau belge (noir, jaune, rouge de gauche a droite)."""
+    bottom = POLE_BOTTOM - CAM_Y
+    top = POLE_TOP - CAM_Y
+    pygame.draw.rect(surf, (90, 92, 98), (px - 6, bottom - 5, 12, 5))
+    pygame.draw.rect(surf, (225, 228, 232), (px - 1, top, 3, bottom - top))
+    pygame.draw.line(surf, (150, 155, 165), (px + 1, top), (px + 1, bottom))
+    pygame.draw.circle(surf, (60, 50, 20), (px, top - 3), 4)
+    pygame.draw.circle(surf, (240, 200, 60), (px, top - 3), 3)
+    wave = math.sin(t * 0.15) * 2
+    w, h = 24, 15
+    for k, col in enumerate(((225, 30, 40), (250, 210, 20), (25, 25, 25))):  # lu de gauche a droite : noir, jaune, rouge
+        x1 = px - 1 - k * 8
+        x0 = x1 - 8
+        d1 = wave * k / 3.0
+        d0 = wave * (k + 1) / 3.0
+        pygame.draw.polygon(surf, col, [(x1, fy + d1), (x0, fy + d0), (x0, fy + h + d0), (x1, fy + h + d1)])
+    pygame.draw.lines(surf, (15, 15, 15), True, [(px - 1, fy), (px - 1 - w, fy + wave), (px - 1 - w, fy + h + wave),
+                                                  (px - 1, fy + h)], 1)
 
 
 CITY_SILHOUETTE = [(0, 1), (0, 0.4), (0.11, 0.45), (0.11, 0.55), (0.28, 0.5), (0.28, 0.17), (0.35, 0),
@@ -2095,7 +2132,12 @@ class Game:
         self.stage = None
         lb = level1()
         self.level = Level(lb)
-        self.zones = [(a * TILE, b * TILE) for a, b in lb.zones]
+        self.zones = [(z[0] * TILE, z[1] * TILE, z[2] if len(z) > 2 else BIKE_SPEED) for z in lb.zones]
+        self.pole_x = lb.pole * TILE + 8 if lb.pole else None
+        self.pole_state = None
+        self.pole_t = 0
+        self.pole_bonus = None
+        self.flag_y = POLE_TOP + 4
         self.flag_x = lb.flag * TILE
         self.roundabout_x = lb.roundabout * TILE if lb.roundabout else None
         self.signs = []
@@ -2109,9 +2151,10 @@ class Game:
                 self.hazards.append(Hazard(kind, x, y))
             elif kind == "sign_city":
                 self.signs.append(("city", x * TILE))
-        for a, b in lb.zones:
-            self.signs.append(("bike", a * TILE))
-            self.signs.append(("finish", b * TILE))
+        for z in lb.zones:
+            self.signs.append(("bike", z[0] * TILE))
+            if lb.pole is None or z[1] < lb.pole:
+                self.signs.append(("finish", z[1] * TILE))
         self.checkpoint = lb.start * TILE
         self.player = Player(0, 0)
         self.place_player(self.checkpoint)
@@ -2192,6 +2235,53 @@ class Game:
         else:
             self.add_beer(1)
             self.poppers.append([tx * TILE + 3, ty * TILE - 8, -3.0, 26])
+
+    def grab_pole(self):
+        """Le heros attrape le mat : plus il l'attrape haut, plus le bonus est gros."""
+        p = self.player
+        top = max(p.y, POLE_TOP)
+        frac = clamp((POLE_BOTTOM - top) / float(POLE_BOTTOM - POLE_TOP), 0.0, 1.0)
+        p.mode = "walk"
+        p.vx = p.vy = 0.0
+        p.attack = 0
+        p.facing = 1
+        p.on_ground = False
+        p.x = self.pole_x - p.w - 1
+        self.pole_state = "slide"
+        self.pole_t = 0
+        if top <= POLE_TOP + 8:
+            bonus = 10
+            self.lives += 1
+            self.audio.play("life")
+            self.popup("SOMMET ! +1 VIE", self.pole_x + 8, POLE_TOP + 20, (120, 255, 120))
+        else:
+            bonus = max(1, int(frac * 10))
+        self.pole_bonus = bonus
+        self.add_beer(bonus)
+        self.audio.play("bell")
+        self.popup("+%d BIÈRES" % bonus, self.pole_x + 8, POLE_TOP + 34, (255, 230, 90))
+
+    def update_pole(self):
+        p = self.player
+        self.pole_t += 1
+        self.update_effects()
+        ground = POLE_BOTTOM - p.h
+        if p.y < ground:
+            p.y = min(ground, p.y + 2.2)
+        target_flag = POLE_BOTTOM - 18
+        if self.flag_y < target_flag:
+            self.flag_y = min(target_flag, self.flag_y + 2.6)
+        if p.y >= ground and self.flag_y >= target_flag and self.pole_t > 30:
+            # il saute du mat et file vers l'entree du stade
+            p.y = ground
+            p.on_ground = True
+            p.x = self.pole_x + 3
+            p.vx = 1.2
+            self.pole_state = "done"
+            self.state = "clear"
+            self.t = 0
+            self.audio.play("clear")
+            self.audio.play("crowd")
 
     def activate_power(self):
         p = self.player
@@ -2292,12 +2382,20 @@ class Game:
     def update_play(self, inp):
         p = self.player
         lvl = self.level
+        if self.pole_state:
+            self.update_pole()
+            return
         p.update(inp, self)
+        if self.pole_x is not None and p.x + p.w >= self.pole_x - 1 and p.x < self.pole_x + 4:
+            self.grab_pole()
+            return
         cx = p.x + p.w / 2
         inz = None
-        for a, b in self.zones:
+        for a, b, vmax in self.zones:
             if a <= cx < b:
-                inz = (a, b)
+                inz = (a, b, vmax)
+        if inz:
+            p.bike_max = inz[2]
         if inz and p.mode == "walk":
             p.mode = "bike"
             p.attack = 0
@@ -2406,6 +2504,10 @@ class Game:
         fx = self.flag_x - camx
         if -260 < fx < W + 90:
             draw_stadium(surf, fx, gy, self.t, self.font_s)
+        if self.pole_x is not None:
+            px = int(self.pole_x - camx)
+            if -40 < px < W + 40:
+                draw_flagpole(surf, px, int(self.flag_y - CAM_Y), self.t)
         for kind, x in self.signs:
             sx = x - camx
             if sx < -40 or sx > W + 40:
@@ -2477,7 +2579,9 @@ class Game:
             pygame.draw.rect(surf, (40, 20, 20), (158, 8, 52, 6))
             pygame.draw.rect(surf, (230, 40, 40), (159, 9, int(50 * p.power / POWER_TIME), 4))
         if p.mode == "bike":
-            self.text(surf, "ZONE VÉLO - saute les obstacles !", self.font_s, W // 2, 24, (150, 210, 255), center=True)
+            msg = ("Prends de l'élan et saute le plus haut possible sur le mât !" if p.bike_max > BIKE_SPEED
+                   else "ZONE VÉLO - saute les obstacles !")
+            self.text(surf, msg, self.font_s, W // 2, 24, (150, 210, 255), center=True)
 
     def draw(self):
         s = self.canvas
@@ -2519,7 +2623,7 @@ class Game:
             self.text(s, self.level_name(), self.font_m, W // 2, 72, (255, 230, 120), center=True)
             if self.kind == "plat":
                 tips = ["Ramasse les bières, tape les pigeons à coups de vélo !",
-                        "Direction : le Stade du Pays de Charleroi."]
+                        "Au stade : saute le plus haut possible sur le mât au drapeau belge !"]
             else:
                 tips = self.stage.tips
             for i, ln in enumerate(tips):
@@ -2786,6 +2890,8 @@ def selftest():
                 key = ("lanes", g.stage.t)
             elif g.kind == "race" and g.stage.t in (60, 700, 1500) and ("race", g.stage.t) not in saved:
                 key = ("race", g.stage.t)
+        if g.kind == "plat" and g.pole_bonus is not None:
+            max_x = max(max_x, 1000 + g.pole_bonus)
         if g.state == "clear" and g.kind == "plat" and g.t == 60:
             key = ("plat", "clear")
         if key and key not in saved:
@@ -2813,6 +2919,27 @@ def selftest():
         e.active = True
     g.activate_power()
     assert all(e.dead for e in g.enemies if g.camx - 16 < e.x < g.camx + W + 16)
+    # le mat : attrape au sommet = 10 bieres + 1 vie ; attrape en bas = petit bonus
+    g.load_level(0)
+    g.state = "play"
+    pl = g.player
+    lives0, beers0 = g.lives, g.beers
+    pl.x, pl.y = g.pole_x - pl.w, POLE_TOP
+    g.update(Input())
+    assert g.pole_bonus == 10 and g.lives == lives0 + 1 and g.beers >= beers0 + 10, (g.pole_bonus, g.lives)
+    for _ in range(200):
+        g.update(Input())
+    assert g.state == "clear", g.state
+    g.load_level(0)
+    g.state = "play"
+    pl = g.player
+    pl.x, pl.y = g.pole_x - pl.w, POLE_BOTTOM - pl.h
+    g.update(Input())
+    assert g.pole_bonus is not None and g.pole_bonus < 5, g.pole_bonus
+    # l'elan : sauter en roulant vite va plus haut qu'a l'arret
+    assert BIKE_JUMP_V - 0.5 * (3.4 - 1.2) < JUMP_V - 0.5 * max(0.0, RUN - 1.2) < JUMP_V
+    g.load_level(0)
+    g.state = "play"
     # brique tapee par en dessous : la biere posee dessus est ramassee, le pigeon tue
     lv = g.level
     bx, by = 12, 7
