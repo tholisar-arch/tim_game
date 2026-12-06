@@ -53,6 +53,9 @@ def patch_index(path):
     html = open(path, encoding="utf-8").read()
     # 1) pas d'attente "Ready to start ! Please click/touch page"
     html = html.replace("ume_block : 1,", "ume_block : 0,")
+    html = html.replace('<link rel="icon" type="image/png" href="favicon.png" sizes="16x16">',
+                        '<link rel="icon" type="image/png" href="favicon.png">\n'
+                        '    <link rel="apple-touch-icon" href="favicon.png">')
     html = html.replace("    if not platform.window.MM.UME:\n", "    if False:  # demarrage direct\n", 1)
     # 2) fond noir au lieu du gris pendant le chargement
     html = html.replace('platform.document.body.style.background = "#7f7f7f"',
@@ -74,11 +77,13 @@ if os.path.exists(APP):
 os.makedirs(APP)
 shutil.copy(os.path.join(HERE, "mulet_a_velo.py"), os.path.join(APP, "main.py"))
 shutil.copy(os.path.join(HERE, "autocollant.png"), os.path.join(APP, "autocollant.png"))
+shutil.copy(os.path.join(HERE, "icone.png"), os.path.join(APP, "icone.png"))
 print("Generation des sons...")
 mulet_a_velo.export_sounds(os.path.join(APP, "sons"))
 print("Construction pygbag...")
 subprocess.check_call([sys.executable, "-m", "pygbag", "--build", "--disable-sound-format-error",
                        "--title", "Mulet a Velo", APP])
 shutil.copy(os.path.join(HERE, "autocollant.png"), os.path.join(OUT, "autocollant.png"))
+shutil.copy(os.path.join(HERE, "icone.png"), os.path.join(OUT, "favicon.png"))  # icone de l'onglet
 patch_index(os.path.join(OUT, "index.html"))
 print("OK ->", OUT)

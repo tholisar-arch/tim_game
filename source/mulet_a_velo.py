@@ -115,83 +115,94 @@ def crowd():
     return out
 
 
+PAYS_DE_CHARLEROI = [
+    # (note MIDI, duree en doubles-croches) ; transcrit syllabe par syllabe de l'enregistrement chante.
+    # levee
+    (45, 2), (48, 2),
+    # couplet, vers 1
+    (57, 2), (53, 8), (53, 2), (55, 1), (53, 1), (55, 6), (50, 4), (52, 2), (50, 6), (45, 2), (48, 2),
+    # vers 2
+    (57, 2), (53, 8), (52, 2), (53, 2), (55, 8), (50, 3), (52, 3), (50, 6), (48, 2),
+    # vers 3
+    (53, 4), (52, 3), (55, 4), (52, 2), (53, 1), (57, 8), (53, 6), (53, 6), (50, 8),
+    # vers 4
+    (48, 3), (45, 4), (48, 3), (52, 4), (50, 2), (48, 2), (48, 5),
+    # refrain : « Pays de Charleroi... »
+    (48, 4), (48, 2), (50, 2), (53, 2), (57, 6), (55, 4), (55, 2), (55, 8), (45, 4), (48, 4), (48, 8),
+    (48, 3), (48, 4), (45, 2), (48, 4), (57, 2), (53, 10),
+    (53, 2), (55, 4), (53, 2), (50, 4), (52, 4), (50, 6), (48, 1), (45, 1), (47, 1), (53, 6), (48, 4), (45, 4),
+    (41, 6),
+    (45, 6), (48, 3), (48, 1), (48, 2), (53, 4), (55, 2), (57, 10),
+    (52, 3), (53, 4), (55, 8), (55, 2), (57, 2), (58, 6), (57, 8), (53, 10),
+]
+
+
 def gen_music():
-    """'Pays de Charleroi' (Jacques Bertrand / Louis Canivez, 1860, domaine public),
-    arrangee facon jeu video : melodie en signaux carres, basse sautillante, arpege et batterie.
-    Melodie transcrite (approximativement) d'un enregistrement chante libre de droits (Wikimedia Commons)."""
-    step = 0.165  # duree d'une croche
+    """'Pays de Charleroi' (Jacques Bertrand / Louis Canivez, 1860, domaine public), arrangee facon
+    jeu video : melodie en signaux carres, basse sautillante, arpege et batterie electronique.
+    Melodie transcrite syllabe par syllabe d'un enregistrement chante libre de droits
+    (Lucien Mahin, Wikimedia Commons, CC BY-SA 4.0)."""
+    step = 0.11  # duree d'une double-croche (plus rapide que la chanson, pour le jeu)
     n = int(RATE * step)
-    # (note MIDI, nombre de croches) ; 0 = silence. Tonalite : fa majeur.
-    phrase_a = [(69, 2), (65, 4), (0, 2), (65, 1), (64, 1), (67, 2), (67, 4), (62, 2), (64, 2), (62, 4), (0, 0)]
-    phrase_a2 = [(69, 2), (65, 4), (0, 2), (64, 2), (65, 2), (67, 4), (62, 2), (64, 2), (62, 4), (0, 0)]
-    phrase_b = [(65, 2), (64, 2), (67, 4), (64, 1), (65, 1), (69, 2), (69, 4),
-                (67, 1), (65, 1), (64, 2), (65, 4), (62, 2), (60, 2), (62, 4)]
-    phrase_c = [(60, 2), (57, 2), (60, 4), (65, 1), (64, 1), (62, 2), (60, 1), (59, 1), (60, 2), (0, 4)]
-    refrain_1 = [(60, 1), (65, 1), (69, 6), (67, 3), (67, 3), (65, 2),
-                 (57, 2), (60, 2), (60, 4), (60, 2), (60, 2), (57, 1), (60, 3)]
-    refrain_2 = [(70, 1), (69, 1), (65, 6), (64, 2), (65, 2), (67, 4), (62, 2), (64, 2), (62, 4), (0, 0)]
-    refrain_3 = [(57, 2), (60, 2), (59, 1), (60, 1), (65, 2), (60, 2), (57, 2), (53, 4),
-                 (57, 1), (57, 1), (58, 2), (60, 4), (65, 2), (67, 2), (70, 1), (69, 7),
-                 (64, 4), (65, 4), (67, 2), (67, 2), (67, 2), (67, 2), (69, 1), (70, 3), (69, 2), (70, 2),
-                 (69, 2), (65, 6)]
-    song = phrase_a + phrase_a2 + phrase_b + phrase_c + refrain_1 + refrain_2 + refrain_3
-    mel = []  # par croche : (note, nouvelle attaque ?)
-    for note, length in song:
+    mel = []  # par double-croche : (note, nouvelle attaque ?)
+    for note, length in PAYS_DE_CHARLEROI:
         for k in range(length):
             mel.append((note, k == 0))
-    while len(mel) % 8:
+    while len(mel) % 16:
         mel.append((0, True))
-    bars = len(mel) // 8
-    # harmonisation automatique, mesure par mesure
+    bars = len(mel) // 16
     chords = {"F": (53, (0, 4, 7)), "C7": (48, (0, 4, 7, 10)), "Bb": (46, (0, 4, 7)),
               "Dm": (50, (0, 3, 7)), "Gm": (55, (0, 3, 7)), "Am": (45, (0, 3, 7))}
     prefer = {"F": 1.0, "C7": 0.8, "Bb": 0.6, "Dm": 0.3, "Gm": 0.2, "Am": 0.1}
     bar_chord = []
     for b in range(bars):
-        notes = [m for m, _ in mel[b * 8:(b + 1) * 8] if m]
+        weight = {}
+        for m, _ in mel[b * 16:(b + 1) * 16]:
+            if m:
+                weight[m % 12] = weight.get(m % 12, 0) + 1
         best, best_s = "F", -1
         for name, (root, ivs) in chords.items():
             pcs = {(root + i) % 12 for i in ivs}
-            s = sum(1 for m in notes if m % 12 in pcs) + prefer[name]
-            if s > best_s:
-                best, best_s = name, s
+            sc = sum(w for pc, w in weight.items() if pc in pcs) + prefer[name] * 2
+            if sc > best_s:
+                best, best_s = name, sc
         bar_chord.append(best)
-    if bar_chord:
-        bar_chord[-1] = "F"
+    bar_chord[-1] = "F"
     out = []
     pm = pb = pa = 0.0
     rnd = random.Random(3)
     env_age = 0
     for i, (m, onset) in enumerate(mel):
-        root, ivs = chords[bar_chord[i // 8]]
-        bass = root - 12 + (12 if i % 2 else 0)
+        root, ivs = chords[bar_chord[i // 16]]
+        bass = root - 12 + (12 if (i // 2) % 2 else 0)
         fb = midi_freq(bass)
         fm = midi_freq(m + 12) if m else 0.0
         if onset:
             env_age = 0
-        drum = "k" if i % 4 == 0 else ("s" if i % 4 == 2 else "h")
+        beat = i % 8
+        drum = "k" if beat == 0 else ("s" if beat == 4 else ("h" if i % 2 == 0 else ""))
         pk = 0.0
+        ai = ivs[i % len(ivs)]
+        fa_ = midi_freq(root + 12 + ai)
         for j in range(n):
             v = 0.0
             if fm:
                 age = env_age * n + j
-                env = min(1.0, age / 200.0) * (0.75 + 0.25 * math.exp(-age / 4000.0))
-                pm += fm * (1 + 0.006 * math.sin(age / 500.0)) / RATE
+                env = min(1.0, age / 150.0) * (0.72 + 0.28 * math.exp(-age / 3500.0))
+                pm += fm * (1 + 0.006 * math.sin(age / 450.0)) / RATE
                 v += (0.12 if (pm % 1.0) < 0.25 else -0.12) * env
             pb += fb / RATE
-            v += (4 * abs((pb % 1.0) - 0.5) - 1) * 0.22 * (1 - 0.5 * j / n)
-            # arpege discret (doubles-croches sur les notes de l'accord)
-            ai = ivs[(i * 2 + (2 * j) // n) % len(ivs)]
-            pa += midi_freq(root + 12 + ai) / RATE
-            v += (0.035 if (pa % 1.0) < 0.125 else -0.035)
+            v += (4 * abs((pb % 1.0) - 0.5) - 1) * 0.22 * (1 - 0.4 * j / n)
+            pa += fa_ / RATE
+            v += (0.032 if (pa % 1.0) < 0.125 else -0.032) * (1 - 0.6 * j / n)
             if drum == "k":
                 fk = 150 * math.exp(-j / 700.0) + 45
                 pk += fk / RATE
-                v += math.sin(2 * math.pi * pk) * 0.38 * math.exp(-j / 2200.0)
+                v += math.sin(2 * math.pi * pk) * 0.38 * math.exp(-j / 1800.0)
             elif drum == "s":
-                v += rnd.uniform(-1, 1) * 0.15 * math.exp(-j / 1400.0)
-            else:
-                v += rnd.uniform(-1, 1) * 0.045 * math.exp(-j / 250.0)
+                v += rnd.uniform(-1, 1) * 0.15 * math.exp(-j / 1100.0)
+            elif drum == "h":
+                v += rnd.uniform(-1, 1) * 0.04 * math.exp(-j / 220.0)
             out.append(v)
         env_age += 1
     return out
@@ -2443,6 +2454,12 @@ class Game:
                 self.sticker = pygame.image.load(path).convert_alpha()
             except pygame.error:
                 self.sticker = None
+        icon_path = os.path.join(base, "icone.png")
+        if os.path.exists(icon_path) and not WEB:
+            try:
+                pygame.display.set_icon(pygame.image.load(icon_path))
+            except pygame.error:
+                pass
         self.state = "splash" if self.sticker else "title"
         self.t = 0
         if WEB:
