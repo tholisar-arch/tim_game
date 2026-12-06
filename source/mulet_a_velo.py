@@ -1865,81 +1865,82 @@ def draw_roundabout(surf, sx, gy, t, font, art=None):
                  ((sx - 20, gy - 60), (sx - 10, gy - 44))):
         pygame.draw.line(surf, (85, 88, 98), a, b)
     pygame.draw.lines(surf, (60, 62, 70), True, rock, 1)
-    # cordes beiges drapees sur le rocher
-    for k, (y0, sag) in enumerate(((gy - 64, 10), (gy - 44, 12))):
-        pts = [(sx - 26 + i * 4, y0 + math.sin(math.pi * i / 13.0) * sag) for i in range(14)]
-        pygame.draw.lines(surf, (200, 180, 130), False, pts, 1)
-    # la statue : une creature jaune originale (sans taches), mulet, moustache et biere levee,
-    # avec sa tres longue queue enroulee en spirale
+    # la statue : une creature jaune originale (sans taches), mulet, moustache, t-shirt zebre,
+    # debout bras ecartes, la biere dans la patte levee, et la queue enroulee autour du rocher
     if art is not None:
         top = gy - 77
         yel, yel_dk, belly = (246, 206, 34), (150, 108, 10), (252, 234, 150)
-        hair, hair_dk = HAIR, HAIR_DK
-        # la queue : part du bas du dos et s'enroule vers le ciel
-        pts = []
-        for i in range(80):
-            u = i / 79.0
-            r = 3 + 15 * u
-            a = math.pi + u * 4.4 * math.pi + math.sin(t * 0.03) * 0.12
-            pts.append((sx - 16 - u * 10 + math.cos(a) * r, top - 16 - u * 54 + math.sin(a) * 4))
-        pygame.draw.lines(surf, yel_dk, False, pts, 6)
-        pygame.draw.lines(surf, yel, False, pts, 4)
-        # pieds et corps tout rond
-        for fx in (-9, 3):
-            pygame.draw.ellipse(surf, yel_dk, (sx + fx - 1, top - 7, 10, 8))
-            pygame.draw.ellipse(surf, yel, (sx + fx, top - 6, 8, 6))
-        pygame.draw.ellipse(surf, yel_dk, (sx - 14, top - 41, 28, 37))
-        pygame.draw.ellipse(surf, yel, (sx - 13, top - 40, 26, 35))
-        pygame.draw.ellipse(surf, belly, (sx - 8, top - 33, 16, 24))
+        palm = (238, 160, 150)
+
+        def tail_line(pts, w=4):
+            pygame.draw.lines(surf, yel_dk, False, pts, w + 2)
+            pygame.draw.lines(surf, yel, False, pts, w)
+        # la queue : descend du dos et fait deux fois le tour du rocher, comme une corde
+        sway = math.sin(t * 0.03) * 1.5
+        start = (sx + 6, top - 8)
+        loop1 = [start, (sx + 18, top + 2), (sx + 28, top + 14)]
+        loop1 += [(sx + 28 - u * 60, gy - 60 + math.sin(math.pi * u) * 12 + sway) for u in [i / 12.0 for i in range(13)]]
+        tail_line(loop1)
+        loop2 = [(sx - 32, gy - 60 + sway), (sx - 34, gy - 50)]
+        loop2 += [(sx - 34 + u * 66, gy - 48 + math.sin(math.pi * u) * 14 + sway) for u in [i / 12.0 for i in range(13)]]
+        loop2 += [(sx + 34, gy - 40), (sx + 30, gy - 26), (sx + 36, gy - 18)]
+        tail_line(loop2)
+        # jambes et pieds sur le sommet du rocher
+        for fx in (-6, 2):
+            pygame.draw.rect(surf, yel_dk, (sx + fx - 1, top - 16, 6, 14))
+            pygame.draw.rect(surf, yel, (sx + fx, top - 15, 4, 13))
+            pygame.draw.ellipse(surf, palm, (sx + fx - 2, top - 4, 9, 5))
+        # corps elance
+        pygame.draw.ellipse(surf, yel_dk, (sx - 10, top - 44, 20, 32))
+        pygame.draw.ellipse(surf, yel, (sx - 9, top - 43, 18, 30))
+        pygame.draw.ellipse(surf, belly, (sx - 5, top - 34, 10, 19))
         # t-shirt zebre noir et blanc (bandes verticales), coupe a la forme du corps
-        shirt = pygame.Surface((26, 35), pygame.SRCALPHA)
-        for zx in range(0, 26, 3):
-            shirt.fill((245, 245, 245) if (zx // 3) % 2 == 0 else (22, 22, 24), (zx, 0, 3, 35))
-        mask = pygame.Surface((26, 35), pygame.SRCALPHA)
-        pygame.draw.ellipse(mask, (255, 255, 255, 255), (0, 0, 26, 35))
+        shirt = pygame.Surface((18, 30), pygame.SRCALPHA)
+        for zx in range(0, 18, 3):
+            shirt.fill((245, 245, 245) if (zx // 3) % 2 == 0 else (22, 22, 24), (zx, 0, 3, 30))
+        mask = pygame.Surface((18, 30), pygame.SRCALPHA)
+        pygame.draw.ellipse(mask, (255, 255, 255, 255), (0, 0, 18, 30))
         shirt.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
-        surf.blit(shirt, (sx - 13, top - 40), pygame.Rect(0, 0, 26, 24))
-        pygame.draw.line(surf, (22, 22, 24), (sx - 11, top - 17), (sx + 11, top - 17), 1)
-        # bras gauche sur la hanche
-        pygame.draw.line(surf, yel_dk, (sx - 11, top - 32), (sx - 17, top - 22), 5)
-        pygame.draw.line(surf, yel, (sx - 11, top - 32), (sx - 17, top - 22), 3)
-        pygame.draw.line(surf, (245, 245, 245), (sx - 11, top - 32), (sx - 13, top - 29), 4)
-        pygame.draw.line(surf, (22, 22, 24), (sx - 12, top - 31), (sx - 12, top - 29), 1)
+        surf.blit(shirt, (sx - 9, top - 43), pygame.Rect(0, 0, 18, 20))
+        pygame.draw.line(surf, (22, 22, 24), (sx - 8, top - 24), (sx + 8, top - 24), 1)
+        # les deux bras tendus a l'horizontale, manches zebrees
+        for side in (-1, 1):
+            sh = (sx + side * 8, top - 37)
+            hand = (sx + side * 27, top - 39)
+            pygame.draw.line(surf, yel_dk, sh, hand, 5)
+            pygame.draw.line(surf, yel, sh, hand, 3)
+            pygame.draw.line(surf, (245, 245, 245), sh, (sh[0] + side * 4, sh[1]), 5)
+            pygame.draw.line(surf, (22, 22, 24), (sh[0] + side * 2, sh[1] - 2), (sh[0] + side * 2, sh[1] + 2), 1)
+            # paume ouverte, doigts ecartes
+            pygame.draw.circle(surf, palm, hand, 4)
+            for f in (-3, -1, 1, 3):
+                pygame.draw.line(surf, palm, hand, (hand[0] + side * 4, hand[1] - 3 + f * 1.5), 2)
+        # la chope de biere dans la patte levee (a droite)
+        mug = pygame.transform.scale(art.beer, (14, 14))
+        surf.blit(mug, (sx + 23, top - 54))
         # le mulet, derriere la tete
-        pygame.draw.polygon(surf, hair_dk, [(sx - 9, top - 60), (sx - 18, top - 46), (sx - 15, top - 34), (sx - 6, top - 40),
-                                            (sx - 2, top - 52)])
+        hy = top - 54
+        pygame.draw.polygon(surf, HAIR_DK, [(sx - 8, hy - 8), (sx - 15, hy + 6), (sx - 12, hy + 16), (sx - 4, hy + 10),
+                                            (sx - 2, hy - 2)])
         for k in range(4):
             wave = math.sin(t * 0.05 + k) * 1.5
-            pygame.draw.line(surf, hair, (sx - 9 - k, top - 54 + k * 3), (sx - 16 - k + wave, top - 36 + k * 2), 2)
+            pygame.draw.line(surf, HAIR, (sx - 8 - k, hy - 2 + k * 3), (sx - 14 - k + wave, hy + 14 + k), 2)
         # la tete
-        hy = top - 50
-        pygame.draw.circle(surf, yel_dk, (sx, hy), 12)
-        pygame.draw.circle(surf, yel, (sx, hy), 11)
-        for ex in (-8, 8):  # petites oreilles rondes
-            pygame.draw.circle(surf, yel_dk, (sx + ex, hy - 10), 4)
-            pygame.draw.circle(surf, yel, (sx + ex, hy - 10), 3)
-        pygame.draw.rect(surf, hair, (sx - 9, hy - 12, 14, 4), border_radius=2)  # meche sur le front
-        for ex in (-4, 4):  # yeux
+        pygame.draw.circle(surf, yel_dk, (sx, hy), 11)
+        pygame.draw.circle(surf, yel, (sx, hy), 10)
+        for ex in (-7, 7):  # petites oreilles rondes
+            pygame.draw.circle(surf, yel_dk, (sx + ex, hy - 9), 4)
+            pygame.draw.circle(surf, yel, (sx + ex, hy - 9), 3)
+        pygame.draw.rect(surf, HAIR, (sx - 8, hy - 11, 13, 4), border_radius=2)
+        for ex in (-4, 4):
             pygame.draw.ellipse(surf, (255, 255, 255), (sx + ex - 2, hy - 5, 5, 6))
             surf.fill((20, 20, 20), (sx + ex, hy - 3, 2, 3))
-        pygame.draw.ellipse(surf, (90, 50, 20), (sx - 2, hy, 5, 3))  # nez
-        # la grosse moustache en guidon
+        pygame.draw.ellipse(surf, (90, 50, 20), (sx - 2, hy, 5, 3))
         pygame.draw.polygon(surf, (70, 34, 12), [(sx - 9, hy + 4), (sx, hy + 2), (sx + 9, hy + 4), (sx + 10, hy + 7),
                                                  (sx, hy + 5), (sx - 10, hy + 7)])
         pygame.draw.line(surf, (70, 34, 12), (sx - 10, hy + 6), (sx - 12, hy + 2), 2)
         pygame.draw.line(surf, (70, 34, 12), (sx + 10, hy + 6), (sx + 12, hy + 2), 2)
         pygame.draw.arc(surf, (120, 40, 30), (sx - 4, hy + 4, 8, 6), math.pi + 0.3, 2 * math.pi - 0.3, 1)
-        # bras droit leve, la chope a la main
-        sh = (sx + 11, top - 32)
-        hand = (sx + 19, top - 58)
-        pygame.draw.line(surf, yel_dk, sh, hand, 5)
-        pygame.draw.line(surf, yel, sh, hand, 3)
-        slv = (sh[0] + (hand[0] - sh[0]) * 0.22, sh[1] + (hand[1] - sh[1]) * 0.22)
-        pygame.draw.line(surf, (245, 245, 245), sh, slv, 5)
-        pygame.draw.line(surf, (22, 22, 24), (sh[0] + 1, sh[1] - 1), (slv[0] + 1, slv[1]), 1)
-        pygame.draw.circle(surf, yel, hand, 3)
-        mug = pygame.transform.scale(art.beer, (15, 15))
-        surf.blit(mug, (hand[0] - 4, hand[1] - 15))
     # muret blanc en beton au premier plan + pelouse
     pygame.draw.rect(surf, (80, 140, 60), (sx - 76, gy - 8, 152, 8))
     pygame.draw.rect(surf, (235, 235, 228), (sx - 78, gy - 10, 156, 5))
@@ -1954,12 +1955,6 @@ def draw_roundabout(surf, sx, gy, t, font, art=None):
         pygame.draw.rect(surf, (250, 250, 250), r.inflate(14, 4), 1)
         surf.blit(img, r.move(4, 0))
         pygame.draw.polygon(surf, (250, 250, 250), [(r.left - 4, r.centery), (r.left, r.centery - 3), (r.left, r.centery + 3)])
-    # plaque avec le nom du rond-point
-    plate = font.render("Rond-point du Marsupilami", False, (20, 20, 30))
-    pr = plate.get_rect(midbottom=(sx - 92, gy - 4))
-    pygame.draw.rect(surf, (250, 250, 245), pr.inflate(6, 4))
-    pygame.draw.rect(surf, (30, 90, 200), pr.inflate(6, 4), 1)
-    surf.blit(plate, pr)
 
 
 def draw_stadium(surf, gx, gy, t, font):
