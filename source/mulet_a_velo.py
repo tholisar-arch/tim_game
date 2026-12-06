@@ -1701,6 +1701,43 @@ def draw_cage(surf, gx, gy, t, font):
     surf.blit(lab, r)
 
 
+def draw_hero_drinking(surf, x, gy, t, art):
+    """Le heros (en grand) qui boit sa biere en boucle : il leve la chope, boit, la redescend."""
+    sc = 2
+    img = pygame.transform.scale(art.player[("stand", 1)], (16 * sc, 24 * sc))
+    top = gy - 24 * sc
+    draw_mullet(surf, x + 4, top + 10, -1, t, 0.6)
+    surf.blit(img, (x, top))
+    cyc = (t % 160) / 160.0
+    if cyc < 0.22:
+        k = cyc / 0.22
+    elif cyc < 0.6:
+        k = 1.0
+    elif cyc < 0.78:
+        k = 1.0 - (cyc - 0.6) / 0.18
+    else:
+        k = 0.0
+    k = k * k * (3 - 2 * k)  # mouvement adouci
+    shoulder = (x + 22, top + 23)
+    hand = (x + 34 - 4 * k, top + 36 - 24 * k)
+    pygame.draw.line(surf, (35, 25, 25), shoulder, hand, 6)
+    pygame.draw.line(surf, (205, 30, 40), shoulder, (shoulder[0] + (hand[0] - shoulder[0]) * 0.35,
+                                                     shoulder[1] + (hand[1] - shoulder[1]) * 0.35), 4)
+    pygame.draw.line(surf, SKIN, (shoulder[0] + (hand[0] - shoulder[0]) * 0.35,
+                                  shoulder[1] + (hand[1] - shoulder[1]) * 0.35), hand, 4)
+    mug = pygame.transform.scale(art.beer, (20, 22))
+    mug = pygame.transform.rotate(mug, 70 * k)  # on penche la chope vers la bouche
+    surf.blit(mug, mug.get_rect(center=(int(hand[0] + 4 - 2 * k), int(hand[1] - 6 + 2 * k))))
+    pygame.draw.circle(surf, SKIN, (int(hand[0]), int(hand[1])), 3)
+    if 0.25 < cyc < 0.6:  # glou glou : petites bulles
+        for i in range(3):
+            ph = (t * 0.08 + i * 0.33) % 1.0
+            surf.fill((255, 245, 200), (int(x + 40 + i * 3), int(top + 4 - ph * 16), 2, 2))
+    if 0.6 < cyc:  # un peu de mousse sur la moustache
+        for dx in (12, 16, 20, 25):
+            surf.fill((250, 250, 240), (x + dx, top + 11, 3, 2))
+
+
 CITY_SILHOUETTE = [(0, 1), (0, 0.4), (0.11, 0.45), (0.11, 0.55), (0.28, 0.5), (0.28, 0.17), (0.35, 0),
                    (0.43, 0.17), (0.43, 0.55), (0.53, 0.47), (0.6, 0.6), (0.66, 0.62), (0.66, 0.72), (0.71, 0.72),
                    (0.71, 0.92), (0.75, 0.92), (0.75, 0.68), (1, 0.45), (1, 1)]
@@ -3073,9 +3110,21 @@ class Game:
             return
         if st in ("gameover", "win"):
             self.draw_background(s, self.t * 0.5)
+            gy = 10 * TILE - CAM_Y
+            if st == "win":
+                # les paves defilent avec le paysage, le heros trinque au premier plan
+                for i in range(-1, W // TILE + 2):
+                    x = i * TILE - int(self.t * 0.5) % TILE
+                    s.blit(self.art.tiles["top"], (x, gy))
+                    s.blit(self.art.tiles["fill"], (x, gy + TILE))
             dark = pygame.Surface((W, H), pygame.SRCALPHA)
-            dark.fill((0, 0, 0, 150))
+            dark.fill((0, 0, 0, 150 if st == "gameover" else 110))
             s.blit(dark, (0, 0))
+            if st == "win":
+                hero = pygame.Surface((64, 66), pygame.SRCALPHA)
+                draw_hero_drinking(hero, 10, 66, self.t, self.art)
+                hero = pygame.transform.flip(pygame.transform.scale(hero, (96, 99)), True, False)
+                s.blit(hero, (W - 104, gy - 99))
             if st == "gameover":
                 self.text(s, "GAME OVER", self.font_b, W // 2, 70, (240, 60, 60), center=True)
                 self.text(s, "Les pigeons ont gagné cette fois...", self.font_m, W // 2, 108, (230, 230, 230), center=True)
