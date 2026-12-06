@@ -6,6 +6,7 @@ https://timgame-charleroi.vercel.app
 1. **Ville-Basse** — plateforme : bières, pigeons, rond-point, arrivée au stade.
 2. **Le Stade** — vu de dos, 3 voies : évite les jets de bière, les joueurs au sol et les ballons.
 3. **La Course des Terrils** — tape « bière » le plus vite possible pour gagner la course.
+4. **Bois du Cazier** — la mine : chauves-souris, rats, galeries à pied et à vélo, jusqu'à la cage de remontée.
 
 ## Contenu
 - `index.html`, `mulet.apk`, `mulet.tar.gz` : version web (pygame → WebAssembly avec pygbag).

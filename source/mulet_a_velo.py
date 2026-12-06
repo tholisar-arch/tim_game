@@ -395,6 +395,33 @@ BEER = [
     "kyyyyyyk..",
     ".kkkkkk...",
 ]
+PAL_BAT = {"k": (15, 10, 18), "b": (60, 45, 70), "w": (88, 66, 98), "e": (230, 40, 40)}
+BAT = [
+    [
+        "kk............kk",
+        "kwk..........kwk",
+        "kwwk..k..k..kwwk",
+        ".kwwkkbkkbkkwwk.",
+        "..kwwbbbbbbwwk..",
+        "...kwbebbebwk...",
+        "....kbbbbbbk....",
+        ".....kbbbbk.....",
+        "......kkkk......",
+        "................",
+    ],
+    [
+        "................",
+        "......k..k......",
+        ".....kbkkbk.....",
+        "....kbbbbbbk....",
+        "...kwbebbebwk...",
+        "..kwwbbbbbbwwk..",
+        ".kwwkkbbbbkkwwk.",
+        "kwwk..kbbk..kwwk",
+        "kwk....kk....kwk",
+        "kk............kk",
+    ],
+]
 HEART = [".rr.rr.", "rrrrrrr", "rrrrrrr", ".rrrrr.", "..rrr..", "...r..."]
 
 # supporter du Sporting (echarpe zebree), bras tendu avec une biere
@@ -451,6 +478,39 @@ def draw_bike(surf, x, y, wheel_ang, facing=1, col=(200, 40, 40)):
     pygame.draw.line(surf, (20, 20, 20), P(18, 1), P(21, 1), 2)
 
 
+def draw_pedal_legs(surf, hip, crank, ang, facing=1, shorts=(35, 40, 72), skin=(232, 178, 138),
+                    shoe=(235, 235, 235)):
+    """Deux jambes qui pedalent : hanche -> genou -> pied sur la pedale qui tourne autour du pedalier."""
+    for k, off in ((0, math.pi), (1, 0.0)):  # jambe arriere d'abord (plus sombre)
+        a = ang + off
+        foot = (crank[0] + math.cos(a) * 3.4 * facing, crank[1] + math.sin(a) * 3.4)
+        dx, dy = foot[0] - hip[0], foot[1] - hip[1]
+        d = max(1.0, math.hypot(dx, dy))
+        seg = 6.6
+        d2 = min(d, 2 * seg - 0.1)
+        hgt = math.sqrt(max(0.0, seg * seg - (d2 / 2) ** 2))
+        mx, my = hip[0] + dx / 2, hip[1] + dy / 2
+        px, py = -dy / d, dx / d
+        if px * facing < 0:
+            px, py = -px, -py
+        knee = (mx + px * hgt, my + py * hgt)
+        dim = 0.7 if k == 0 else 1.0
+        sh = tuple(int(c * dim) for c in shorts)
+        sk = tuple(int(c * dim) for c in skin)
+        pygame.draw.line(surf, (40, 40, 45), crank, foot, 1)
+        pygame.draw.line(surf, sk, hip, knee, 3)
+        pygame.draw.line(surf, sh, hip, (hip[0] + (knee[0] - hip[0]) * 0.45, hip[1] + (knee[1] - hip[1]) * 0.45), 3)
+        pygame.draw.line(surf, sk, knee, foot, 3)
+        pygame.draw.rect(surf, tuple(int(c * dim) for c in shoe), (int(foot[0]) - 2, int(foot[1]) - 1, 5, 2))
+
+
+def draw_rider_on_bike(surf, bx, by, wheel, torso, col=(200, 40, 40)):
+    """Le heros sur son velo (boite du velo en bx, by), qui pedale vraiment."""
+    draw_bike(surf, bx, by, wheel, 1, col)
+    surf.blit(torso, (bx + 4, by - 16))
+    draw_pedal_legs(surf, (bx + 12, by + 1), (bx + 11, by + 10), wheel * 0.9)
+
+
 def draw_hat(surf, x, y, lean):
     """Bonnet de nain aux couleurs belges (base a gauche x, y = bas du bonnet)."""
     tip = (x + 6 + lean, y - 13)
@@ -504,12 +564,10 @@ def draw_back_rider(surf, cx, by, t, pedal):
         pygame.draw.rect(surf, k, (ax - 1, by - 56, 6, 16))
         pygame.draw.rect(surf, SKIN, (ax, by - 55, 4, 14))
         pygame.draw.rect(surf, (20, 20, 20), (ax - 1, by - 41, 6, 3))
-    # dos du maillot : bandes blanches et numero 9
-    pygame.draw.rect(surf, (245, 245, 245), (cx - 8, by - 57, 3, 19))
-    pygame.draw.rect(surf, (245, 245, 245), (cx + 5, by - 57, 3, 19))
-    nine = [(0, 0), (1, 0), (2, 0), (0, 1), (2, 1), (0, 2), (1, 2), (2, 2), (2, 3), (0, 4), (1, 4), (2, 4)]
-    for px, py in nine:
-        surf.fill((245, 245, 245), (cx - 3 + px * 2, by - 52 + py * 2, 2, 2))
+    # maillot du Sporting de Charleroi : zebre vertical noir et blanc
+    pygame.draw.rect(surf, (20, 20, 22), (cx - 11, by - 57, 22, 19))
+    for zx in range(cx - 9, cx + 11, 6):
+        pygame.draw.rect(surf, (245, 245, 245), (zx, by - 57, 3, 19))
     # tete de dos, casquette a l'envers (la visiere vers nous)
     pygame.draw.rect(surf, SKIN, (cx - 3, by - 62, 6, 5))
     pygame.draw.circle(surf, k, (cx, by - 66), 8)
@@ -553,6 +611,12 @@ class Art:
         self.hat = pygame.Surface((16, 18), pygame.SRCALPHA)
         draw_hat(self.hat, 2, 16, 0)
         self.tiles = self._tiles(rnd)
+        self.torso = sprite(P_HEAD + P_BODY, PAL_PLAYER, 16)
+        self.bat = [sprite(r, PAL_BAT, 16) for r in BAT]
+        self.tiles_mine = self._tiles_mine()
+        self.cazier_sky, self.cazier_layers = self._cazier()
+        self.mine_layers = self._mine()
+        self.darkness = self._darkness()
         self.sky, self.layers = self._background()
 
     # ---------------------------------------------------- tuiles
@@ -610,6 +674,167 @@ class Art:
         pygame.draw.rect(used, (70, 48, 28), (0, 0, T, T), 2)
         t["X"] = used
         return t
+
+    # ---------------------------------------------------- la mine
+    def _tiles_mine(self):
+        T = TILE
+        rnd = random.Random(21)
+        t = {}
+        top = pygame.Surface((T, T))
+        top.fill((50, 46, 48))
+        for _ in range(18):
+            top.fill(rnd.choice([(36, 33, 35), (68, 62, 60), (22, 22, 26)]), (rnd.randint(0, 15), rnd.randint(6, 15), 2, 2))
+        pygame.draw.rect(top, (84, 76, 70), (0, 0, T, 6))
+        for x in (1, 9):  # traverses en bois
+            pygame.draw.rect(top, (112, 76, 42), (x, 2, 5, 4))
+        pygame.draw.line(top, (175, 175, 185), (0, 2), (T, 2))  # le rail
+        pygame.draw.line(top, (90, 90, 100), (0, 3), (T, 3))
+        t["top"] = top
+        fill = pygame.Surface((T, T))
+        fill.fill((40, 36, 38))
+        for _ in range(16):
+            fill.fill(rnd.choice([(24, 22, 26), (62, 56, 54), (16, 16, 20)]), (rnd.randint(0, 15), rnd.randint(0, 15), 2, 2))
+        t["fill"] = fill
+        plank = pygame.Surface((T, T))
+        plank.fill((150, 104, 58))
+        for x in range(0, T, 5):
+            pygame.draw.line(plank, (100, 66, 34), (x, 0), (x, T))
+        pygame.draw.line(plank, (200, 150, 95), (0, 0), (T, 0))
+        pygame.draw.line(plank, (80, 52, 28), (0, T - 1), (T, T - 1))
+        for x in (2, 12):
+            plank.fill((60, 60, 65), (x, 3, 1, 1))
+            plank.fill((60, 60, 65), (x, 12, 1, 1))
+        t["="] = plank
+        coal = pygame.Surface((T, T))
+        coal.fill((32, 32, 38))
+        pygame.draw.polygon(coal, (72, 72, 84), [(0, 0), (T, 0), (T - 3, 3), (3, 3), (3, T - 3), (0, T)])
+        pygame.draw.polygon(coal, (18, 18, 22), [(T, 0), (T, T), (0, T), (3, T - 3), (T - 3, T - 3), (T - 3, 3)])
+        for _ in range(5):
+            coal.fill((95, 95, 110), (rnd.randint(4, 11), rnd.randint(4, 11), 1, 1))
+        t["b"] = coal
+        t["?"] = self.tiles["?"]
+        t["X"] = self.tiles["X"]
+        return t
+
+    def _mine(self):
+        LW = 640
+        rnd = random.Random(31)
+        far = pygame.Surface((LW, H))
+        for y in range(H):
+            k = y / H
+            pygame.draw.line(far, (int(28 + 16 * k), int(25 + 13 * k), int(28 + 12 * k)), (0, y), (LW, y))
+        for _ in range(260):
+            x, y = rnd.randint(0, LW), rnd.randint(0, H)
+            c = rnd.choice([(46, 41, 40), (22, 20, 23), (52, 46, 44)])
+            pygame.draw.ellipse(far, c, (x, y, rnd.randint(6, 22), rnd.randint(3, 9)))
+        for y0 in (52, 96, 128):  # veines de charbon
+            pts = [(x, y0 + math.sin(x * 0.02 + y0) * 6) for x in range(0, LW + 10, 10)]
+            pygame.draw.lines(far, (12, 12, 16), False, pts, 3)
+        mid = pygame.Surface((LW, H), pygame.SRCALPHA)
+        pygame.draw.rect(mid, (24, 21, 23), (0, 0, LW, 30))
+        for x in range(0, LW, 8):
+            pygame.draw.polygon(mid, (24, 21, 23), [(x, 30), (x + 4, 30 + rnd.randint(2, 9)), (x + 8, 30)])
+        for x in range(30, LW, 110):  # etais en bois + lampes de mineur
+            wood, dark = (104, 70, 38), (70, 46, 24)
+            pygame.draw.rect(mid, wood, (x, 36, 7, 116))
+            pygame.draw.rect(mid, wood, (x + 66, 36, 7, 116))
+            pygame.draw.rect(mid, dark, (x + 5, 36, 2, 116))
+            pygame.draw.rect(mid, (120, 82, 46), (x - 6, 30, 86, 9))
+            pygame.draw.line(mid, dark, (x - 6, 38), (x + 80, 38))
+            lx = x + 36
+            pygame.draw.line(mid, (40, 40, 40), (lx, 39), (lx, 47))
+            for r, a in ((16, 30), (10, 60), (6, 110)):
+                pygame.draw.circle(mid, (255, 200, 110, a), (lx, 52), r)
+            pygame.draw.rect(mid, (60, 60, 60), (lx - 3, 47, 7, 3))
+            pygame.draw.rect(mid, (255, 225, 140), (lx - 2, 50, 5, 5))
+        near = pygame.Surface((LW, H), pygame.SRCALPHA)
+        for x in range(40, LW, 160):  # wagonnets charges de charbon
+            pygame.draw.polygon(near, (82, 82, 90), [(x, 128), (x + 34, 128), (x + 30, 146), (x + 4, 146)])
+            pygame.draw.line(near, (120, 120, 130), (x, 128), (x + 34, 128), 2)
+            for k in range(6):
+                pygame.draw.circle(near, (20, 20, 24), (x + 5 + k * 5, 127), 4)
+            for wx in (x + 8, x + 26):
+                pygame.draw.circle(near, (30, 30, 34), (wx, 148), 4)
+                pygame.draw.circle(near, (110, 110, 118), (wx, 148), 1)
+        for x in range(120, LW, 160):  # pioche et pelle contre la paroi
+            pygame.draw.line(near, (120, 84, 46), (x, 150), (x + 8, 116), 2)
+            pygame.draw.arc(near, (150, 150, 160), (x + 1, 110, 16, 12), 0.2, 2.9, 2)
+            pygame.draw.line(near, (120, 84, 46), (x + 18, 150), (x + 22, 118), 2)
+            pygame.draw.polygon(near, (140, 140, 150), [(x + 15, 150), (x + 21, 150), (x + 20, 142), (x + 16, 142)])
+        pygame.draw.line(near, (90, 92, 100), (0, 70), (LW, 70), 3)  # conduite d'air
+        for x in range(0, LW, 64):
+            pygame.draw.rect(near, (70, 72, 80), (x, 67, 4, 9))
+        pygame.draw.rect(near, (30, 27, 29), (0, 150, LW, H - 150))
+        return [(far, 0.2), (mid, 0.5), (near, 0.8)]
+
+    def _cazier(self):
+        """Le Bois du Cazier en surface : chevalements, batiments en briques aux toits blancs."""
+        rnd = random.Random(8)
+        sky = pygame.Surface((W, H))
+        for y in range(H):
+            k = y / H
+            pygame.draw.line(sky, (int(105 + 85 * k), int(155 + 60 * k), int(215 + 25 * k)), (0, y), (W, y))
+        for _ in range(7):
+            x, y = rnd.randint(-30, W), rnd.randint(4, 60)
+            for i in range(4):
+                pygame.draw.ellipse(sky, (245, 248, 252), (x + i * 12, y - (i % 2) * 5, 34, 16))
+        LW = 640
+        base = 150
+        trees = pygame.Surface((LW, H), pygame.SRCALPHA)
+        for x in range(-10, LW + 10, 14):
+            r = rnd.randint(12, 20)
+            pygame.draw.circle(trees, rnd.choice([(55, 105, 50), (70, 125, 60), (45, 90, 45)]),
+                               (x, base - 18 - rnd.randint(0, 14)), r)
+        pygame.draw.rect(trees, (55, 100, 50), (0, base - 18, LW, 18))
+        site = pygame.Surface((LW, H), pygame.SRCALPHA)
+
+        def headframe(s, x, h, scale):
+            col, dk = (62, 72, 92), (40, 46, 60)
+            top = base - h
+            tw = int(18 * scale)
+            pygame.draw.rect(s, col, (x, top, tw, h), 2)
+            for yy in range(top, base, int(10 * scale)):
+                pygame.draw.line(s, col, (x, yy), (x + tw, yy + int(10 * scale)))
+                pygame.draw.line(s, dk, (x + tw, yy), (x, yy + int(10 * scale)))
+                pygame.draw.line(s, col, (x - 2, yy), (x + tw + 2, yy))
+            pygame.draw.line(s, col, (x + tw // 2, top + int(8 * scale)), (x - int(60 * scale), base), 4)
+            pygame.draw.line(s, dk, (x + tw // 2, top + int(30 * scale)), (x - int(36 * scale), base), 2)
+            pygame.draw.polygon(s, dk, [(x - 4, top), (x + tw // 2, top - int(8 * scale)), (x + tw + 4, top)])
+            pygame.draw.circle(s, dk, (x + tw // 2, top + int(10 * scale)), int(8 * scale), 2)
+        bx, bw, bh = 70, 230, 46
+        pygame.draw.rect(site, (138, 58, 40), (bx, base - bh, bw, bh))
+        for xx in range(bx, bx + bw, 14):
+            pygame.draw.line(site, (110, 44, 30), (xx, base - bh), (xx, base))
+            pygame.draw.rect(site, (60, 70, 85), (xx + 4, base - bh + 8, 6, 8))
+            pygame.draw.rect(site, (60, 70, 85), (xx + 4, base - bh + 24, 6, 8))
+        pygame.draw.polygon(site, (236, 238, 240), [(bx - 4, base - bh), (bx + 10, base - bh - 10),
+                                                    (bx + bw - 10, base - bh - 10), (bx + bw + 4, base - bh)])
+        pygame.draw.rect(site, (150, 150, 158), (bx + 150, base - bh - 18, 16, 10))
+        pygame.draw.rect(site, (126, 66, 50), (330, base - 54, 70, 54))
+        pygame.draw.rect(site, (150, 150, 158), (346, base - 76, 24, 22))
+        pygame.draw.polygon(site, (120, 124, 135), [(410, base - 40), (450, base - 64), (490, base - 40)])
+        pygame.draw.rect(site, (165, 160, 160), (410, base - 40, 80, 40))
+        headframe(site, 200, 118, 1.0)
+        headframe(site, 380, 92, 0.8)
+        pygame.draw.rect(site, (120, 70, 55), (0, base - 34, 64, 34))
+        cx, cy, r = 30, base - 30, 22
+        pygame.draw.circle(site, (130, 70, 35), (cx, cy), r, 3)
+        for k in range(10):
+            a = k * math.pi / 5
+            pygame.draw.line(site, (130, 70, 35), (cx, cy), (cx + math.cos(a) * r, cy + math.sin(a) * r), 2)
+        pygame.draw.circle(site, (100, 55, 30), (cx, cy), 4)
+        pygame.draw.line(site, (150, 155, 165), (0, base - 36), (64, base - 36), 2)
+        pygame.draw.rect(site, (44, 40, 42), (0, base, LW, H - base))
+        return sky, [(trees, 0.15), (site, 0.35)]
+
+    def _darkness(self):
+        """Obscurite de la galerie, avec un halo de lampe autour du heros."""
+        d = pygame.Surface((640, 360), pygame.SRCALPHA)
+        d.fill((0, 0, 10, 165))
+        for r in range(150, 0, -3):
+            a = int(165 * clamp((r - 55) / 95.0, 0.0, 1.0))
+            pygame.draw.circle(d, (0, 0, 10, a), (320, 180), r)
+        return d
 
     # ---------------------------------------------------- decor de Charleroi
     def _background(self):
@@ -736,6 +961,9 @@ class LB:
         self.flag = w - 10
         self.roundabout = None
         self.pole = None
+        self.theme = "ville"
+        self.finish = "stadium"
+        self.entrance = None
 
     def ground(self, x0, x1, top=10):
         for x in range(x0, x1 + 1):
@@ -837,6 +1065,77 @@ def level1():
     # ---- puis entree du stade
     L.flag = 182
     return L
+
+
+def level4():
+    L = LB("Niveau 4 - Bois du Cazier", 200)
+    L.theme = "mine"
+    L.finish = "cage"
+    L.ground(0, 199)
+    L.e("sign_cazier", 4)
+    L.entrance = 24
+    L.beers(10, 8, 3)
+    L.e("rat", 17)
+    # ---- dans la galerie
+    L.plat(28, 7, 4)
+    L.beers(28, 6, 4)
+    L.e("bat", 33, 5)
+    L.e("rat", 36)
+    L.hole(40, 42)
+    L.arc(39, 5, 7)
+    L.stairs(46, 3)
+    L.e("bat", 50, 4)
+    L.crate(53, 7)
+    L.crate(54, 7, "hat")
+    L.crate(55, 7)
+    L.e("rat", 58)
+    L.e("rat", 61)
+    L.e("bat", 63, 5)
+    # ---- zone velo 1 : les rails de la galerie
+    L.zones.append((68, 110))
+    L.e("cone", 74)
+    L.hole(79, 81)
+    L.arc(78, 5, 7)
+    L.e("tire", 86)
+    L.e("cone", 92)
+    L.hole(96, 98)
+    L.arc(95, 5, 7)
+    L.e("tire", 101)
+    L.hole(104, 105)
+    L.beers(107, 9, 2)
+    # ---- a pied
+    L.plat(114, 7, 3)
+    L.e("bat", 116, 4)
+    L.e("rat", 119)
+    L.plat(121, 6, 3)
+    L.beers(121, 5, 3)
+    L.hole(126, 128)
+    L.arc(125, 5, 7)
+    L.e("bat", 130, 5)
+    L.e("rat", 132)
+    L.crate(134, 7)
+    L.crate(135, 7)
+    L.stairs(138, 3)
+    L.stairs(141, 3, down=True)
+    L.e("bat", 144, 4)
+    L.e("rat", 147)
+    # ---- zone velo 2
+    L.zones.append((150, 182))
+    L.e("cone", 156)
+    L.hole(161, 163)
+    L.arc(160, 5, 7)
+    L.e("tire", 168)
+    L.hole(173, 175)
+    L.arc(172, 5, 7)
+    L.e("cone", 178)
+    # ---- la cage de remontee
+    L.e("rat", 185)
+    L.e("bat", 187, 5)
+    L.flag = 192
+    return L
+
+
+PLAT_LEVELS = {0: level1, 3: level4}
 
 
 class Level:
@@ -1047,9 +1346,10 @@ class Player(Body):
         if dead:
             img = pygame.transform.flip(img, False, True)
         if self.mode == "bike" and not dead:
-            draw_bike(surf, sx - 4, sy + 11, self.wheel, 1)
+            draw_rider_on_bike(surf, sx - 4, sy + 11, self.wheel, game.art.torso)
             sy -= 5
-        surf.blit(img, (sx, sy))
+        else:
+            surf.blit(img, (sx, sy))
         if not dead:
             wind = abs(self.vx) + (0.0 if self.on_ground else 0.8)
             nape_x = sx + 2 if self.facing > 0 else sx + 13
@@ -1098,7 +1398,7 @@ class Enemy(Body):
         cx, cy = self.x + self.w / 2, self.y + self.h / 2
         if boom:
             game.explosion(cx, cy)
-        col = (170, 175, 185) if self.kind != "rat" else (120, 105, 100)
+        col = {"rat": (120, 105, 100), "bat": (70, 50, 80)}.get(self.kind, (170, 175, 185))
         game.burst(cx, cy, col, 10)
         game.score += 1
 
@@ -1117,7 +1417,7 @@ class Enemy(Body):
             if self.y > ROWS * TILE + 30:
                 self.gone = True
             return
-        if self.kind == "fly":
+        if self.kind in ("fly", "bat"):
             self.x += self.vx
             self.y = self.base_y + math.sin(self.t * 0.06) * 14
             if self.x < game.camx - 80:
@@ -1145,6 +1445,8 @@ class Enemy(Body):
         sy = int(self.y - CAM_Y) - 1
         if self.kind == "fly":
             img = art.pigeon_fly[(self.t // 8) % 2]
+        elif self.kind == "bat":
+            img = art.bat[(self.t // 6) % 2]
         elif self.kind == "rat":
             img = art.rat[(self.t // 6) % 2]
         else:
@@ -1207,11 +1509,23 @@ class Hazard(Body):
                 if self.y > ROWS * TILE + 30 or self.x < game.camx - 60:
                     self.gone = True
 
-    def draw(self, surf, camx):
+    def draw(self, surf, camx, theme="ville"):
         sx = int(self.x - camx)
         sy = int(self.y - CAM_Y)
+        if theme == "mine" and self.kind == "cone":
+            pygame.draw.polygon(surf, (90, 86, 84), [(sx - 1, sy + 12), (sx + 3, sy + 3), (sx + 7, sy + 1), (sx + 11, sy + 12)])
+            pygame.draw.polygon(surf, (125, 120, 116), [(sx + 3, sy + 3), (sx + 7, sy + 1), (sx + 6, sy + 7)])
+            pygame.draw.circle(surf, (30, 30, 34), (sx + 2, sy + 10), 2)
+            return
         if self.kind == "tire":
             c = (sx + 6, sy + 6)
+            if theme == "mine":
+                pygame.draw.circle(surf, (95, 60, 30), c, 6)
+                pygame.draw.circle(surf, (60, 40, 20), c, 6, 2)
+                for k in range(4):
+                    a = self.rot + k * math.pi / 2
+                    pygame.draw.line(surf, (60, 40, 20), c, (c[0] + math.cos(a) * 5, c[1] + math.sin(a) * 5))
+                return
             pygame.draw.circle(surf, (25, 25, 28), c, 6)
             pygame.draw.circle(surf, (120, 120, 125), c, 3)
             for k in range(3):
@@ -1284,6 +1598,57 @@ def draw_flagpole(surf, px, fy, t):
         pygame.draw.polygon(surf, col, [(x1, fy + d1), (x0, fy + d0), (x0, fy + h + d0), (x1, fy + h + d1)])
     pygame.draw.lines(surf, (15, 15, 15), True, [(px - 1, fy), (px - 1 - w, fy + wave), (px - 1 - w, fy + h + wave),
                                                   (px - 1, fy + h)], 1)
+
+
+def draw_cazier_sign(surf, cx, gy, font, small):
+    """Panneau d'accueil du site minier."""
+    name = font.render("Bois du Cazier", False, (245, 245, 240))
+    sub = small.render("Marcinelle - Charleroi", False, (200, 205, 210))
+    pw = name.get_width() + 18
+    ph = 34
+    left, top = cx - pw // 2, gy - 26 - ph
+    for px in (left + 8, left + pw - 10):
+        pygame.draw.rect(surf, (70, 72, 80), (px, top + ph, 3, gy - top - ph))
+    pygame.draw.rect(surf, (20, 22, 26), (left - 1, top - 1, pw + 2, ph + 2), border_radius=3)
+    pygame.draw.rect(surf, (52, 60, 72), (left, top, pw, ph), border_radius=3)
+    pygame.draw.rect(surf, (180, 120, 60), (left + 3, top + 3, pw - 6, 2))
+    surf.blit(name, name.get_rect(midtop=(cx, top + 7)))
+    surf.blit(sub, sub.get_rect(midtop=(cx, top + 23)))
+
+
+def draw_mine_entrance(surf, ex, gy, font):
+    """Entree de la galerie : facade en briques et ouverture sombre, boisee."""
+    pygame.draw.rect(surf, (128, 58, 42), (ex - 18, gy - 86, 64, 86))
+    for yy in range(gy - 84, gy, 4):
+        pygame.draw.line(surf, (100, 44, 32), (ex - 18, yy), (ex + 45, yy))
+    pygame.draw.rect(surf, (236, 238, 240), (ex - 22, gy - 92, 72, 7))
+    pygame.draw.rect(surf, (10, 8, 10), (ex - 2, gy - 50, 34, 50))
+    pygame.draw.ellipse(surf, (10, 8, 10), (ex - 2, gy - 62, 34, 26))
+    pygame.draw.rect(surf, (112, 76, 42), (ex - 4, gy - 50, 4, 50))
+    pygame.draw.rect(surf, (112, 76, 42), (ex + 32, gy - 50, 4, 50))
+    pygame.draw.rect(surf, (130, 88, 48), (ex - 6, gy - 54, 44, 5))
+    lab = font.render("GALERIE", False, (250, 230, 120))
+    surf.blit(lab, lab.get_rect(center=(ex + 14, gy - 73)))
+
+
+def draw_cage(surf, gx, gy, t, font):
+    """Cage de remontee (ascenseur de mine) : la sortie du niveau 4."""
+    col, dk = (78, 84, 100), (50, 54, 66)
+    pygame.draw.rect(surf, col, (gx - 6, gy - 120, 5, 120))
+    pygame.draw.rect(surf, col, (gx + 42, gy - 120, 5, 120))
+    pygame.draw.rect(surf, col, (gx - 8, gy - 124, 57, 6))
+    for k in range(2):
+        pygame.draw.line(surf, (150, 150, 160), (gx + 14 + k * 12, 0), (gx + 14 + k * 12, gy - 44), 1)
+    pygame.draw.rect(surf, dk, (gx, gy - 44, 40, 44))
+    pygame.draw.rect(surf, (30, 30, 36), (gx + 3, gy - 41, 34, 41))
+    for xx in range(gx + 3, gx + 38, 6):
+        pygame.draw.line(surf, (120, 124, 136), (xx, gy - 41), (xx, gy))
+    pygame.draw.rect(surf, (90, 94, 108), (gx, gy - 48, 40, 5))
+    glow = 200 + int(math.sin(t * 0.2) * 55)
+    lab = font.render("SORTIE", False, (90, glow, 110))
+    r = lab.get_rect(center=(gx + 20, gy - 58))
+    pygame.draw.rect(surf, (15, 25, 15), r.inflate(8, 4))
+    surf.blit(lab, r)
 
 
 CITY_SILHOUETTE = [(0, 1), (0, 0.4), (0.11, 0.45), (0.11, 0.55), (0.28, 0.5), (0.28, 0.17), (0.35, 0),
@@ -1872,10 +2237,13 @@ class RaceStage:
     def draw_racer(self, surf, r):
         g = self.g
         comp = pygame.Surface((32, 36), pygame.SRCALPHA)
-        draw_bike(comp, 4, 21, r.wheel, 1, (200, 40, 40) if r.player else r.color)
         if r.player:
-            comp.blit(g.art.player[("jump", 1)], (8, 0))
-            draw_mullet(comp, 10, 5, -1, self.t, 1.0 + r.v)
+            draw_rider_on_bike(comp, 4, 21, r.wheel, g.art.torso)
+            draw_mullet(comp, 10, 10, -1, self.t, 1.0 + r.v)
+        else:
+            draw_bike(comp, 4, 21, r.wheel, 1, r.color)
+        if r.player:
+            pass
         else:
             k = (30, 25, 25)
             pygame.draw.circle(comp, k, (17, 6), 5)
@@ -1885,9 +2253,7 @@ class RaceStage:
             pygame.draw.rect(comp, r.color, (12, 11, 8, 9))
             pygame.draw.line(comp, SKIN, (19, 13), (24, 21), 2)
             pygame.draw.rect(comp, (30, 30, 40), (11, 19, 9, 5))
-            lift = int(math.sin(r.wheel) * 2)
-            pygame.draw.line(comp, (232, 178, 138), (13, 23), (14, 29 + lift), 2)
-            pygame.draw.line(comp, (232, 178, 138), (17, 23), (16, 29 - lift), 2)
+            draw_pedal_legs(comp, (15, 22), (15, 31), r.wheel * 0.9, 1, (30, 30, 40))
         ang = math.degrees(math.atan(self.slope_up(r.x)))
         rot = pygame.transform.rotate(comp, ang)
         sx = int(r.x - self.camx)
@@ -1996,7 +2362,7 @@ class Input:
         self.typed = []
 
 
-LEVEL_KINDS = ["plat", "lanes", "race"]
+LEVEL_KINDS = ["plat", "lanes", "race", "plat"]
 
 
 # ================================================================== JEU
@@ -2056,6 +2422,9 @@ class Game:
         self.score = 0
         self.level_i = 0
         self.kind = "plat"
+        self.theme = "ville"
+        self.finish = "stadium"
+        self.entrance_x = None
         self.level = None
         self.stage = None
         self.player = None
@@ -2130,8 +2499,11 @@ class Game:
             self.stage = RaceStage(self)
             return
         self.stage = None
-        lb = level1()
+        lb = PLAT_LEVELS[i]()
         self.level = Level(lb)
+        self.theme = lb.theme
+        self.finish = lb.finish
+        self.entrance_x = lb.entrance * TILE if lb.entrance else None
         self.zones = [(z[0] * TILE, z[1] * TILE, z[2] if len(z) > 2 else BIKE_SPEED) for z in lb.zones]
         self.pole_x = lb.pole * TILE + 8 if lb.pole else None
         self.pole_state = None
@@ -2145,12 +2517,14 @@ class Game:
         for kind, x, y in lb.ents:
             if kind == "beer" or kind == "hat":
                 self.pickups.append(Pickup(kind, x, y))
-            elif kind in ("pigeon", "rat", "fly"):
+            elif kind in ("pigeon", "rat", "fly", "bat"):
                 self.enemies.append(Enemy(kind, x, y))
             elif kind in ("tire", "cone"):
                 self.hazards.append(Hazard(kind, x, y))
             elif kind == "sign_city":
                 self.signs.append(("city", x * TILE))
+            elif kind == "sign_cazier":
+                self.signs.append(("cazier", x * TILE))
         for z in lb.zones:
             self.signs.append(("bike", z[0] * TILE))
             if lb.pole is None or z[1] < lb.pole:
@@ -2329,7 +2703,8 @@ class Game:
                 res = self.stage.update(inp)
                 if res == "clear":
                     if self.level_i + 1 < len(LEVEL_KINDS):
-                        self.state = "clear"
+                        # comme dans Mario : on referme l'ecran en cercle sur le heros
+                        self.state = "transition" if self.kind == "race" else "clear"
                         self.audio.play("clear")
                     else:
                         self.state = "win"
@@ -2356,6 +2731,13 @@ class Game:
                     self.player.anim += 0.1
                     self.player.t += 1
             if self.t > 220:
+                if self.level_i + 1 < len(LEVEL_KINDS):
+                    self.load_level(self.level_i + 1)
+                else:
+                    self.state = "win"
+                    self.t = 0
+        elif st == "transition":
+            if self.t > 200:
                 self.load_level(self.level_i + 1)
         elif st in ("gameover", "win"):
             if self.t > 60 and inp.start_pressed:
@@ -2481,7 +2863,27 @@ class Game:
             self.audio.play("crowd")
 
     # ---------------------------------------------------- dessin
-    def draw_background(self, surf, camx):
+    def draw_layers(self, surf, layers, camx):
+        for layer, f in layers:
+            lw = layer.get_width()
+            off = -int(camx * f) % lw
+            surf.blit(layer, (off - lw, 0))
+            surf.blit(layer, (off, 0))
+
+    def draw_mine_background(self, surf, camx):
+        ex = self.entrance_x - camx
+        if ex > 0:
+            surf.blit(self.art.cazier_sky, (0, 0))
+            self.draw_layers(surf, self.art.cazier_layers, camx)
+        if ex < W:
+            surf.set_clip(pygame.Rect(max(0, int(ex) + 16), 0, W, H))
+            self.draw_layers(surf, self.art.mine_layers, camx)
+            surf.set_clip(None)
+
+    def draw_background(self, surf, camx, theme="ville"):
+        if theme == "mine":
+            self.draw_mine_background(surf, camx)
+            return
         surf.blit(self.art.sky, (0, 0))
         for layer, f in self.art.layers:
             lw = layer.get_width()
@@ -2493,7 +2895,11 @@ class Game:
         camx = int(self.camx)
         if self.shake:
             camx += random.randint(-2, 2)
-        self.draw_background(surf, camx)
+        self.draw_background(surf, camx, self.theme)
+        if self.entrance_x is not None:
+            ex = self.entrance_x - camx
+            if -60 < ex < W + 60:
+                draw_mine_entrance(surf, ex, 10 * TILE - CAM_Y, self.font_s)
         lvl = self.level
         art = self.art
         gy = 10 * TILE - CAM_Y
@@ -2502,8 +2908,10 @@ class Game:
             if -160 < rx < W + 160:
                 draw_roundabout(surf, rx, gy, self.t, self.font_s, self.art)
         fx = self.flag_x - camx
-        if -260 < fx < W + 90:
+        if self.finish == "stadium" and -260 < fx < W + 90:
             draw_stadium(surf, fx, gy, self.t, self.font_s)
+        elif self.finish == "cage" and -80 < fx < W + 80:
+            draw_cage(surf, fx, gy, self.t, self.font_s)
         if self.pole_x is not None:
             px = int(self.pole_x - camx)
             if -40 < px < W + 40:
@@ -2514,6 +2922,8 @@ class Game:
                 continue
             if kind == "city":
                 draw_city_sign(surf, sx + 9, gy, self.font_sign)
+            elif kind == "cazier":
+                draw_cazier_sign(surf, sx + 9, gy, self.font_sign, self.font_s)
             elif kind == "bike":
                 pygame.draw.line(surf, (90, 90, 95), (sx + 8, gy), (sx + 8, gy - 22), 2)
                 pygame.draw.circle(surf, (30, 90, 200), (sx + 8, gy - 32), 11)
@@ -2535,10 +2945,11 @@ class Game:
                 ch = row[tx]
                 if ch == ".":
                     continue
+                tiles = art.tiles_mine if self.theme == "mine" else art.tiles
                 if ch == "#":
-                    img = art.tiles["fill"] if lvl.solid(tx, ty - 1) else art.tiles["top"]
+                    img = tiles["fill"] if lvl.solid(tx, ty - 1) else tiles["top"]
                 else:
-                    img = art.tiles[ch]
+                    img = tiles[ch]
                 b = self.bumps.get((tx, ty))
                 off = int(math.sin(math.pi * b / 10.0) * 5) if b else 0
                 surf.blit(img, (tx * TILE - camx, yy - off))
@@ -2549,7 +2960,7 @@ class Game:
             surf.blit(art.beer, (pop[0] - camx, pop[1] - CAM_Y))
         for hz in self.hazards:
             if -20 < hz.x - camx < W + 20:
-                hz.draw(surf, camx)
+                hz.draw(surf, camx, self.theme)
         for e in self.enemies:
             if -20 < e.x - camx < W + 20:
                 e.draw(surf, camx, art)
@@ -2557,6 +2968,14 @@ class Game:
             self.player.draw(surf, camx, self, dead=(self.state == "dying"))
         for pt in self.particles:
             pygame.draw.rect(surf, pt.col, (int(pt.x - camx), int(pt.y - CAM_Y), pt.size, pt.size))
+        if self.theme == "mine" and self.entrance_x is not None:
+            k = clamp((self.player.x - self.entrance_x) / 96.0, 0.0, 1.0)
+            if k > 0:
+                dk = self.art.darkness
+                dk.set_alpha(int(255 * k))
+                px = int(self.player.x - camx) + 5
+                py = int(self.player.y - CAM_Y) + 8
+                surf.blit(dk, (px - 320, py - 180))
         for pp in self.popups:
             self.text(surf, pp.text, self.font_s, int(pp.x - camx), int(pp.y - CAM_Y), pp.col)
         if self.flash:
@@ -2602,7 +3021,7 @@ class Game:
                 self.text(s, "Les pigeons ont gagné cette fois...", self.font_m, W // 2, 95, (230, 230, 230), center=True)
             else:
                 self.text(s, "CHAMPION !", self.font_b, W // 2, 45, (255, 220, 80), center=True)
-                self.text(s, "Le roi du mulet a dompté les terrils de Charleroi.", self.font_m, W // 2, 80,
+                self.text(s, "Le roi du mulet a dompté les terrils et le Bois du Cazier.", self.font_m, W // 2, 80,
                           (240, 240, 240), center=True)
                 self.text(s, "Il est temps d'aller boire une bonne bière.", self.font_m, W // 2, 98,
                           (240, 240, 240), center=True)
@@ -2611,17 +3030,27 @@ class Game:
             if self.t > 60 and (self.t // 30) % 2:
                 self.text(s, "ENTRÉE pour revenir au menu", self.font_s, W // 2, 155, (255, 255, 255), center=True)
             return
+        if st == "transition":
+            self.draw_transition(s)
+            return
         if self.kind == "plat":
             self.draw_world(s)
             self.draw_hud(s)
         else:
             self.stage.draw(s)
+        if st == "intro" and self.kind == "plat" and self.level_i > 0 and self.t < 50:
+            # le cercle se rouvre sur le heros
+            p = self.player
+            self.iris(s, int(p.x - self.camx) + 5, int(p.y - CAM_Y) + 10, int(8 * self.t))
         if st == "intro":
             band = pygame.Surface((W, 56), pygame.SRCALPHA)
             band.fill((0, 0, 0, 185))
             s.blit(band, (0, 58))
             self.text(s, self.level_name(), self.font_m, W // 2, 72, (255, 230, 120), center=True)
-            if self.kind == "plat":
+            if self.kind == "plat" and self.theme == "mine":
+                tips = ["Gare aux chauves-souris et aux rats dans les galeries !",
+                        "À pied et à vélo jusqu'à la cage de remontée (SORTIE)."]
+            elif self.kind == "plat":
                 tips = ["Ramasse les bières, tape les pigeons à coups de vélo !",
                         "Au stade : saute le plus haut possible sur le mât au drapeau belge !"]
             else:
@@ -2636,6 +3065,35 @@ class Game:
         if self.paused and st == "play":
             self.text(s, "PAUSE", self.font_b, W // 2, H // 2, (255, 255, 255), center=True)
 
+    def iris(self, s, cx, cy, r):
+        veil = pygame.Surface((W, H), pygame.SRCALPHA)
+        veil.fill((0, 0, 0, 255))
+        if r > 0:
+            pygame.draw.circle(veil, (0, 0, 0, 0), (cx, cy), r)
+        s.blit(veil, (0, 0))
+
+    def draw_transition(self, s):
+        """Fin de la course : le cercle se referme sur le heros, puis direction la mine."""
+        t = self.t
+        if t < 80:
+            self.stage.draw(s)
+            st = self.stage
+            cx = int(st.me.x - st.camx)
+            cy = int(st.ground(st.me.x) - st.camy) - 18
+            self.iris(s, cx, cy, int(260 * (1 - t / 80.0)))
+            return
+        s.fill((0, 0, 0))
+        if t > 95:
+            self.text(s, "Le champion des terrils descend à la mine...", self.font_m, W // 2, 72,
+                      (255, 230, 120), center=True)
+        if t > 120:
+            self.text(s, "Direction : le Bois du Cazier", self.font_m, W // 2, 96, (240, 240, 240), center=True)
+            x0, y0 = W // 2 - 10, 150
+            pygame.draw.line(s, (90, 100, 120), (x0, y0), (x0 + 10, y0 - 30), 2)
+            pygame.draw.line(s, (90, 100, 120), (x0 + 20, y0), (x0 + 10, y0 - 30), 2)
+            pygame.draw.line(s, (90, 100, 120), (x0 + 10, y0 - 26), (x0 - 16, y0), 2)
+            pygame.draw.circle(s, (90, 100, 120), (x0 + 10, y0 - 30), 5, 1)
+
     def draw_title(self, s):
         cam = self.t * 0.8
         self.draw_background(s, cam)
@@ -2644,9 +3102,8 @@ class Game:
             x = i * TILE - int(cam) % TILE
             s.blit(self.art.tiles["top"], (x, gy))
             s.blit(self.art.tiles["fill"], (x, gy + TILE))
-        draw_bike(s, 56, gy - 13, self.t * 0.25, 1)
-        s.blit(self.art.player[("jump", 1)], (60, gy - 30))
-        draw_mullet(s, 62, gy - 25, -1, self.t, 2.5)
+        draw_rider_on_bike(s, 56, gy - 13, self.t * 0.25, self.art.torso)
+        draw_mullet(s, 62, gy - 24, -1, self.t, 2.5)
         e_img = pygame.transform.flip(self.art.pigeon[(self.t // 10) % 2], True, False)
         s.blit(e_img, (200 + int(math.sin(self.t * 0.03) * 20), gy - 12))
         s.blit(self.art.beer, (110, gy - 34 + int(math.sin(self.t * 0.1) * 2)))
@@ -2656,7 +3113,7 @@ class Game:
         s.blit(panel, (20, 8))
         self.text(s, "MULET À VÉLO", self.font_b, W // 2, 28, (255, 210, 60), center=True)
         self.text(s, "Les aventures d'un moustachu à Charleroi", self.font_s, W // 2, 48, (230, 230, 240), center=True)
-        lines = ["1. Ville-Basse   2. Le Stade   3. La Course des Terrils",
+        lines = ["Ville-Basse - Le Stade - Les Terrils - Bois du Cazier",
                  "Flèches : bouger    Haut / Espace : sauter",
                  "X ou Ctrl : coup de vélo    Bonnet de nain = BOUM !",
                  "M : son    P : pause    F11 : plein écran"]
@@ -2870,7 +3327,7 @@ def selftest():
     visited = set()
     saved = set()
     max_x = 0
-    for f in range(40000):
+    for f in range(70000):
         g.lives = 9
         g.update(bot_input(g, f))
         g.draw()
@@ -2879,7 +3336,12 @@ def selftest():
         if g.state == "intro" and ("intro", g.kind) not in saved and g.t == 30:
             key = ("intro", g.kind)
         if g.state == "play":
-            if g.kind == "plat":
+            if g.kind == "plat" and g.theme == "mine":
+                tx = int(g.player.x // TILE)
+                for name, col in (("surface", 8), ("galerie", 34), ("velo", 90), ("sortie", 186)):
+                    if tx == col and ("mine", name) not in saved:
+                        key = ("mine", name)
+            elif g.kind == "plat":
                 px = g.player.x - g.roundabout_x
                 max_x = max(max_x, int(g.player.x // TILE))
                 if abs(px) < 20 and ("plat", "rondpoint") not in saved:
