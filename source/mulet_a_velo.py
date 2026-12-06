@@ -1014,6 +1014,7 @@ class LB:
         self.theme = "ville"
         self.finish = "stadium"
         self.entrance = None
+        self.rain = False
 
     def ground(self, x0, x1, top=10):
         for x in range(x0, x1 + 1):
@@ -1185,7 +1186,28 @@ def level4():
     return L
 
 
-PLAT_LEVELS = {0: level1, 3: level4}
+def level_robert():
+    L = LB("Niveau 5 - En route chez Robert", 72)
+    L.finish = "friterie"
+    L.rain = True
+    L.ground(0, 71)
+    L.beers(6, 8, 4)
+    L.e("pigeon", 13)
+    L.crate(17, 7)
+    L.crate(18, 7)
+    L.hole(23, 25)
+    L.arc(22, 5, 7)
+    L.e("rat", 30)
+    L.plat(33, 7, 4)
+    L.beers(33, 6, 4)
+    L.e("pigeon", 39)
+    L.e("fly", 43, 5)
+    L.beers(45, 8, 4)
+    L.flag = 60  # la porte de la friterie
+    return L
+
+
+PLAT_LEVELS = {0: level1, 3: level4, 4: level_robert}
 
 
 class Level:
@@ -1736,6 +1758,59 @@ def draw_hero_drinking(surf, x, gy, t, art):
     if 0.6 < cyc:  # un peu de mousse sur la moustache
         for dx in (12, 16, 20, 25):
             surf.fill((250, 250, 240), (x + dx, top + 11, 3, 2))
+
+
+def draw_friterie(surf, fx, gy, t, big, small):
+    """Facade noire de la friterie (d'apres la photo) ; fx = la porte d'entree."""
+    left, right = fx - 150, fx + 70
+    top = gy - 86
+    # toit en tuiles grises
+    pygame.draw.polygon(surf, (58, 60, 66), [(left - 8, top), (left + 12, top - 18), (right - 12, top - 18), (right + 8, top)])
+    for x in range(left, right, 8):
+        pygame.draw.line(surf, (40, 42, 48), (x, top - 16), (x - 4, top))
+    # facade noire
+    pygame.draw.rect(surf, (18, 18, 20), (left, top, right - left, gy - top))
+    pygame.draw.rect(surf, (40, 42, 46), (left, top, right - left, 4))
+    for i, line in enumerate(("LA VRAIE", "FRITE BELGE")):
+        img = small.render(line, False, (238, 238, 238))
+        surf.blit(img, (left + 8 + i * 22, top + 10 + i * 14))
+    # comptoir de vente eclaire + cornets
+    wx = left + 90
+    pygame.draw.rect(surf, (255, 214, 130), (wx, top + 34, 50, 26))
+    pygame.draw.rect(surf, (200, 150, 70), (wx, top + 52, 50, 8))
+    for k in range(3):
+        cx = wx + 10 + k * 14
+        pygame.draw.polygon(surf, (240, 232, 214), [(cx - 4, top + 46), (cx + 4, top + 46), (cx, top + 55)])
+        for j in range(3):
+            pygame.draw.line(surf, (226, 168, 48), (cx - 3 + j * 3, top + 46), (cx - 3 + j * 3, top + 42), 1)
+    pygame.draw.rect(surf, (60, 62, 68), (wx - 2, top + 32, 54, 30), 2)
+    # la porte ouverte, avec la lumiere chaude qui deborde sur le trottoir
+    pygame.draw.rect(surf, (255, 205, 120), (fx, gy - 46, 28, 46))
+    pygame.draw.rect(surf, (255, 230, 170), (fx + 4, gy - 42, 20, 40))
+    pygame.draw.rect(surf, (70, 72, 80), (fx - 2, gy - 48, 32, 3))
+    glow = pygame.Surface((60, 10), pygame.SRCALPHA)
+    pygame.draw.ellipse(glow, (255, 210, 120, 90), (0, 0, 60, 10))
+    surf.blit(glow, (fx - 16, gy - 5))
+    # enseigne en arc au-dessus
+    cx = fx - 20
+    sub = small.render("LA FRITE DEPUIS 1952", False, (230, 230, 230))
+    sw = sub.get_width() + 16
+    sign = pygame.Rect(0, 0, sw, 38)
+    sign.midbottom = (cx, top - 4)
+    pygame.draw.rect(surf, (14, 14, 16), sign, border_top_left_radius=19, border_top_right_radius=19)
+    pygame.draw.rect(surf, (225, 225, 225), sign, 1, border_top_left_radius=19, border_top_right_radius=19)
+    name = big.render("Robert", False, (245, 245, 245))
+    surf.blit(name, name.get_rect(center=(cx, sign.top + 13)))
+    surf.blit(sub, sub.get_rect(center=(cx, sign.top + 29)))
+    # la file de clients, capuches sur la tete, devant le comptoir
+    rnd = random.Random(52)
+    for k in range(3):
+        px = wx - 30 - k * 16
+        col = rnd.choice([(70, 72, 80), (40, 42, 48), (120, 130, 150), (60, 90, 140)])
+        pygame.draw.rect(surf, (40, 50, 80), (px - 3, gy - 14, 7, 14))
+        pygame.draw.rect(surf, col, (px - 5, gy - 30, 11, 17), border_radius=2)
+        pygame.draw.circle(surf, col, (px, gy - 34), 6)
+        pygame.draw.circle(surf, SKIN, (px + 2, gy - 33), 4)
 
 
 CITY_SILHOUETTE = [(0, 1), (0, 0.4), (0.11, 0.45), (0.11, 0.55), (0.28, 0.5), (0.28, 0.17), (0.35, 0),
@@ -2875,7 +2950,7 @@ class Input:
         self.typed = []
 
 
-LEVEL_KINDS = ["plat", "lanes", "race", "plat", "fries"]
+LEVEL_KINDS = ["plat", "lanes", "race", "plat", "plat", "fries"]
 
 
 # ================================================================== JEU
@@ -2944,6 +3019,7 @@ class Game:
         self.theme = "ville"
         self.finish = "stadium"
         self.entrance_x = None
+        self.rain_on = False
         self.level = None
         self.stage = None
         self.player = None
@@ -3026,6 +3102,7 @@ class Game:
         self.theme = lb.theme
         self.finish = lb.finish
         self.entrance_x = lb.entrance * TILE if lb.entrance else None
+        self.rain_on = lb.rain
         self.zones = [(z[0] * TILE, z[1] * TILE, z[2] if len(z) > 2 else BIKE_SPEED) for z in lb.zones]
         self.pole_x = lb.pole * TILE + 8 if lb.pole else None
         self.pole_state = None
@@ -3435,6 +3512,8 @@ class Game:
             draw_stadium(surf, fx, gy, self.t, self.font_s)
         elif self.finish == "cage" and -80 < fx < W + 80:
             draw_cage(surf, fx, gy, self.t, self.font_s)
+        elif self.finish == "friterie" and -160 < fx < W + 140:
+            draw_friterie(surf, fx, gy, self.t, self.font_sign, self.font_s)
         if self.pole_x is not None:
             px = int(self.pole_x - camx)
             if -40 < px < W + 40:
@@ -3491,6 +3570,11 @@ class Game:
             self.player.draw(surf, camx, self, dead=(self.state == "dying"))
         for pt in self.particles:
             pygame.draw.rect(surf, pt.col, (int(pt.x - camx), int(pt.y - CAM_Y), pt.size, pt.size))
+        if self.rain_on:
+            for k in range(70):
+                rx = (k * 53 + self.t * 2) % (W + 40) - 20
+                ry = (k * 37 + self.t * 6) % (H + 20) - 10
+                pygame.draw.line(surf, (190, 200, 220), (rx, ry), (rx - 2, ry + 6))
         if self.theme == "mine" and self.entrance_x is not None:
             k = clamp((self.player.x - self.entrance_x) / 96.0, 0.0, 1.0)
             if k > 0:
@@ -3583,7 +3667,10 @@ class Game:
             band.fill((0, 0, 0, 185))
             s.blit(band, (0, by0))
             self.text(s, self.level_name(), self.font_m, W // 2, by0 + 15, (255, 230, 120), center=True)
-            if self.kind == "plat" and self.theme == "mine":
+            if self.kind == "plat" and self.finish == "friterie":
+                tips = ["Il pleut sur Charleroi... direction la friterie !",
+                        "Entre chez Robert pour prendre ton service."]
+            elif self.kind == "plat" and self.theme == "mine":
                 tips = ["Gare aux chauves-souris et aux rats dans les galeries !",
                         "À pied et à vélo jusqu'à la cage de remontée (SORTIE)."]
             elif self.kind == "plat":
@@ -3595,6 +3682,12 @@ class Game:
                 self.text(s, ln, self.font_s, W // 2, by0 + 36 + i * 13, (240, 240, 240), center=True)
             if self.t > 20 and (self.t // 30) % 2:
                 self.text(s, "ENTRÉE pour démarrer", self.font_s, W // 2, by0 + 66, (255, 255, 255), center=True)
+        elif st == "clear" and self.kind == "plat" and self.finish == "friterie":
+            self.text(s, "Chez Robert !", self.font_b, W // 2, 34, (255, 220, 80), center=True)
+            self.text(s, "Au boulot, les frites n'attendent pas.", self.font_m, W // 2, 60, (255, 255, 255), center=True)
+            if self.t > 120:  # le cercle se referme sur la porte
+                door = int(self.flag_x - self.camx) + 14
+                self.iris(s, door, 10 * TILE - CAM_Y - 22, int(300 * max(0.0, 1 - (self.t - 120) / 90.0)))
         elif st == "clear":
             self.text(s, "NIVEAU TERMINÉ !", self.font_b, W // 2, 84, (255, 220, 80), center=True)
             self.text(s, "Bières : %d" % self.beers, self.font_m, W // 2, 116, (255, 255, 255), center=True)
@@ -3918,7 +4011,7 @@ def selftest():
                 for name, col in (("surface", 8), ("galerie", 34), ("velo", 90), ("sortie", 186)):
                     if tx == col and ("mine", name) not in saved:
                         key = ("mine", name)
-            elif g.kind == "plat":
+            elif g.kind == "plat" and g.roundabout_x is not None:
                 px = g.player.x - g.roundabout_x
                 max_x = max(max_x, int(g.player.x // TILE))
                 if abs(px) < 20 and ("plat", "rondpoint") not in saved:
