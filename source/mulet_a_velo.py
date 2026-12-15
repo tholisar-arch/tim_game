@@ -3893,7 +3893,6 @@ class DriveStage:
         self.said = False
         self.rnd = random.Random(8)
         self.things = self._make_road()
-        self.side = self._make_side()
 
     def _make_road(self):
         """Toute la route est posee d'avance : on laisse toujours au moins deux passages libres sur quatre."""
@@ -3916,32 +3915,6 @@ class DriveStage:
                 out.append({"kind": "beer", "x": x - 24 + k * 24, "y": R_SLOTS[free]})
             x += rnd.randint(215, 290) - int(40 * prog)
         return out
-
-    def _make_side(self):
-        """Le bas-cote : peupliers, buissons, poteaux et petites maisons, sur une bande qui boucle."""
-        rnd = random.Random(15)
-        s = pygame.Surface((960, 90), pygame.SRCALPHA)
-        for x in range(0, 960, 6):
-            h = rnd.randint(4, 10)
-            pygame.draw.circle(s, rnd.choice([(74, 122, 58), (88, 138, 66), (64, 106, 52)]), (x, 88 - h // 2), h)
-        for x in range(30, 960, 120):
-            kind = (x // 120) % 4
-            if kind in (0, 2):  # peupliers
-                for dx in (0, 16, 31):
-                    pygame.draw.rect(s, (92, 66, 44), (x + dx - 1, 70, 3, 18))
-                    pygame.draw.ellipse(s, (62, 104, 52), (x + dx - 6, 22 + dx // 4, 13, 56))
-                    pygame.draw.ellipse(s, (84, 130, 64), (x + dx - 5, 26 + dx // 4, 6, 44))
-            elif kind == 1:  # maisonnette en briques
-                pygame.draw.rect(s, (156, 82, 58), (x, 48, 46, 40))
-                pygame.draw.polygon(s, (76, 80, 94), [(x - 4, 48), (x + 23, 28), (x + 50, 48)])
-                for wx in (x + 6, x + 30):
-                    pygame.draw.rect(s, (238, 236, 225), (wx - 1, 55, 12, 13))
-                    pygame.draw.rect(s, (70, 85, 108), (wx, 56, 10, 11))
-                pygame.draw.rect(s, (84, 52, 38), (x + 19, 68, 9, 20))
-            else:  # poteau electrique
-                pygame.draw.rect(s, (104, 82, 62), (x, 14, 3, 74))
-                pygame.draw.rect(s, (104, 82, 62), (x - 9, 20, 21, 3))
-        return s
 
     def hit_hole(self, wx):
         if self.inv:
@@ -4047,15 +4020,11 @@ class DriveStage:
     def draw(self, surf):
         g = self.g
         surf.blit(g.art.sky, (0, 0))
-        far, _f = g.art.layers[0]
-        off = -int(self.dist * 0.06) % 640
-        for ox in (off - 640, off):
-            surf.blit(far, (ox, -38))
-        pygame.draw.rect(surf, (126, 150, 84), (0, 106, W, 24))
-        pygame.draw.rect(surf, (108, 134, 72), (0, 116, W, 14))
-        off = -int(self.dist * 0.8) % 960
-        for ox in (off - 960, off):
-            surf.blit(self.side, (ox, 38))
+        # le decor du niveau 1 : terrils, usines et maisons en briques, cales sur le trottoir
+        for (layer, _f), speed, dy in zip(g.art.layers, (0.06, 0.25, 0.8), (-30, -24, -20)):
+            off = -int(self.dist * speed) % 640
+            surf.blit(layer, (off - 640, dy))
+            surf.blit(layer, (off, dy))
         cafe = self.LENGTH + 100 - self.dist + CAR_X
         for mark in range(1, 4):  # panneaux : le cafe approche
             x = int(self.LENGTH * (1 - mark * 0.27) - self.dist + CAR_X)
