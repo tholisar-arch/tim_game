@@ -3770,11 +3770,10 @@ class DerbyStage:
 R_TOP, R_BOT = 134, 212      # bords de la route a l'ecran
 R_SLOTS = [148, 166, 184, 202]  # les quatre hauteurs ou se trouvent trous et bieres
 CAR_X = 84
-CAR_BODY, CAR_BODY_DK, CAR_BODY_LT = (152, 30, 48), (104, 18, 34), (196, 62, 78)
 
 
 def draw_old_car(surf, x, y, t, wheel, bump=0.0, honk=False):
-    """Une Fiat 509 des annees 20 : haut noir, bas bordeaux, roues a rayons. (x, y) = milieu, au sol."""
+    """Une Fiat 509 des annees 20 : haut noir, bas zebre noir et blanc, roues a rayons. (x, y) = milieu, au sol."""
     bk, chrome = (24, 24, 28), (205, 205, 212)
     yb = y - int(bump) + int(math.sin(t * 0.5) * 0.8)  # la caisse tremble
     pygame.draw.circle(surf, bk, (x - 37, yb - 19), 7)  # roue de secours
@@ -3803,15 +3802,16 @@ def draw_old_car(surf, x, y, t, wheel, bump=0.0, honk=False):
     pygame.draw.line(surf, (70, 70, 78), (x - 30, yb - 47), (x + 12, yb - 47))
     for mx, w in ((x - 32, 4), (x - 10, 3), (x + 11, 3)):
         pygame.draw.rect(surf, bk, (mx, yb - 44, w, 20))
-    # bas de caisse bordeaux, capot et porte
-    pygame.draw.rect(surf, CAR_BODY, (x - 32, yb - 25, 46, 16), border_radius=2)
-    pygame.draw.polygon(surf, CAR_BODY, [(x + 12, yb - 25), (x + 34, yb - 23), (x + 34, yb - 9), (x + 12, yb - 9)])
-    pygame.draw.rect(surf, CAR_BODY_DK, (x - 32, yb - 12, 66, 3))
-    pygame.draw.line(surf, CAR_BODY_LT, (x - 31, yb - 24), (x + 33, yb - 22))
-    pygame.draw.rect(surf, CAR_BODY_DK, (x - 8, yb - 24, 20, 14), 1)
-    surf.fill(chrome, (x - 5, yb - 18, 4, 1))
-    for k in range(5):  # ouies du capot
-        pygame.draw.line(surf, CAR_BODY_DK, (x + 17 + k * 3, yb - 20), (x + 17 + k * 3, yb - 13))
+    # bas de caisse et capot zebres, aux couleurs du Sporting
+    for k in range(17):
+        zx = x - 32 + k * 4
+        zt = yb - 25 + (0 if zx < x + 12 else 1 + (zx - x - 12) // 14)  # le capot descend vers l'avant
+        surf.fill((26, 26, 30) if k % 2 else (246, 246, 244), (zx, zt, min(4, x + 34 - zx), yb - 9 - zt))
+    pygame.draw.line(surf, chrome, (x - 32, yb - 25), (x + 12, yb - 25))
+    pygame.draw.line(surf, chrome, (x + 12, yb - 25), (x + 33, yb - 23))
+    pygame.draw.rect(surf, (120, 120, 128), (x - 8, yb - 24, 20, 14), 1)  # porte et poignee
+    surf.fill((225, 190, 90), (x - 5, yb - 18, 5, 2))
+    pygame.draw.rect(surf, (90, 90, 98), (x - 32, yb - 11, 66, 2))
     pygame.draw.rect(surf, chrome, (x + 34, yb - 26, 3, 17))  # calandre
     pygame.draw.circle(surf, chrome, (x + 38, yb - 19), 4)
     pygame.draw.circle(surf, (255, 240, 170), (x + 39, yb - 19), 3)
