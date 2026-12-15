@@ -3091,11 +3091,11 @@ class BincheStage:
         prog = self.dist / self.LENGTH
         lanes = [0, 1, 2]
         self.rnd.shuffle(lanes)
-        if self.rnd.random() < 0.5 and self.lane in lanes:  # souvent, on vise le heros
+        if self.rnd.random() < 0.4 and self.lane in lanes:  # souvent, on vise le heros
             lanes.remove(self.lane)
             lanes.insert(0, self.lane)
         self.rnd.shuffle(ready)
-        n = 2 if self.rnd.random() < 0.2 + 0.4 * prog else 1
+        n = 2 if self.rnd.random() < 0.12 + 0.3 * prog else 1
         for gi, lane in zip(ready[:n], lanes):
             gi["throw"] = 26
             self.oranges.append({"lane": lane, "u": 0.0, "sx": gi["x"] + 13, "x": gi["x"] + 13,
@@ -3150,7 +3150,7 @@ class BincheStage:
         if self.inv:
             self.inv -= 1
         prog = self.dist / self.LENGTH
-        self.speed = 2.6 + 1.2 * prog
+        self.speed = 2.5 + 0.9 * prog
         self.dist += self.speed
         self.wheel += self.speed * 0.25
         for gi in self.gilles:
@@ -3162,18 +3162,18 @@ class BincheStage:
         self.next_throw -= 1
         if self.next_throw <= 0 and self.dist < self.LENGTH - 350:
             self.throw()
-            self.next_throw = self.rnd.randint(46, 78) * (1 - 0.3 * prog)
+            self.next_throw = self.rnd.randint(56, 90) * (1 - 0.25 * prog)
         for o in self.oranges:
             if o["u"] < 1.0:  # en vol
-                o["u"] = min(1.0, o["u"] + 1 / 52.0)
+                o["u"] = min(1.0, o["u"] + 1 / 60.0)
                 o["x"] = o["sx"] + (o["tx"] - o["sx"]) * o["u"]
                 o["h"] = math.sin(math.pi * o["u"]) * 40 + (1 - o["u"]) * 38
             else:  # elle rebondit et roule sur la place
                 o["age"] += 1
                 o["x"] -= self.speed + 0.5
                 o["h"] = abs(math.sin(o["age"] * 0.16)) * max(0.0, 10 - o["age"] * 0.12)
-            if (not o["done"] and o["u"] > 0.9 and abs(o["x"] - B_HERO) < 13 and abs(self.ly - o["lane"]) < 0.45
-                    and abs(self.jump_h - o["h"]) < 14):
+            if (not o["done"] and o["u"] > 0.9 and abs(o["x"] - B_HERO) < 11 and abs(self.ly - o["lane"]) < 0.45
+                    and abs(self.jump_h - o["h"]) < (14 if o["u"] < 1 else 8)):
                 o["done"] = True
                 self.hit()
         self.oranges = [o for o in self.oranges if o["x"] > -12 and not o["done"]]
