@@ -3320,8 +3320,24 @@ def draw_supporter(surf, x, y, t):
 
 def draw_monkey(surf, x, y, t):
     """Babouche, petit singe gris a salopette bleue, sur sa banane a roulettes."""
-    pygame.draw.arc(surf, (150, 110, 20), (x - 17, y - 24, 34, 22), math.pi, 2 * math.pi, 7)
-    pygame.draw.arc(surf, (250, 215, 60), (x - 16, y - 23, 32, 20), math.pi, 2 * math.pi, 5)
+    # la banane : croissant effile, dessous ombre, arete claire, queue et bout bruns
+    up, mid, low = [], [], []
+    for k in range(13):
+        u = k / 6.0 - 1.0
+        bx, cy = x + u * 19, y - 5 - u * u * 12
+        th = 4.6 * (1 - abs(u) ** 3) + 1.0
+        up.append((bx, cy - th))
+        mid.append((bx, cy + th * 0.25))
+        low.append((bx, cy + th * 0.8))
+    pygame.draw.polygon(surf, (252, 218, 62), up + low[::-1])
+    pygame.draw.polygon(surf, (222, 170, 32), mid + low[::-1])
+    pygame.draw.lines(surf, (255, 243, 160), False, [(a, b + 2) for a, b in up[3:10]], 1)
+    pygame.draw.polygon(surf, (120, 84, 18), up + low[::-1], 1)
+    pygame.draw.line(surf, (120, 130, 45), up[0], (x - 21, y - 22), 3)
+    surf.fill((85, 58, 25), (x - 23, y - 24, 4, 2))
+    pygame.draw.circle(surf, (85, 58, 25), (int(up[-1][0]), int(up[-1][1]) + 1), 2)
+    for sx, sy in ((-12, -10), (9, -6), (13, -10)):
+        surf.fill((150, 105, 30), (x + sx, y + sy, 2, 1))
     for wx in (-8, 8):
         pygame.draw.circle(surf, (40, 40, 45), (x + wx, y - 3), 3)
         surf.fill((200, 200, 200), (x + wx + int(math.cos(t * 0.3) * 2), y - 3 + int(math.sin(t * 0.3) * 2), 1, 1))
@@ -3369,6 +3385,44 @@ def draw_kiwi(surf, x, y, t):
     surf.fill((225, 180, 20), (x + 3 + sway, y - 40, 5, 1))
 
 
+def draw_belgian_flag(surf, x, y, t, pole=14, w=3, h=7):
+    """Petit drapeau belge au bout d'un manche (x, y = bas du manche)."""
+    pygame.draw.line(surf, (205, 190, 160), (x, y), (x, y - pole))
+    for k, c in enumerate(((20, 20, 20), (250, 212, 30), (225, 35, 45))):
+        wave = int(round(math.sin(t * 0.2 + x * 0.7 + k * 0.9) * 0.4 * (k + 1)))
+        surf.fill(c, (x + 1 + k * w, y - pole + wave, w, h))
+
+
+def draw_fan_zone(surf, t, art, pigeons):
+    """Le public de la foire : Gilles, pigeons et supporters, un drapeau belge chacun."""
+    base = surf.get_height()
+    for i in range(22):
+        x = 9 + i * 17
+        kind = (0, 1, 2, 1, 0, 2, 1)[i % 7]
+        y = base - 3 - int(abs(math.sin(t * 0.2 + i * 1.7)) * 2)
+        draw_belgian_flag(surf, x + 6, y - 2, t + i * 5, 17 if kind else 14, 2, 5)
+        if kind == 0:  # un Gille et ses plumes
+            pygame.draw.rect(surf, (236, 220, 180), (x - 5, y - 6, 10, 10), border_radius=2)
+            surf.fill((205, 35, 40), (x - 4, y - 2, 3, 2))
+            surf.fill((30, 25, 25), (x + 1, y - 3, 2, 2))
+            surf.fill((250, 250, 250), (x - 5, y - 7, 10, 2))
+            for k in range(5):
+                a = (k - 2) * 0.42
+                pygame.draw.line(surf, (236, 236, 242), (x, y - 12), (x + math.sin(a) * 8, y - 12 - math.cos(a) * 7), 3)
+            pygame.draw.circle(surf, SKIN, (x, y - 10), 3)
+        elif kind == 1:  # un supporter zebre
+            for k in range(5):
+                surf.fill((22, 22, 24) if k % 2 else (245, 245, 245), (x - 5 + k * 2, y - 7, 2, 11))
+            pygame.draw.line(surf, SKIN, (x + 4, y - 5), (x + 6, y - 9), 2)
+            pygame.draw.circle(surf, (SKIN, (205, 160, 120), (150, 105, 75))[i % 3], (x, y - 11), 3)
+            surf.fill(((110, 62, 30), (35, 30, 30), (215, 180, 90))[i % 3], (x - 3, y - 15, 7, 3))
+        else:  # un pigeon perche sur la barriere
+            surf.blit(pigeons[(int(t) // 12 + i) % 2], (x - 9, y - 10))
+            continue
+        surf.fill((20, 20, 20), (x - 2, y - 11, 1, 1))
+        surf.fill((20, 20, 20), (x + 1, y - 11, 1, 1))
+
+
 class DerbyStage:
     # les presentations, une par une, avant le compte a rebours
     TALK = [(0, ["Nondédjeu,", "s'il vous plééé !"]),
@@ -3410,6 +3464,11 @@ class DerbyStage:
         for r in self.racers[1:]:
             r["next"] = random.randint(150, 260)
         self.bg = self._make_bg()
+        self.fans = []  # le public, anime en 8 images preparees d'avance
+        for k in range(8):
+            f = pygame.Surface((W, 28), pygame.SRCALPHA)
+            draw_fan_zone(f, k * 4, game.art, game.art.pigeon)
+            self.fans.append(f)
 
     @staticmethod
     def board(u, v):
@@ -3421,16 +3480,9 @@ class DerbyStage:
         for y in range(H):
             k = y / float(H)
             pygame.draw.line(s, (int(24 + 30 * k), int(20 + 12 * k), int(58 + 20 * k)), (0, y), (W, y))
-        cx, cy = 322, 34  # la grande roue au loin
-        pygame.draw.circle(s, (90, 80, 140), (cx, cy), 28, 2)
-        for i in range(8):
-            a = i * math.pi / 4
-            e = (cx + math.cos(a) * 28, cy + math.sin(a) * 28)
-            pygame.draw.line(s, (80, 70, 125), (cx, cy), e)
-            pygame.draw.circle(s, ((240, 90, 90), (250, 210, 80), (90, 190, 240))[i % 3], (int(e[0]), int(e[1])), 3)
         for x in range(0, W, 16):  # auvent raye du stand
-            pygame.draw.rect(s, (205, 40, 50) if (x // 16) % 2 else (245, 240, 230), (x, 0, 16, 14))
-            pygame.draw.circle(s, (205, 40, 50) if (x // 16) % 2 else (245, 240, 230), (x + 8, 14), 8)
+            pygame.draw.rect(s, (205, 40, 50) if (x // 16) % 2 else (245, 240, 230), (x, 0, 16, 5))
+            pygame.draw.circle(s, (205, 40, 50) if (x // 16) % 2 else (245, 240, 230), (x + 8, 4), 6)
         for i, y in enumerate(self.ROWS):  # les quatre pistes
             pygame.draw.rect(s, (52, 105, 70) if i % 2 else (60, 120, 80), (0, y - 17, W, 20))
             pygame.draw.line(s, (225, 215, 170), (0, y + 2), (W, y + 2))
@@ -3595,7 +3647,13 @@ class DerbyStage:
         surf.blit(self.bg, (0, 0))
         for i in range(24):  # ampoules du stand
             on = (i + self.t // 12) % 2
-            pygame.draw.circle(surf, (255, 235, 140) if on else (150, 100, 50), (8 + i * 16, 24), 2)
+            pygame.draw.circle(surf, (255, 235, 140) if on else (150, 100, 50), (8 + i * 16, 11), 1)
+        party = self.result is not None  # a l'arrivee, tout le monde saute
+        surf.blit(self.fans[(self.t // (3 if party else 6)) % 8], (0, 8 - (self.t // 5 % 2 if party else 0)))
+        pygame.draw.rect(surf, (200, 198, 205), (0, 34, W, 2))  # la barriere
+        for i, y in enumerate(self.ROWS):  # les drapeaux belges de l'arrivee
+            for k in range(2):
+                draw_belgian_flag(surf, 363 + k * 11, y + 1, self.t + i * 9 + k * 4, 16, 3, 7)
         for i, r in enumerate(self.racers):
             x, y = self.racer_x(i), self.ROWS[i]
             if self.talk < len(self.TALK) and self.TALK[self.talk][0] == i:  # celui qui parle sautille
