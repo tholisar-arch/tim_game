@@ -3290,40 +3290,32 @@ class BincheStage:
 
 
 # ================================================================== NIVEAU 7 : LA FOIRE (la course aux balles)
-def draw_cowboy(surf, x, y, t):
-    """Johnny Terril, cow-boy rockeur (banane, lunettes, blazer noir, chemise rouge), moustachu comme son cheval pie."""
-    br, dk, wh = (140, 78, 44), (70, 40, 24), (235, 228, 215)
-    for i, lx in enumerate((-10, -5, 6, 11)):
-        ex = x + lx + int(math.sin(t * 0.3 + i * 1.6) * 3)
-        pygame.draw.line(surf, br, (x + lx, y - 9), (ex, y - 1), 2)
-        surf.fill(wh, (ex - 1, y - 4, 3, 3))
-    pygame.draw.ellipse(surf, br, (x - 14, y - 18, 28, 12))
-    pygame.draw.ellipse(surf, wh, (x - 11, y - 17, 9, 7))
-    pygame.draw.ellipse(surf, wh, (x + 4, y - 14, 7, 6))
-    pygame.draw.line(surf, br, (x + 11, y - 14), (x + 17, y - 24), 5)
-    pygame.draw.ellipse(surf, br, (x + 14, y - 28, 11, 6))
-    surf.fill(dk, (x + 18, y - 27, 1, 1))
-    pygame.draw.line(surf, dk, (x + 8, y - 17), (x + 14, y - 28), 3)
-    pygame.draw.line(surf, dk, (x - 13, y - 14), (x - 18, y - 6), 3)
-    red = (215, 45, 60)
-    pygame.draw.line(surf, (45, 60, 120), (x, y - 17), (x + 3, y - 8), 4)  # jean et botte
-    surf.fill(dk, (x + 1, y - 8, 6, 3))
-    blazer = (34, 32, 42)
-    pygame.draw.rect(surf, blazer, (x - 6, y - 28, 11, 13), border_radius=2)
-    pygame.draw.polygon(surf, red, [(x, y - 28), (x + 5, y - 28), (x + 4, y - 20)])
-    surf.fill((70, 205, 200), (x - 4, y - 25, 3, 2))  # pochette turquoise
-    pygame.draw.line(surf, blazer, (x + 1, y - 24), (x + 9, y - 20), 3)
-    surf.fill(SKIN, (x + 9, y - 21, 2, 2))
-    pygame.draw.circle(surf, SKIN, (x + 1, y - 32), 4)
-    surf.fill((18, 16, 22), (x - 3, y - 34, 2, 6))  # favoris
-    pygame.draw.ellipse(surf, (18, 16, 22), (x - 5, y - 40, 11, 6))  # la banane
-    pygame.draw.circle(surf, (18, 16, 22), (x + 5, y - 38), 3)
-    surf.fill((20, 20, 30), (x + 1, y - 34, 5, 2))  # lunettes de soleil
-    surf.fill((18, 16, 22), (x + 2, y - 31, 5, 2))  # la moustache du cavalier...
-    surf.fill((18, 16, 22), (x + 6, y - 32, 2, 1))
-    pygame.draw.line(surf, (30, 20, 16), (x + 18, y - 22), (x + 26, y - 22), 2)  # ... et celle du cheval
-    surf.fill((30, 20, 16), (x + 17, y - 24, 2, 2))
-    surf.fill((30, 20, 16), (x + 26, y - 24, 2, 2))
+def draw_supporter(surf, x, y, t):
+    """Le supporter du Sporting, maillot zebre et echarpe, en equilibre sur un ballon geant."""
+    wh, bk = (245, 245, 245), (22, 22, 24)
+    c = (x, y - 9)
+    pygame.draw.circle(surf, bk, c, 10)
+    pygame.draw.circle(surf, wh, c, 9)
+    for k in range(5):  # le ballon roule
+        a = t * 0.08 + k * 2 * math.pi / 5
+        pygame.draw.circle(surf, bk, (int(c[0] + math.cos(a) * 6), int(c[1] + math.sin(a) * 6)), 2)
+    pygame.draw.circle(surf, bk, c, 2)
+    run = math.sin(t * 0.3) * 4
+    for d in (run, -run):
+        pygame.draw.line(surf, (40, 50, 85), (x, y - 27), (x + d, y - 19), 3)
+        surf.fill((200, 40, 45), (int(x + d) - 1, y - 20, 4, 2))
+    for k in range(5):  # maillot zebre
+        surf.fill(bk if k % 2 else wh, (x - 5 + k * 2, y - 37, 2, 11))
+    pygame.draw.rect(surf, bk, (x - 6, y - 38, 12, 13), 1, border_radius=2)
+    up = int(math.sin(t * 0.2) * 3)
+    for side in (-1, 1):  # les bras en l'air, avec l'echarpe tendue
+        pygame.draw.line(surf, SKIN, (x + side * 5, y - 35), (x + side * 10, y - 45 + up), 2)
+    for k in range(10):
+        surf.fill(bk if k % 2 else wh, (x - 10 + k * 2, y - 49 + up, 2, 3))
+    pygame.draw.circle(surf, SKIN, (x, y - 41), 4)
+    surf.fill((110, 62, 30), (x - 4, y - 45, 8, 3))
+    surf.fill((20, 20, 20), (x + 1, y - 42, 1, 2))
+    surf.fill((150, 40, 40), (x + 1, y - 39, 3, 1))
 
 
 def draw_monkey(surf, x, y, t):
@@ -3378,6 +3370,12 @@ def draw_kiwi(surf, x, y, t):
 
 
 class DerbyStage:
+    # les presentations, une par une, avant le compte a rebours
+    TALK = [(0, ["Nondédjeu,", "s'il vous plééé !"]),
+            (1, ["Mes couilles, té !"]),
+            (2, ["Dans la noix de coco,", "il y a un cadeau pour toi !"]),
+            (3, ["Kiwi ! Kiwi !"])]
+    TALK_TIME = 165
     name = "Niveau 7 - La foire"
     tips = ["Dernière étape : la course aux balles de la foire !",
             "ESPACE 3 fois : direction, hauteur, puissance.",
@@ -3399,16 +3397,15 @@ class DerbyStage:
         self.ball = None
         self.throws = 0
         self.pops = []
-        # au depart, le singe se presente, puis Kiwi lui repond
-        self.say = [2, 210, "Moi, c'est Babouche ! Et toi, c'est qui ?"]
-        self.say_next = [[3, 130, "Kiwi ! Kiwi !"]]
+        self.say = None
+        self.talk, self.talk_t = 0, 0  # scene de presentation : qui parle, depuis combien de temps
         self.result = None
         self.end_t = 0
         self.order = []
         self.racers = [
             {"name": "Toi", "pts": 0, "x": 0.0, "col": (235, 60, 60)},
-            {"name": "Johnny Terril", "pts": 0, "x": 0.0, "col": (255, 120, 130), "say": "Yee-haw, en avant !"},
-            {"name": "Babouche", "pts": 0, "x": 0.0, "col": (250, 215, 80), "say": "Ma banane a la patate !"},
+            {"name": "Le supporter", "pts": 0, "x": 0.0, "col": (235, 235, 235), "say": "Mes couilles, té !"},
+            {"name": "Babouche", "pts": 0, "x": 0.0, "col": (250, 215, 80), "say": "Un cadeau pour toi !"},
             {"name": "Kiwi", "pts": 0, "x": 0.0, "col": (150, 230, 110), "say": "Kiwi ! Kiwi !"}]
         for r in self.racers[1:]:
             r["next"] = random.randint(150, 260)
@@ -3459,7 +3456,30 @@ class DerbyStage:
     def racer_x(self, i):
         """Position a l'ecran : depart en quinconce pour bien voir tout le monde, arrivee alignee."""
         px = self.racers[i]["x"]
-        return int(40 + px * 310 + (0 if i % 2 else 34) * (1 - px))
+        x = 40 + px * 310 + (0 if i % 2 else 34) * (1 - px)
+        if self.talk < len(self.TALK) and self.TALK[self.talk][0] == i:  # celui qui parle s'avance
+            k = clamp(min(self.talk_t, self.TALK_TIME - self.talk_t) / 18.0, 0, 1)
+            x += (114 - x) * k
+        return int(x)
+
+    def draw_talk(self, surf):
+        """Grande bulle du personnage qui se presente."""
+        i, lines = self.TALK[self.talk]
+        g = self.g
+        imgs = [g.font_m.render(ln, False, (25, 25, 30)) for ln in lines]
+        bw = max(im.get_width() for im in imgs) + 20
+        bh = 16 * len(imgs) + 12
+        x, y = self.racer_x(i), self.ROWS[i] - (34 if i == 1 else 24)
+        if self.talk_t < 14 or self.talk_t > self.TALK_TIME - 14:
+            return
+        box = pygame.Rect(146, int(clamp(y - bh // 2, 34, 110 - bh)), bw, bh)
+        tail = [(box.left + 2, box.centery - 5), (x + 15, y), (box.left + 2, box.centery + 6)]
+        pygame.draw.polygon(surf, (25, 25, 30), tail, 4)
+        pygame.draw.rect(surf, (25, 25, 30), box.inflate(4, 4), border_radius=9)
+        pygame.draw.rect(surf, (252, 252, 247), box, border_radius=8)
+        pygame.draw.polygon(surf, (252, 252, 247), tail)
+        for k, im in enumerate(imgs):
+            surf.blit(im, im.get_rect(midtop=(box.centerx, box.top + 7 + k * 16)))
 
     def gauge(self, i):
         """Valeur 0..1 de la jauge i, qui fait des allers-retours."""
@@ -3508,13 +3528,21 @@ class DerbyStage:
         if self.say:
             self.say[1] -= 1
             if self.say[1] <= 0:
-                self.say = self.say_next.pop(0) if self.say_next else None
+                self.say = None
         for r in self.racers:
             r["x"] += clamp(r["pts"] / float(self.GOAL) - r["x"], 0, 0.004)
         if self.end_t:
             self.end_t -= 1
             if self.end_t == 0:
                 return "clear" if self.result == 1 else "dead"
+            return None
+        if self.talk < len(self.TALK):  # chacun parle a son tour (ESPACE ou ENTREE pour passer)
+            if self.talk_t == 0:
+                g.audio.play("bell" if self.talk == 0 else "stomp")
+            self.talk_t += 1
+            if self.talk_t > self.TALK_TIME or (self.talk_t > 15 and (inp.space_pressed or inp.start_pressed)):
+                self.talk += 1
+                self.talk_t = 0
             return None
         if self.count > 0:
             if self.count % FPS == 0:
@@ -3570,14 +3598,18 @@ class DerbyStage:
             pygame.draw.circle(surf, (255, 235, 140) if on else (150, 100, 50), (8 + i * 16, 24), 2)
         for i, r in enumerate(self.racers):
             x, y = self.racer_x(i), self.ROWS[i]
+            if self.talk < len(self.TALK) and self.TALK[self.talk][0] == i:  # celui qui parle sautille
+                y -= int(abs(math.sin(self.talk_t * 0.2)) * 4)
             moving = self.t if r["pts"] / float(self.GOAL) - r["x"] > 0.002 else self.t // 4
             if i == 0:
                 draw_rider_on_bike(surf, x - 12, y - 15, r["x"] * 90, g.art.torso)
                 draw_mullet(surf, x - 6, y - 26, -1, self.t, 1.5)
             else:
-                (draw_cowboy, draw_monkey, draw_kiwi)[i - 1](surf, x, y, moving)
+                (draw_supporter, draw_monkey, draw_kiwi)[i - 1](surf, x, y, moving)
             g.text(surf, str(r["pts"]), g.font_s, 10, y - 8, r["col"], center=True)
-        if self.say:
+        if self.talk < len(self.TALK):
+            self.draw_talk(surf)
+        elif self.say:
             i = self.say[0]
             txt = g.font_s.render(self.say[2], False, (25, 25, 30))
             x, y = self.racer_x(i), self.ROWS[i]
@@ -3632,7 +3664,7 @@ class DerbyStage:
         if self.count == 0 and not self.ball and not self.result and (self.t // 12) % 2:
             g.text(surf, "ESPACE !", g.font_m, 320, 208, (255, 255, 255), center=True)
         g.text(surf, "Premier à %d points" % self.GOAL, g.font_s, 4, 205, (255, 240, 180))
-        if self.count > 0:
+        if self.count > 0 and self.talk >= len(self.TALK):
             g.text(surf, str((self.count - 1) // FPS + 1), g.font_b, 134, 165, (255, 230, 80), center=True)
         for p in self.pops:
             g.text(surf, p[0], g.font_m, int(p[1]), int(p[2]), p[4], center=True)
@@ -4687,7 +4719,7 @@ def bot_input(g, f):
     elif g.kind == "derby":
         st = g.stage
         want = (0.5, 0.5, 0.90 / 1.08)
-        if not st.ball and not st.count and abs(st.gauge(st.step) - want[st.step]) < 0.03:
+        if st.talk >= len(st.TALK) and not st.ball and not st.count and abs(st.gauge(st.step) - want[st.step]) < 0.03:
             inp.space_pressed = True
     elif g.kind == "fries":
         st = g.stage
