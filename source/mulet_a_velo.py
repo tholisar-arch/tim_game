@@ -3393,39 +3393,73 @@ def draw_belgian_flag(surf, x, y, t, pole=14, w=3, h=7):
         surf.fill(c, (x + 1 + k * w, y - pole + wave, w, h))
 
 
+PAL_GILLE = {"W": (252, 252, 252), "g": (196, 200, 214), "w": (240, 240, 244), "l": (205, 208, 220), "s": SKIN,
+             "e": (25, 20, 20), "r": (200, 70, 60), "c": (238, 222, 182), "d": (206, 184, 138), "R": (208, 34, 40),
+             "Y": (248, 204, 50), "k": (28, 24, 26), "G": (255, 226, 110), "o": (190, 140, 30)}
+GILLE = [  # buste de Gille : plumes d'autruche, bonnet, collerette, grelot, costume a motifs, ceinture
+    ".....WWW.WWW.WWW.....",
+    "...WWWgWWWgWWWgWWW...",
+    "..WWWgWWWgWgWWWgWWW..",
+    ".WWWgWWWgWWWgWWWgWWW.",
+    "WWWgWWWgWWWWWgWWWgWWW",
+    "WWgWWWgWWWgWWWgWWWgWW",
+    "WgW.WWgWWWgWWWgWW.WgW",
+    "WW...WWgWWgWWgWW...WW",
+    ".W....WWgWgWgWW....W.",
+    ".......RYRYRYR.......",
+    ".......wwwwwww.......",
+    ".......wsssssw.......",
+    ".......wsesesw.......",
+    ".......wsssssw.......",
+    "........wsrsw........",
+    "....wwwwwwwwwwwww....",
+    "...wlwlwlwlwlwlwlw...",
+    "..ccwwwwwwwwwwwwwcc..",
+    ".dcRcccYccGcYcccRccd.",
+    ".cRRRckkcGGGckkRRRcc.",
+    ".dcRccckccoccckcRccd.",
+    ".cYcccRccccccRcccYcc.",
+    ".dcckRRRccccRRRkcccd.",
+    ".cccccRccYcYcRcccccc.",
+    ".RYRYRYRYRYRYRYRYRYR.",
+    ".cccdcccccccccccdccc.",
+]
+
+
 def draw_fan_zone(surf, t, art, pigeons):
-    """Le public de la foire : Gilles, pigeons et supporters, un drapeau belge chacun."""
+    """Le public de la foire : Gilles, supporters et pigeons, un drapeau belge chacun."""
     base = surf.get_height()
-    for i in range(22):
-        x = 9 + i * 17
-        kind = (0, 1, 2, 1, 0, 2, 1)[i % 7]
-        y = base - 3 - int(abs(math.sin(t * 0.2 + i * 1.7)) * 2)
-        draw_belgian_flag(surf, x + 6, y - 2, t + i * 5, 17 if kind else 14, 2, 5)
-        if kind == 0:  # un Gille et ses plumes
-            pygame.draw.rect(surf, (236, 220, 180), (x - 5, y - 6, 10, 10), border_radius=2)
-            surf.fill((205, 35, 40), (x - 4, y - 2, 3, 2))
-            surf.fill((30, 25, 25), (x + 1, y - 3, 2, 2))
-            surf.fill((250, 250, 250), (x - 5, y - 7, 10, 2))
+    gille = sprite(GILLE, PAL_GILLE, 21)
+    x, i = 3, 0
+    while x < W - 8:
+        kind = "GSPGS"[i % 5]
+        y = base - 3 - int(abs(math.sin(t * math.pi / 16 + i * 1.7)) * 2)  # ils sautillent
+        if kind == "G":
+            surf.blit(gille, (x, y - 23))
+            draw_belgian_flag(surf, x + 22, y + 1, t + i * 5, 19, 2, 5)
+            pygame.draw.circle(surf, SKIN, (x + 21, y - 4), 1)
+            x += 31
+        elif kind == "S":  # un supporter zebre
+            cx = x + 5
+            draw_belgian_flag(surf, cx + 6, y - 2, t + i * 5, 17, 2, 5)
             for k in range(5):
-                a = (k - 2) * 0.42
-                pygame.draw.line(surf, (236, 236, 242), (x, y - 12), (x + math.sin(a) * 8, y - 12 - math.cos(a) * 7), 3)
-            pygame.draw.circle(surf, SKIN, (x, y - 10), 3)
-        elif kind == 1:  # un supporter zebre
-            for k in range(5):
-                surf.fill((22, 22, 24) if k % 2 else (245, 245, 245), (x - 5 + k * 2, y - 7, 2, 11))
-            pygame.draw.line(surf, SKIN, (x + 4, y - 5), (x + 6, y - 9), 2)
-            pygame.draw.circle(surf, (SKIN, (205, 160, 120), (150, 105, 75))[i % 3], (x, y - 11), 3)
-            surf.fill(((110, 62, 30), (35, 30, 30), (215, 180, 90))[i % 3], (x - 3, y - 15, 7, 3))
+                surf.fill((22, 22, 24) if k % 2 else (245, 245, 245), (cx - 5 + k * 2, y - 7, 2, 11))
+            pygame.draw.line(surf, SKIN, (cx + 4, y - 5), (cx + 6, y - 9), 2)
+            pygame.draw.circle(surf, (SKIN, (205, 160, 120), (150, 105, 75))[i % 3], (cx, y - 11), 3)
+            surf.fill(((110, 62, 30), (35, 30, 30), (215, 180, 90))[i % 3], (cx - 3, y - 15, 7, 3))
+            surf.fill((20, 20, 20), (cx - 2, y - 11, 1, 1))
+            surf.fill((20, 20, 20), (cx + 1, y - 11, 1, 1))
+            x += 20
         else:  # un pigeon perche sur la barriere
-            surf.blit(pigeons[(int(t) // 12 + i) % 2], (x - 9, y - 10))
-            continue
-        surf.fill((20, 20, 20), (x - 2, y - 11, 1, 1))
-        surf.fill((20, 20, 20), (x + 1, y - 11, 1, 1))
+            draw_belgian_flag(surf, x + 15, y - 2, t + i * 5, 14, 2, 5)
+            surf.blit(pigeons[(int(t) // 12 + i) % 2], (x, y - 10))
+            x += 24
+        i += 1
 
 
 class DerbyStage:
     # les presentations, une par une, avant le compte a rebours
-    TALK = [(0, ["Nondédjeu,", "s'il vous plééé !"]),
+    TALK = [(0, ["On va skèter l'baraque !"]),
             (1, ["Mes couilles, té !"]),
             (2, ["Dans la noix de coco,", "il y a un cadeau pour toi !"]),
             (3, ["Kiwi ! Kiwi !"])]
