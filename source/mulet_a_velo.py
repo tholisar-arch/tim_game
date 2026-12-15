@@ -3778,7 +3778,7 @@ class Input:
 
 LEVEL_KINDS = ["plat", "lanes", "race", "plat", "plat", "fries", "binche", "derby"]
 LEVEL_MENU = ["1. Ville-Basse", "2. Le Stade", "3. Les Terrils", "4. Bois du Cazier",
-              "5. En route chez Robert", "La friterie", "6. Carnaval de Binche", "7. La foire"]
+              "5. En route chez Robert", "5 bis. La friterie", "6. Carnaval de Binche", "7. La foire"]
 
 
 # ================================================================== JEU
