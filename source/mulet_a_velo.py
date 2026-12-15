@@ -3291,7 +3291,7 @@ class BincheStage:
 
 # ================================================================== NIVEAU 7 : LA FOIRE (la course aux balles)
 def draw_cowboy(surf, x, y, t):
-    """Johnny Terril, cow-boy rockeur (banane, favoris, lunettes, veste rouge a franges) sur un cheval pie."""
+    """Johnny Terril, cow-boy rockeur (banane, lunettes, blazer noir, chemise rouge), moustachu comme son cheval pie."""
     br, dk, wh = (140, 78, 44), (70, 40, 24), (235, 228, 215)
     for i, lx in enumerate((-10, -5, 6, 11)):
         ex = x + lx + int(math.sin(t * 0.3 + i * 1.6) * 3)
@@ -3308,15 +3308,22 @@ def draw_cowboy(surf, x, y, t):
     red = (215, 45, 60)
     pygame.draw.line(surf, (45, 60, 120), (x, y - 17), (x + 3, y - 8), 4)  # jean et botte
     surf.fill(dk, (x + 1, y - 8, 6, 3))
-    pygame.draw.rect(surf, red, (x - 5, y - 28, 10, 12), border_radius=2)
-    for k in range(4):  # franges turquoise
-        surf.fill((70, 205, 200), (x - 5 + k * 3, y - 21, 1, 4))
-    pygame.draw.line(surf, red, (x + 2, y - 25), (x + 10, y - 20), 3)
+    blazer = (34, 32, 42)
+    pygame.draw.rect(surf, blazer, (x - 6, y - 28, 11, 13), border_radius=2)
+    pygame.draw.polygon(surf, red, [(x, y - 28), (x + 5, y - 28), (x + 4, y - 20)])
+    surf.fill((70, 205, 200), (x - 4, y - 25, 3, 2))  # pochette turquoise
+    pygame.draw.line(surf, blazer, (x + 1, y - 24), (x + 9, y - 20), 3)
+    surf.fill(SKIN, (x + 9, y - 21, 2, 2))
     pygame.draw.circle(surf, SKIN, (x + 1, y - 32), 4)
     surf.fill((18, 16, 22), (x - 3, y - 34, 2, 6))  # favoris
     pygame.draw.ellipse(surf, (18, 16, 22), (x - 5, y - 40, 11, 6))  # la banane
     pygame.draw.circle(surf, (18, 16, 22), (x + 5, y - 38), 3)
     surf.fill((20, 20, 30), (x + 1, y - 34, 5, 2))  # lunettes de soleil
+    surf.fill((18, 16, 22), (x + 2, y - 31, 5, 2))  # la moustache du cavalier...
+    surf.fill((18, 16, 22), (x + 6, y - 32, 2, 1))
+    pygame.draw.line(surf, (30, 20, 16), (x + 18, y - 22), (x + 26, y - 22), 2)  # ... et celle du cheval
+    surf.fill((30, 20, 16), (x + 17, y - 24, 2, 2))
+    surf.fill((30, 20, 16), (x + 26, y - 24, 2, 2))
 
 
 def draw_monkey(surf, x, y, t):
