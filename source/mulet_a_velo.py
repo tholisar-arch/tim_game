@@ -3291,21 +3291,32 @@ class BincheStage:
 
 # ================================================================== NIVEAU 7 : LA FOIRE (la course aux balles)
 def draw_cowboy(surf, x, y, t):
-    """Big Marcel, cow-boy barbu et ventru, sur Cannelle la jument brune."""
-    br, dk = (150, 92, 52), (90, 52, 28)
+    """Johnny Terril, cow-boy rockeur (banane, favoris, lunettes, veste rouge a franges) sur un cheval pie."""
+    br, dk, wh = (140, 78, 44), (70, 40, 24), (235, 228, 215)
     for i, lx in enumerate((-10, -5, 6, 11)):
-        pygame.draw.line(surf, dk, (x + lx, y - 9), (x + lx + int(math.sin(t * 0.3 + i * 1.6) * 3), y - 1), 2)
+        ex = x + lx + int(math.sin(t * 0.3 + i * 1.6) * 3)
+        pygame.draw.line(surf, br, (x + lx, y - 9), (ex, y - 1), 2)
+        surf.fill(wh, (ex - 1, y - 4, 3, 3))
     pygame.draw.ellipse(surf, br, (x - 14, y - 18, 28, 12))
+    pygame.draw.ellipse(surf, wh, (x - 11, y - 17, 9, 7))
+    pygame.draw.ellipse(surf, wh, (x + 4, y - 14, 7, 6))
     pygame.draw.line(surf, br, (x + 11, y - 14), (x + 17, y - 24), 5)
     pygame.draw.ellipse(surf, br, (x + 14, y - 28, 11, 6))
-    pygame.draw.line(surf, dk, (x + 9, y - 18), (x + 14, y - 27), 2)
-    pygame.draw.line(surf, dk, (x - 13, y - 14), (x - 18, y - 7), 2)
-    pygame.draw.ellipse(surf, (230, 125, 45), (x - 7, y - 29, 13, 14))  # chemise orange a carreaux
-    pygame.draw.line(surf, (170, 80, 25), (x - 6, y - 23), (x + 5, y - 23))
-    pygame.draw.circle(surf, SKIN, (x, y - 32), 4)
-    pygame.draw.ellipse(surf, (190, 190, 190), (x - 3, y - 32, 8, 8))  # barbe grise
-    pygame.draw.rect(surf, (95, 65, 40), (x - 8, y - 37, 16, 2))
-    pygame.draw.rect(surf, (95, 65, 40), (x - 4, y - 41, 8, 5))
+    surf.fill(dk, (x + 18, y - 27, 1, 1))
+    pygame.draw.line(surf, dk, (x + 8, y - 17), (x + 14, y - 28), 3)
+    pygame.draw.line(surf, dk, (x - 13, y - 14), (x - 18, y - 6), 3)
+    red = (215, 45, 60)
+    pygame.draw.line(surf, (45, 60, 120), (x, y - 17), (x + 3, y - 8), 4)  # jean et botte
+    surf.fill(dk, (x + 1, y - 8, 6, 3))
+    pygame.draw.rect(surf, red, (x - 5, y - 28, 10, 12), border_radius=2)
+    for k in range(4):  # franges turquoise
+        surf.fill((70, 205, 200), (x - 5 + k * 3, y - 21, 1, 4))
+    pygame.draw.line(surf, red, (x + 2, y - 25), (x + 10, y - 20), 3)
+    pygame.draw.circle(surf, SKIN, (x + 1, y - 32), 4)
+    surf.fill((18, 16, 22), (x - 3, y - 34, 2, 6))  # favoris
+    pygame.draw.ellipse(surf, (18, 16, 22), (x - 5, y - 40, 11, 6))  # la banane
+    pygame.draw.circle(surf, (18, 16, 22), (x + 5, y - 38), 3)
+    surf.fill((20, 20, 30), (x + 1, y - 34, 5, 2))  # lunettes de soleil
 
 
 def draw_monkey(surf, x, y, t):
@@ -3328,24 +3339,35 @@ def draw_monkey(surf, x, y, t):
     surf.fill((20, 20, 20), (x + 3, y - 27, 1, 2))
 
 
-def draw_dancer(surf, x, y, t):
-    """Disco Dede, danseur en combinaison violette, debout sur sa moto."""
+def draw_kiwi(surf, x, y, t):
+    """Le danseur a la casquette jaune et au pantalon leopard, debout sur sa chaine hi-fi a roulettes."""
     for wx in (-11, 11):
-        pygame.draw.circle(surf, (25, 25, 28), (x + wx, y - 5), 5)
-        pygame.draw.circle(surf, (150, 150, 160), (x + wx, y - 5), 2)
-    pygame.draw.polygon(surf, (40, 170, 170), [(x - 12, y - 11), (x + 7, y - 13), (x + 11, y - 6), (x - 8, y - 5)])
-    pygame.draw.line(surf, (200, 200, 205), (x + 11, y - 5), (x + 6, y - 18), 2)
+        pygame.draw.circle(surf, (40, 40, 45), (x + wx, y - 2), 2)
+    pygame.draw.rect(surf, (45, 47, 55), (x - 16, y - 16, 32, 13), border_radius=2)  # la chaine hi-fi
+    pygame.draw.rect(surf, (120, 124, 135), (x - 16, y - 16, 32, 13), 1, border_radius=2)
+    beat = (t // 8) % 2
+    for wx in (-10, 10):
+        pygame.draw.circle(surf, (20, 20, 24), (x + wx, y - 9), 5)
+        pygame.draw.circle(surf, (170, 172, 182), (x + wx, y - 9), 2 + beat)
+    for k in range(4):  # egaliseur
+        h = 2 + int(abs(math.sin(t * 0.2 + k * 1.3)) * 5)
+        surf.fill((90, 230, 120), (x - 4 + k * 2, y - 5 - h, 1, h))
     sway = int(math.sin(t * 0.18) * 2)
-    for side in (-1, 1):
-        pygame.draw.line(surf, (120, 60, 170), (x - 2 + sway, y - 20), (x - 3 + side * 3, y - 11), 3)
-    pygame.draw.rect(surf, (140, 70, 195), (x - 5 + sway, y - 29, 8, 10))
-    surf.fill((255, 225, 120), (x - 4 + sway + (t // 6) % 6, y - 27, 1, 1))
+    hip = (x + sway, y - 25)
+    for side in (-1, 1):  # pantalon leopard
+        foot = (x + side * 4, y - 17)
+        pygame.draw.line(surf, (222, 170, 85), hip, foot, 4)
+        for u in (0.15, 0.5, 0.85):
+            surf.fill((70, 42, 20), (int(hip[0] + (foot[0] - hip[0]) * u) + (1 if u == 0.5 else -1),
+                                     int(hip[1] + (foot[1] - hip[1]) * u), 1, 1))
+    pygame.draw.rect(surf, (60, 125, 215), (x - 4 + sway, y - 34, 8, 9), border_radius=1)
     up = (t // 16) % 2
-    pygame.draw.line(surf, (140, 70, 195), (x + 2 + sway, y - 27), (x + 9, y - (36 if up else 22)), 2)
-    pygame.draw.line(surf, (140, 70, 195), (x - 5 + sway, y - 27), (x - 11, y - (22 if up else 36)), 2)
-    pygame.draw.circle(surf, (60, 35, 25), (x - 1 + sway, y - 35), 6)
-    pygame.draw.circle(surf, (205, 160, 120), (x + sway, y - 33), 4)
-    pygame.draw.rect(surf, (250, 120, 180), (x - 2 + sway, y - 35, 6, 2))
+    pygame.draw.line(surf, (60, 125, 215), (x + 3 + sway, y - 32), (x + 10, y - (40 if up else 27)), 2)
+    pygame.draw.line(surf, (60, 125, 215), (x - 4 + sway, y - 32), (x - 10, y - (27 if up else 40)), 2)
+    pygame.draw.circle(surf, SKIN, (x + sway, y - 37), 4)
+    surf.fill((20, 20, 20), (x + 2 + sway, y - 38, 1, 2))
+    pygame.draw.rect(surf, (250, 215, 40), (x - 4 + sway, y - 43, 8, 4), border_radius=2)  # casquette
+    surf.fill((225, 180, 20), (x + 3 + sway, y - 40, 5, 1))
 
 
 class DerbyStage:
@@ -3370,15 +3392,17 @@ class DerbyStage:
         self.ball = None
         self.throws = 0
         self.pops = []
-        self.say = None
+        # au depart, le singe se presente, puis Kiwi lui repond
+        self.say = [2, 210, "Moi, c'est Babouche ! Et toi, c'est qui ?"]
+        self.say_next = [[3, 130, "Kiwi ! Kiwi !"]]
         self.result = None
         self.end_t = 0
         self.order = []
         self.racers = [
             {"name": "Toi", "pts": 0, "x": 0.0, "col": (235, 60, 60)},
-            {"name": "Big Marcel", "pts": 0, "x": 0.0, "col": (110, 190, 120), "say": "Hue, Cannelle !"},
+            {"name": "Johnny Terril", "pts": 0, "x": 0.0, "col": (255, 120, 130), "say": "Yee-haw, en avant !"},
             {"name": "Babouche", "pts": 0, "x": 0.0, "col": (250, 215, 80), "say": "Ma banane a la patate !"},
-            {"name": "Disco Dédé", "pts": 0, "x": 0.0, "col": (200, 130, 250), "say": "Et on se déhanche !"}]
+            {"name": "Kiwi", "pts": 0, "x": 0.0, "col": (150, 230, 110), "say": "Kiwi ! Kiwi !"}]
         for r in self.racers[1:]:
             r["next"] = random.randint(150, 260)
         self.bg = self._make_bg()
@@ -3424,6 +3448,11 @@ class DerbyStage:
             pygame.draw.ellipse(s, (25, 16, 14), (x - r, y - r * 0.6, 2 * r, r * 1.2))
             self.g.text(s, str(p), self.g.font_s, int(x), int(y), (255, 255, 255), center=True, shadow=False)
         return s
+
+    def racer_x(self, i):
+        """Position a l'ecran : depart en quinconce pour bien voir tout le monde, arrivee alignee."""
+        px = self.racers[i]["x"]
+        return int(40 + px * 310 + (0 if i % 2 else 34) * (1 - px))
 
     def gauge(self, i):
         """Valeur 0..1 de la jauge i, qui fait des allers-retours."""
@@ -3472,7 +3501,7 @@ class DerbyStage:
         if self.say:
             self.say[1] -= 1
             if self.say[1] <= 0:
-                self.say = None
+                self.say = self.say_next.pop(0) if self.say_next else None
         for r in self.racers:
             r["x"] += clamp(r["pts"] / float(self.GOAL) - r["x"], 0, 0.004)
         if self.end_t:
@@ -3495,7 +3524,7 @@ class DerbyStage:
                 pts = random.choice([0, 0, 1, 1, 1, 1, 2, 3])
                 self.advance(i, pts)
                 if pts >= 2 and not self.say:
-                    self.say = [i, 110]
+                    self.say = [i, 110, r["say"]]
         if self.ball:
             b = self.ball
             b["t"] += 1
@@ -3533,19 +3562,20 @@ class DerbyStage:
             on = (i + self.t // 12) % 2
             pygame.draw.circle(surf, (255, 235, 140) if on else (150, 100, 50), (8 + i * 16, 24), 2)
         for i, r in enumerate(self.racers):
-            x, y = int(40 + r["x"] * 310), self.ROWS[i]
+            x, y = self.racer_x(i), self.ROWS[i]
             moving = self.t if r["pts"] / float(self.GOAL) - r["x"] > 0.002 else self.t // 4
             if i == 0:
                 draw_rider_on_bike(surf, x - 12, y - 15, r["x"] * 90, g.art.torso)
                 draw_mullet(surf, x - 6, y - 26, -1, self.t, 1.5)
             else:
-                (draw_cowboy, draw_monkey, draw_dancer)[i - 1](surf, x, y, moving)
+                (draw_cowboy, draw_monkey, draw_kiwi)[i - 1](surf, x, y, moving)
             g.text(surf, str(r["pts"]), g.font_s, 10, y - 8, r["col"], center=True)
         if self.say:
             i = self.say[0]
-            txt = g.font_s.render(self.racers[i]["say"], False, (25, 25, 30))
-            x, y = int(40 + self.racers[i]["x"] * 310), self.ROWS[i]
+            txt = g.font_s.render(self.say[2], False, (25, 25, 30))
+            x, y = self.racer_x(i), self.ROWS[i]
             bx = x + 24 if x + 34 + txt.get_width() < W else x - 30 - txt.get_width()
+            bx = clamp(bx, 4, W - txt.get_width() - 12)
             box = txt.get_rect(midleft=(bx + 4, y - 20)).inflate(8, 4)
             pygame.draw.rect(surf, (250, 250, 245), box, border_radius=4)
             surf.blit(txt, (bx + 4, box.y + 2))
@@ -3596,7 +3626,7 @@ class DerbyStage:
             g.text(surf, "ESPACE !", g.font_m, 320, 208, (255, 255, 255), center=True)
         g.text(surf, "Premier à %d points" % self.GOAL, g.font_s, 4, 205, (255, 240, 180))
         if self.count > 0:
-            g.text(surf, str((self.count - 1) // FPS + 1), g.font_b, W // 2, 76, (255, 230, 80), center=True)
+            g.text(surf, str((self.count - 1) // FPS + 1), g.font_b, 134, 165, (255, 230, 80), center=True)
         for p in self.pops:
             g.text(surf, p[0], g.font_m, int(p[1]), int(p[2]), p[4], center=True)
         if self.result:
