@@ -1,6 +1,6 @@
 # Mulet à Vélo — Charleroi
 
-Jeu rétro en 7 niveaux autour de Charleroi, jouable dans le navigateur :
+Jeu rétro en 8 niveaux autour de Charleroi, jouable dans le navigateur :
 https://timgame-charleroi.vercel.app
 
 1. **Ville-Basse** — plateforme : bières, pigeons, rond-point, arrivée au stade.
@@ -10,6 +10,7 @@ https://timgame-charleroi.vercel.app
 5. **Chez Robert la frite** — la friterie : double cuisson à la belge (1er bain blond, repos, 2e bain doré), sauces et clients qui font la file sous la pluie.
 6. **Carnaval de Binche** — à vélo sur 3 bandes, esquive les oranges lancées par les Gilles.
 7. **La foire** — la course aux balles : direction, hauteur, puissance, et vise les trous.
+8. **La route du café** — en vieille voiture : évite les trous, ramasse les bières, klaxonne les pigeons, jusqu'au café « Bières ! ».
 
 ## Contenu
 - `index.html`, `mulet.apk`, `mulet.tar.gz` : version web (pygame → WebAssembly avec pygbag).
