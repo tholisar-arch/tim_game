@@ -3769,49 +3769,46 @@ class DerbyStage:
 # ================================================================== NIVEAU 8 : LA ROUTE DU CAFE
 R_TOP, R_BOT = 134, 212      # bords de la route a l'ecran
 R_SLOTS = [148, 166, 184, 202]  # les quatre hauteurs ou se trouvent trous et bieres
-CAR_X = 84
+CAR_X = 92
+CAR_WHEELS = (-28, 24)         # roue arriere, roue avant
 
 
-def draw_old_car(surf, x, y, t, wheel, bump=0.0, honk=False):
-    """Une Fiat 509 des annees 20 : haut noir, bas zebre noir et blanc, roues a rayons. (x, y) = milieu, au sol."""
+def draw_old_car(surf, x, y, t, wheel, torso, bump=0.0, honk=False, wind=1.8):
+    """Une vieille auto des annees 20 : haut noir, bas zebre, roues a rayons, velo sur le porte-bagages.
+    (x, y) = milieu, au sol ; torso = le buste du heros, le meme que dans les autres niveaux."""
     bk, chrome = (24, 24, 28), (205, 205, 212)
     yb = y - int(bump) + int(math.sin(t * 0.5) * 0.8)  # la caisse tremble
-    pygame.draw.circle(surf, bk, (x - 37, yb - 19), 7)  # roue de secours
-    pygame.draw.circle(surf, (120, 120, 126), (x - 37, yb - 19), 3)
-    # l'habitacle : fond des fenetres, occupants, puis la carrosserie par-dessus
-    pygame.draw.rect(surf, (96, 112, 130), (x - 30, yb - 44, 43, 19))
-    wave = math.sin(t * 0.35)
-    px, hx = x - 19, x + 1
-    # le passager : le supporter zebre, echarpe au vent
-    for k in range(6):
+    # le porte-velo et le velo rouge du heros
+    pygame.draw.line(surf, (120, 120, 128), (x - 41, yb - 12), (x - 65, yb - 12), 2)
+    pygame.draw.line(surf, (120, 120, 128), (x - 41, yb - 24), (x - 54, yb - 19), 2)
+    draw_bike(surf, x - 67, yb - 28 - (1 if int(t) % 14 < 4 else 0), 0.4)
+    pygame.draw.line(surf, (225, 190, 90), (x - 55, yb - 21), (x - 55, yb - 11), 2)  # la sangle
+    # le fond des fenetres et les occupants, puis la carrosserie par-dessus
+    pygame.draw.rect(surf, (96, 112, 130), (x - 40, yb - 44, 53, 19))
+    px = x - 29
+    for k in range(6):  # le passager : le supporter zebre
         surf.fill((22, 22, 24) if k % 2 else (245, 245, 245), (px - 6 + k * 2, yb - 31, 2, 7))
     pygame.draw.circle(surf, SKIN, (px, yb - 35), 4)
     surf.fill((110, 62, 30), (px - 4, yb - 40, 8, 3))
     surf.fill((20, 20, 20), (px + 1, yb - 36, 1, 2))
     surf.fill((150, 40, 40), (px + 1, yb - 33, 3, 2 if honk else 1))
-    # le heros au volant : casquette a l'envers, moustache
-    pygame.draw.rect(surf, (205, 30, 40), (hx - 5, yb - 31, 10, 7))
-    pygame.draw.circle(surf, SKIN, (hx, yb - 35), 4)
-    pygame.draw.rect(surf, (40, 90, 200), (hx - 4, yb - 40, 8, 4), border_radius=2)
-    surf.fill((40, 90, 200), (hx - 7, yb - 37, 4, 2))
-    surf.fill((20, 20, 20), (hx + 2, yb - 36, 1, 2))
-    surf.fill((70, 34, 12), (hx, yb - 33, 6, 2))
-    pygame.draw.line(surf, bk, (hx + 8, yb - 30), (hx + 6, yb - 25), 2)  # volant
-    # carrosserie : toit et montants noirs
-    pygame.draw.rect(surf, bk, (x - 32, yb - 47, 49, 5), border_radius=2)
-    pygame.draw.line(surf, (70, 70, 78), (x - 30, yb - 47), (x + 12, yb - 47))
-    for mx, w in ((x - 32, 4), (x - 10, 3), (x + 11, 3)):
+    surf.blit(torso, (x - 7, yb - 42))  # le heros au volant
+    pygame.draw.line(surf, bk, (x + 11, yb - 31), (x + 8, yb - 25), 2)  # volant
+    # toit et montants noirs
+    pygame.draw.rect(surf, bk, (x - 42, yb - 47, 59, 5), border_radius=2)
+    pygame.draw.line(surf, (70, 70, 78), (x - 40, yb - 47), (x + 12, yb - 47))
+    for mx, w in ((x - 42, 4), (x - 21, 3), (x + 12, 3)):
         pygame.draw.rect(surf, bk, (mx, yb - 44, w, 20))
     # bas de caisse et capot zebres, aux couleurs du Sporting
-    for k in range(17):
-        zx = x - 32 + k * 4
+    for k in range(19):
+        zx = x - 42 + k * 4
         zt = yb - 25 + (0 if zx < x + 12 else 1 + (zx - x - 12) // 14)  # le capot descend vers l'avant
         surf.fill((26, 26, 30) if k % 2 else (246, 246, 244), (zx, zt, min(4, x + 34 - zx), yb - 9 - zt))
-    pygame.draw.line(surf, chrome, (x - 32, yb - 25), (x + 12, yb - 25))
+    pygame.draw.line(surf, chrome, (x - 42, yb - 25), (x + 12, yb - 25))
     pygame.draw.line(surf, chrome, (x + 12, yb - 25), (x + 33, yb - 23))
-    pygame.draw.rect(surf, (120, 120, 128), (x - 8, yb - 24, 20, 14), 1)  # porte et poignee
-    surf.fill((225, 190, 90), (x - 5, yb - 18, 5, 2))
-    pygame.draw.rect(surf, (90, 90, 98), (x - 32, yb - 11, 66, 2))
+    pygame.draw.rect(surf, (120, 120, 128), (x - 12, yb - 24, 24, 14), 1)  # porte et poignee
+    surf.fill((225, 190, 90), (x - 9, yb - 18, 5, 2))
+    pygame.draw.rect(surf, (90, 90, 98), (x - 42, yb - 11, 76, 2))
     pygame.draw.rect(surf, chrome, (x + 34, yb - 26, 3, 17))  # calandre
     pygame.draw.circle(surf, chrome, (x + 38, yb - 19), 4)
     pygame.draw.circle(surf, (255, 240, 170), (x + 39, yb - 19), 3)
@@ -3819,8 +3816,8 @@ def draw_old_car(surf, x, y, t, wheel, bump=0.0, honk=False):
         for k in range(3):
             pygame.draw.arc(surf, (255, 255, 255), (x + 38 + k * 5, yb - 28 - k * 2, 8, 14 + k * 4), -1.1, 1.1, 1)
     # ailes, marchepied, roues a rayons
-    pygame.draw.rect(surf, bk, (x - 12, yb - 8, 26, 3))
-    for wx in (x - 21, x + 24):
+    pygame.draw.rect(surf, bk, (x - 18, yb - 8, 32, 3))
+    for wx in (x + CAR_WHEELS[0], x + CAR_WHEELS[1]):
         pygame.draw.circle(surf, bk, (wx, yb - 10), 12, 3, draw_top_left=True, draw_top_right=True)
         pygame.draw.circle(surf, bk, (wx, y - 8), 9)
         pygame.draw.circle(surf, (222, 200, 140), (wx, y - 8), 6, 1)
@@ -3829,9 +3826,10 @@ def draw_old_car(surf, x, y, t, wheel, bump=0.0, honk=False):
             dx, dy = math.cos(a) * 5, math.sin(a) * 5
             pygame.draw.line(surf, (222, 200, 140), (wx - dx, y - 8 - dy), (wx + dx, y - 8 + dy))
         pygame.draw.circle(surf, chrome, (wx, y - 8), 2)
-    for k in range(8):  # l'echarpe qui sort par la fenetre
-        sx = x - 25 - k * 3
-        surf.fill((22, 22, 24) if k % 2 else (245, 245, 245), (sx, int(yb - 31 + math.sin(t * 0.35 - k * 0.7) * k * 0.45), 3, 3))
+    for k in range(7):  # l'echarpe du supporter sort par sa fenetre
+        sx = x - 35 - k * 3
+        surf.fill((22, 22, 24) if k % 2 else (245, 245, 245), (sx, int(yb - 32 + math.sin(t * 0.35 - k * 0.7) * k * 0.45), 3, 3))
+    draw_mullet(surf, x - 4, yb - 37, -1, t, wind)  # et le mulet flotte au vent, par-dessus le montant
 
 
 def draw_cafe(surf, x, base, t, font, small):
@@ -3980,13 +3978,13 @@ class DriveStage:
             self.honk = 26
             g.audio.play("horn")
         if self.t % 9 == 0:  # petite fumee d'echappement
-            self.parts.append([CAR_X - 38, self.y - 7, -1.0 - self.speed * 0.3, -0.5, 18, (150, 150, 155)])
+            self.parts.append([CAR_X - 44, self.y - 7, -1.0 - self.speed * 0.3, -0.5, 18, (150, 150, 155)])
         for o in self.things:
             x = o["x"] - self.dist + CAR_X
             if x < -40 or x > W + 60 or o.get("done"):
                 continue
             if o["kind"] == "hole":
-                for wx in (CAR_X - 21, CAR_X + 24):
+                for wx in (CAR_X + CAR_WHEELS[0], CAR_X + CAR_WHEELS[1]):
                     if ((wx - x) / (o["rx"] - 2.0)) ** 2 + ((self.y - 1 - o["y"]) / (o["ry"] - 0.5)) ** 2 < 1:
                         self.hit_hole(wx)
             elif o["kind"] == "beer":
@@ -4089,10 +4087,11 @@ class DriveStage:
 
     def draw_car(self, surf):
         y = int(self.y)
-        pygame.draw.ellipse(surf, (62, 62, 68), (CAR_X - 36, y - 4, 74, 8))
+        pygame.draw.ellipse(surf, (62, 62, 68), (CAR_X - 46, y - 4, 84, 8))
         if self.inv and (self.inv // 5) % 2 and not self.over:
             return
-        draw_old_car(surf, CAR_X, y, self.t if self.speed > 0.2 else 0, self.wheel, self.bump, self.honk > 8)
+        draw_old_car(surf, CAR_X, y, self.t if self.speed > 0.2 else 0, self.wheel, self.g.art.torso,
+                     self.bump, self.honk > 8, 0.5 + self.speed * 0.45)
 
 
 # ================================================================== ENTREES
