@@ -1866,65 +1866,81 @@ def draw_roundabout(surf, sx, gy, t, font, art=None):
                  ((sx - 20, gy - 60), (sx - 10, gy - 44))):
         pygame.draw.line(surf, (85, 88, 98), a, b)
     pygame.draw.lines(surf, (60, 62, 70), True, rock, 1)
-    # la statue : le Zebre carolo, dresse sur ses pattes arriere, mulet, moustache et biere levee
+    # cordes beiges drapees sur le rocher
+    for k, (y0, sag) in enumerate(((gy - 64, 10), (gy - 44, 12))):
+        pts = [(sx - 26 + i * 4, y0 + math.sin(math.pi * i / 13.0) * sag) for i in range(14)]
+        pygame.draw.lines(surf, (200, 180, 130), False, pts, 1)
+    # la statue : une creature jaune originale (sans taches), mulet, moustache et biere levee,
+    # avec sa tres longue queue enroulee en spirale
     if art is not None:
         top = gy - 77
-        wh, bk, grey = (242, 242, 238), (24, 24, 28), (120, 120, 126)
-        # petite queue a toupet
-        tip = (sx - 19 + math.sin(t * 0.06) * 2, top - 8)
-        pygame.draw.line(surf, wh, (sx - 9, top - 20), tip, 3)
-        pygame.draw.circle(surf, bk, (int(tip[0]), int(tip[1])), 3)
-        # pattes arriere rayees et sabots
-        for fx in (-8, 3):
-            pygame.draw.rect(surf, grey, (sx + fx - 1, top - 19, 8, 19))
-            pygame.draw.rect(surf, wh, (sx + fx, top - 19, 6, 16))
-            for k in range(3):
-                surf.fill(bk, (sx + fx, top - 16 + k * 5, 6, 2))
-            pygame.draw.rect(surf, bk, (sx + fx - 1, top - 4, 8, 4))
-        # corps raye
-        pygame.draw.ellipse(surf, grey, (sx - 12, top - 47, 24, 33))
-        body = pygame.Surface((22, 31), pygame.SRCALPHA)
-        body.fill(wh)
-        for k in range(5):
-            pygame.draw.line(body, bk, (0, 3 + k * 7), (9, 6 + k * 7), 3)
-            pygame.draw.line(body, bk, (21, 3 + k * 7), (12, 6 + k * 7), 3)
-        mask = pygame.Surface((22, 31), pygame.SRCALPHA)
-        pygame.draw.ellipse(mask, (255, 255, 255, 255), (0, 0, 22, 31))
-        body.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
-        surf.blit(body, (sx - 11, top - 46))
-        # patte gauche sur la hanche, patte droite levee avec la chope
-        for pts in (((sx - 9, top - 40), (sx - 17, top - 32), (sx - 10, top - 25)),
-                    ((sx + 9, top - 40), (sx + 18, top - 47), (sx + 21, top - 60))):
-            pygame.draw.lines(surf, grey, False, pts, 6)
-            pygame.draw.lines(surf, wh, False, pts, 4)
-            mx, my = pts[1]
-            surf.fill(bk, (mx - 2, my - 1, 4, 2))
-            pygame.draw.circle(surf, bk, pts[2], 3)
-        surf.blit(pygame.transform.scale(art.beer, (15, 15)), (sx + 17, top - 76))
-        # encolure, puis criniere en mulet qui flotte derriere
-        pygame.draw.line(surf, grey, (sx - 1, top - 42), (sx + 1, top - 58), 11)
-        pygame.draw.line(surf, wh, (sx - 1, top - 42), (sx + 1, top - 58), 9)
-        for k in range(3):
-            surf.fill(bk, (sx - 4, top - 56 + k * 5, 9, 2))
-        for k in range(6):
-            wave = math.sin(t * 0.06 + k) * 2
-            pygame.draw.line(surf, HAIR if k % 2 else HAIR_DK, (sx - 4, top - 66 + k * 3), (sx - 17 + wave, top - 54 + k * 4), 3)
-        # tete allongee de profil, oreilles pointues, naseau noir
-        hy = top - 64
-        for ex in (-3, 3):
-            pygame.draw.polygon(surf, grey, [(sx + ex - 3, hy - 4), (sx + ex, hy - 14), (sx + ex + 3, hy - 4)])
-            pygame.draw.polygon(surf, wh, [(sx + ex - 2, hy - 4), (sx + ex, hy - 11), (sx + ex + 2, hy - 4)])
-        head = [(sx - 6, hy - 6), (sx + 4, hy - 7), (sx + 17, hy + 1), (sx + 17, hy + 7), (sx + 10, hy + 9), (sx - 5, hy + 7)]
-        pygame.draw.polygon(surf, wh, head)
-        pygame.draw.polygon(surf, bk, [(sx + 12, hy - 2), (sx + 17, hy + 1), (sx + 17, hy + 7), (sx + 12, hy + 8)])
-        pygame.draw.polygon(surf, grey, head, 1)
-        for k in range(3):
-            pygame.draw.line(surf, bk, (sx - 3 + k * 4, hy + 7), (sx - 4 + k * 4, hy + 3), 2)
-        pygame.draw.rect(surf, HAIR, (sx - 6, hy - 9, 10, 4), border_radius=2)
-        surf.fill(bk, (sx + 4, hy - 3, 3, 3))
-        pygame.draw.line(surf, (110, 62, 24), (sx + 8, hy + 5), (sx + 19, hy + 5), 3)
-        pygame.draw.line(surf, (110, 62, 24), (sx + 8, hy + 5), (sx + 5, hy + 2), 2)
-        pygame.draw.line(surf, (110, 62, 24), (sx + 19, hy + 5), (sx + 22, hy + 2), 2)
+        yel, yel_dk, belly = (246, 206, 34), (150, 108, 10), (252, 234, 150)
+        hair, hair_dk = HAIR, HAIR_DK
+        # la queue : part du bas du dos et s'enroule vers le ciel
+        pts = []
+        for i in range(80):
+            u = i / 79.0
+            r = 3 + 15 * u
+            a = math.pi + u * 4.4 * math.pi + math.sin(t * 0.03) * 0.12
+            pts.append((sx - 16 - u * 10 + math.cos(a) * r, top - 16 - u * 54 + math.sin(a) * 4))
+        pygame.draw.lines(surf, yel_dk, False, pts, 6)
+        pygame.draw.lines(surf, yel, False, pts, 4)
+        # pieds et corps tout rond
+        for fx in (-9, 3):
+            pygame.draw.ellipse(surf, yel_dk, (sx + fx - 1, top - 7, 10, 8))
+            pygame.draw.ellipse(surf, yel, (sx + fx, top - 6, 8, 6))
+        pygame.draw.ellipse(surf, yel_dk, (sx - 14, top - 41, 28, 37))
+        pygame.draw.ellipse(surf, yel, (sx - 13, top - 40, 26, 35))
+        pygame.draw.ellipse(surf, belly, (sx - 8, top - 33, 16, 24))
+        # t-shirt zebre noir et blanc (bandes verticales), coupe a la forme du corps
+        shirt = pygame.Surface((26, 35), pygame.SRCALPHA)
+        for zx in range(0, 26, 3):
+            shirt.fill((245, 245, 245) if (zx // 3) % 2 == 0 else (22, 22, 24), (zx, 0, 3, 35))
+        mask = pygame.Surface((26, 35), pygame.SRCALPHA)
+        pygame.draw.ellipse(mask, (255, 255, 255, 255), (0, 0, 26, 35))
+        shirt.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+        surf.blit(shirt, (sx - 13, top - 40), pygame.Rect(0, 0, 26, 24))
+        pygame.draw.line(surf, (22, 22, 24), (sx - 11, top - 17), (sx + 11, top - 17), 1)
+        # bras gauche sur la hanche
+        pygame.draw.line(surf, yel_dk, (sx - 11, top - 32), (sx - 17, top - 22), 5)
+        pygame.draw.line(surf, yel, (sx - 11, top - 32), (sx - 17, top - 22), 3)
+        pygame.draw.line(surf, (245, 245, 245), (sx - 11, top - 32), (sx - 13, top - 29), 4)
+        pygame.draw.line(surf, (22, 22, 24), (sx - 12, top - 31), (sx - 12, top - 29), 1)
+        # le mulet, derriere la tete
+        pygame.draw.polygon(surf, hair_dk, [(sx - 9, top - 60), (sx - 18, top - 46), (sx - 15, top - 34), (sx - 6, top - 40),
+                                            (sx - 2, top - 52)])
+        for k in range(4):
+            wave = math.sin(t * 0.05 + k) * 1.5
+            pygame.draw.line(surf, hair, (sx - 9 - k, top - 54 + k * 3), (sx - 16 - k + wave, top - 36 + k * 2), 2)
+        # la tete
+        hy = top - 50
+        pygame.draw.circle(surf, yel_dk, (sx, hy), 12)
+        pygame.draw.circle(surf, yel, (sx, hy), 11)
+        for ex in (-8, 8):  # petites oreilles rondes
+            pygame.draw.circle(surf, yel_dk, (sx + ex, hy - 10), 4)
+            pygame.draw.circle(surf, yel, (sx + ex, hy - 10), 3)
+        pygame.draw.rect(surf, hair, (sx - 9, hy - 12, 14, 4), border_radius=2)  # meche sur le front
+        for ex in (-4, 4):  # yeux
+            pygame.draw.ellipse(surf, (255, 255, 255), (sx + ex - 2, hy - 5, 5, 6))
+            surf.fill((20, 20, 20), (sx + ex, hy - 3, 2, 3))
+        pygame.draw.ellipse(surf, (90, 50, 20), (sx - 2, hy, 5, 3))  # nez
+        # la grosse moustache en guidon
+        pygame.draw.polygon(surf, (70, 34, 12), [(sx - 9, hy + 4), (sx, hy + 2), (sx + 9, hy + 4), (sx + 10, hy + 7),
+                                                 (sx, hy + 5), (sx - 10, hy + 7)])
+        pygame.draw.line(surf, (70, 34, 12), (sx - 10, hy + 6), (sx - 12, hy + 2), 2)
+        pygame.draw.line(surf, (70, 34, 12), (sx + 10, hy + 6), (sx + 12, hy + 2), 2)
+        pygame.draw.arc(surf, (120, 40, 30), (sx - 4, hy + 4, 8, 6), math.pi + 0.3, 2 * math.pi - 0.3, 1)
+        # bras droit leve, la chope a la main
+        sh = (sx + 11, top - 32)
+        hand = (sx + 19, top - 58)
+        pygame.draw.line(surf, yel_dk, sh, hand, 5)
+        pygame.draw.line(surf, yel, sh, hand, 3)
+        slv = (sh[0] + (hand[0] - sh[0]) * 0.22, sh[1] + (hand[1] - sh[1]) * 0.22)
+        pygame.draw.line(surf, (245, 245, 245), sh, slv, 5)
+        pygame.draw.line(surf, (22, 22, 24), (sh[0] + 1, sh[1] - 1), (slv[0] + 1, slv[1]), 1)
+        pygame.draw.circle(surf, yel, hand, 3)
+        mug = pygame.transform.scale(art.beer, (15, 15))
+        surf.blit(mug, (hand[0] - 4, hand[1] - 15))
     # muret blanc en beton au premier plan + pelouse
     pygame.draw.rect(surf, (80, 140, 60), (sx - 76, gy - 8, 152, 8))
     pygame.draw.rect(surf, (235, 235, 228), (sx - 78, gy - 10, 156, 5))
@@ -4878,7 +4894,11 @@ class Game:
             if self.t > 60 and (self.t // 30) % 2:
                 self.text(s, "ENTRÉE pour continuer", self.font_s, W // 2, 136, (255, 255, 255), center=True)
         if self.paused and st == "play":
-            self.text(s, "PAUSE", self.font_b, W // 2, H // 2, (255, 255, 255), center=True)
+            veil = pygame.Surface((W, H), pygame.SRCALPHA)
+            veil.fill((0, 0, 0, 150))
+            s.blit(veil, (0, 0))
+            self.text(s, "PAUSE", self.font_b, W // 2, H // 2 - 10, (255, 230, 120), center=True)
+            self.text(s, "P : reprendre    Échap : menu", self.font_s, W // 2, H // 2 + 22, (255, 255, 255), center=True)
 
     def iris(self, s, cx, cy, r):
         veil = pygame.Surface((W, H), pygame.SRCALPHA)
@@ -5010,7 +5030,7 @@ class Game:
         for ev in events:
             if ev.type == pygame.KEYDOWN:
                 if typing:
-                    if ev.unicode and ev.unicode.isalpha():
+                    if ev.unicode and ev.unicode.isalpha() and ev.key != pygame.K_p and not self.paused:
                         inp.typed.append(ev.unicode)
                     if ev.key == pygame.K_SPACE:
                         inp.space_pressed = True
@@ -5074,12 +5094,12 @@ class Game:
                             self.t = 0
                     elif ev.key == pygame.K_F11 and not WEB:
                         self.toggle_fullscreen()
+                    elif ev.key == pygame.K_p and self.state == "play":
+                        self.paused = not self.paused  # P met en pause partout, meme pendant la course
                     elif self.typing_active():
-                        pass  # pendant la course, les lettres servent a taper "biere"
+                        pass  # pendant la course, les autres lettres servent a taper "biere"
                     elif ev.key == pygame.K_m:
                         self.audio.toggle_mute()
-                    elif ev.key == pygame.K_p and self.state == "play":
-                        self.paused = not self.paused
             inp = self.read_input(events)
             self.update(inp)
             self.draw()
@@ -5404,6 +5424,18 @@ def selftest():
         inp.start_pressed = True
         g.update(inp)
         assert g.level_i == expect and g.state == "intro", (g.level_i, expect)
+    # la pause : le jeu s'arrete, puis reprend
+    for lvl in (0, 2, 5, 8):
+        g.load_level(lvl)
+        g.state, g.paused = "play", True
+        t0 = g.stage.t if g.stage else g.player.t
+        for _ in range(30):
+            g.update(Input())
+        g.draw()
+        assert (g.stage.t if g.stage else g.player.t) == t0, lvl
+        g.paused = False
+        g.update(Input())
+        assert (g.stage.t if g.stage else g.player.t) > t0, lvl
     print("AUTO-TEST OK")
 
 
