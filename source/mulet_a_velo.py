@@ -3533,17 +3533,63 @@ def draw_monkey(surf, x, y, t):
     for wx in (-8, 8):
         pygame.draw.circle(surf, (40, 40, 45), (x + wx, y - 3), 3)
         surf.fill((200, 200, 200), (x + wx + int(math.cos(t * 0.3) * 2), y - 3 + int(math.sin(t * 0.3) * 2), 1, 1))
-    fur, face = (120, 115, 125), (225, 195, 175)
-    pygame.draw.ellipse(surf, fur, (x - 5, y - 21, 11, 13))
-    pygame.draw.rect(surf, (60, 100, 190), (x - 4, y - 16, 9, 8))
-    arm = int(math.sin(t * 0.2) * 3)
-    pygame.draw.line(surf, fur, (x + 4, y - 18), (x + 11, y - 22 + arm), 2)
-    for ex in (-6, 6):
-        pygame.draw.circle(surf, face, (x + ex, y - 27), 2)
-    pygame.draw.circle(surf, fur, (x, y - 27), 6)
-    pygame.draw.ellipse(surf, face, (x - 3, y - 28, 8, 7))
-    surf.fill((20, 20, 20), (x - 1, y - 27, 1, 2))
-    surf.fill((20, 20, 20), (x + 3, y - 27, 1, 2))
+    frame = make_monkey(int(round(math.sin(t * 0.2) * 1.5)))
+    surf.blit(frame, (x - 17, y - 39))
+
+
+_MONKEY = {}
+
+
+def make_monkey(wave):
+    """Babouche (24x32) : singe brun assis, grandes oreilles, masque clair, longue queue en spirale, il fait coucou."""
+    if wave in _MONKEY:
+        return _MONKEY[wave]
+    big = pygame.Surface((30, 34), pygame.SRCALPHA)
+    s = pygame.Surface((24, 32), pygame.SRCALPHA)
+    dk, fur, lt, face = (40, 22, 12), (126, 72, 36), (160, 98, 52), (236, 196, 150)
+    # la longue queue qui sort a gauche et s'enroule en spirale
+    tail = [(8, 27), (4, 27), (2, 24), (2, 20), (4, 17), (7, 17), (8, 20), (6, 21)]
+    pygame.draw.lines(big, dk, False, tail, 3)
+    pygame.draw.lines(big, fur, False, tail, 1)
+    # le corps assis, ventre clair
+    pygame.draw.ellipse(s, dk, (5, 14, 14, 15))
+    pygame.draw.ellipse(s, fur, (6, 15, 12, 13))
+    pygame.draw.ellipse(s, face, (9, 18, 6, 9))
+    # les jambes qui pendent sur la banane, pieds clairs
+    for fx in (7, 15):
+        pygame.draw.ellipse(s, dk, (fx - 3, 25, 6, 6))
+        pygame.draw.ellipse(s, fur, (fx - 2, 26, 4, 4))
+        s.fill(face, (fx - 2, 29, 4, 2))
+    # le bras gauche pose sur la banane, le droit qui fait coucou
+    pygame.draw.line(s, dk, (7, 17), (3, 25), 3)
+    s.fill(face, (2, 24, 3, 2))
+    hand = (23, 1 + wave)
+    pygame.draw.line(s, dk, (17, 17), hand, 3)
+    pygame.draw.line(s, fur, (17, 17), hand, 1)
+    pygame.draw.circle(s, dk, hand, 2)
+    s.fill(face, (hand[0] - 1, hand[1] - 1, 2, 2))
+    # la tete : grandes oreilles rondes, masque en coeur, museau
+    for ex in (3, 21):
+        pygame.draw.circle(s, dk, (ex, 8), 4)
+        pygame.draw.circle(s, face, (ex, 8), 2)
+    pygame.draw.circle(s, dk, (12, 8), 8)
+    pygame.draw.circle(s, fur, (12, 8), 7)
+    s.fill(lt, (8, 2, 5, 1))
+    s.fill(dk, (11, 0, 2, 2))  # la petite houppe
+    for ex in (10, 14):
+        pygame.draw.circle(s, face, (ex, 7), 3)
+    pygame.draw.ellipse(s, face, (6, 8, 12, 7))
+    for ex in (9, 14):  # les yeux ronds
+        s.fill(dk, (ex, 5, 2, 3))
+        s.fill((255, 255, 255), (ex, 5, 1, 1))
+    s.fill(dk, (11, 9, 1, 1))  # narines
+    s.fill(dk, (13, 9, 1, 1))
+    for mx, my in ((9, 11), (10, 12), (11, 12), (12, 12), (13, 12), (14, 11)):  # grand sourire
+        s.fill(dk, (mx, my, 1, 1))
+    s.fill((200, 80, 80), (11, 13, 2, 1))
+    big.blit(s, (5, 2))
+    _MONKEY[wave] = big
+    return big
 
 
 def draw_kiwi(surf, x, y, t):
