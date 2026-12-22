@@ -2899,6 +2899,10 @@ class FritesStage:
                 b.update(st="bain1", cook=0.0, rest_ok=True)
                 g.audio.play("splash")
                 self.pop("Plouf ! 1er bain", x, 120, (255, 255, 255))
+            elif b["st"] in ("tot1", "tot2"):  # sorties trop tot : on les replonge, la cuisson reprend
+                b["st"] = "bain1" if b["st"] == "tot1" else "bain2"
+                g.audio.play("splash")
+                self.pop("On replonge !", x, 120, (255, 255, 255))
             elif b["st"] == "repos":
                 b["rest_ok"] = b["rest"] >= 100
                 b.update(st="bain2", cook=0.0)
@@ -2906,23 +2910,30 @@ class FritesStage:
                 self.pop("2e bain !" if b["rest_ok"] else "Pas assez reposé...", x, 120,
                          (255, 255, 255) if b["rest_ok"] else (255, 160, 100))
         if inp.up_pressed:
-            if b["st"] == "bain1":
+            if b["st"] in ("bain1", "bain2"):
                 c = b["cook"]
-                b["q1"] = "cru" if c < WIN1[0] else ("trop" if c > WIN1[1] else "ok")
-                b.update(st="repos", rest=0.0)
-                g.audio.play("stomp")
-                self.pop({"ok": "Blondes, parfait !", "cru": "Trop tôt !", "trop": "Trop tard !"}[b["q1"]], x, 120,
-                         (140, 255, 140) if b["q1"] == "ok" else (255, 160, 100))
-            elif b["st"] == "bain2":
-                c = b["cook"]
-                q2 = "cru" if c < WIN2[0] else ("trop" if c > WIN2[1] else "ok")
-                if len(self.ready) < 4:
-                    self.ready.append({"q1": b["q1"], "q2": q2, "rest_ok": b["rest_ok"], "cook": c})
-                    self.pop({"ok": "Dorées ! Au cornet", "cru": "Pas assez dorées...", "trop": "Trop cuites !"}[q2], x, 120,
-                             (140, 255, 140) if q2 == "ok" else (255, 160, 100))
-                b.update(st="vide", cook=0.0, q1=None)
-                g.audio.play("block")
-            elif b["st"] == "brule":
+                first = b["st"] == "bain1"
+                lo, hi = WIN1 if first else WIN2
+                if c < lo:  # trop tot : encore pales, il faudra les replonger
+                    b.update(st="tot1" if first else "tot2")
+                    g.audio.play("wrong")
+                    self.pop("Trop tôt ! Pas assez cuites", x, 120, (255, 160, 100))
+                elif c > hi:  # trop tard : gachees
+                    b.update(st="gache", was=b["st"])
+                    g.audio.play("wrong")
+                    self.pop("Trop tard ! Gâchées", x, 120, (255, 120, 120))
+                elif first:
+                    b.update(st="repos", rest=0.0, q1="ok")
+                    g.audio.play("stomp")
+                    self.pop("Blondes, parfait !", x, 120, (140, 255, 140))
+                elif len(self.ready) < 4:
+                    self.ready.append({"q1": "ok", "q2": "ok", "rest_ok": b["rest_ok"], "cook": c})
+                    self.pop("Dorées ! Au cornet", x, 120, (140, 255, 140))
+                    b.update(st="vide", cook=0.0, q1=None)
+                    g.audio.play("block")
+                else:
+                    self.pop("Comptoir plein : sers d'abord !", x, 120, (255, 230, 120))
+            elif b["st"] in ("brule", "gache"):
                 b.update(st="vide", cook=0.0, q1=None)
                 self.pop("À la poubelle !", x, 120, (255, 120, 120))
                 g.audio.play("block")
@@ -3012,6 +3023,8 @@ class FritesStage:
         x = FRY_X[i]
         st = b["st"]
         lowered = st in ("bain1", "bain2", "brule")
+        if st in ("tot1", "tot2", "gache"):  # frites sorties de l'huile : couleur de leur cuisson actuelle
+            st = {"tot1": "bain1", "tot2": "bain2"}.get(st, b.get("was", "bain1"))
         top = BATH_TOP + 8 if lowered else BATH_TOP - 22
         bw, bh = 64, 22
         # anse vers le heros
@@ -3036,11 +3049,15 @@ class FritesStage:
         gx, gy, gw = x - 36, 117, 72
         g = self.g
         label = {"vide": "Bas : plonger", "bain1": "1er bain", "repos": "Repos...", "bain2": "2e bain",
-                 "brule": "BRÛLÉ ! Haut : jeter"}[st]
+                 "brule": "BRÛLÉ !", "tot1": "Trop tôt !", "tot2": "Trop tôt !", "gache": "Gâchées !"}[st]
         if st == "repos" and b["rest"] >= 100:
             label = "Reposé : Bas !"
-        col = (255, 120, 120) if st == "brule" else (255, 255, 255)
+        col = (255, 120, 120) if st in ("brule", "gache", "tot1", "tot2") else (255, 255, 255)
         g.text(surf, label, g.font_s, x, 107, col, center=True)
+        hint = {"tot1": "Bas : replonger", "tot2": "Bas : replonger", "gache": "Haut : jeter", "brule": "Haut : jeter"}.get(st)
+        if hint:  # la touche a presser, a la place de la jauge
+            g.text(surf, hint, g.font_s, x, 120, (255, 230, 120) if (self.t // 15) % 2 else (255, 255, 255), center=True)
+            return
         pygame.draw.rect(surf, (25, 25, 28), (gx - 1, gy - 1, gw + 2, 7))
         if st in ("bain1", "bain2"):
             win = WIN1 if st == "bain1" else WIN2
@@ -5337,12 +5354,12 @@ def bot_input(g, f):
         st = g.stage
         target = action = None
         for i, b in enumerate(st.baskets):
-            if (b["st"] == "bain1" and b["cook"] >= 66) or (b["st"] == "bain2" and b["cook"] >= 72) or b["st"] == "brule":
+            if (b["st"] == "bain1" and b["cook"] >= 66) or (b["st"] == "bain2" and b["cook"] >= 72) or b["st"] in ("brule", "gache"):
                 target, action = i, "up"
                 break
         if target is None:
             for i, b in enumerate(st.baskets):
-                if b["st"] == "repos" and b["rest"] >= 100:
+                if (b["st"] == "repos" and b["rest"] >= 100) or b["st"] in ("tot1", "tot2"):
                     target, action = i, "down"
                     break
         busy = sum(1 for b in st.baskets if b["st"] in ("bain1", "repos", "bain2"))
@@ -5566,6 +5583,28 @@ def selftest():
         inp.start_pressed = True
         g.update(inp)
         assert g.level_i == expect and g.state == "intro", (g.level_i, expect)
+    # friterie : sortir trop tot oblige a replonger, trop tard oblige a jeter
+    g.load_level(5)
+    g.state = "play"
+    fr = g.stage
+    fr.sel = 1
+    b = fr.baskets[1]
+    b.update(st="bain1", cook=30.0)
+    inp = Input()
+    inp.up_pressed = True
+    fr.update(inp)
+    assert b["st"] == "tot1" and abs(b["cook"] - 30) < 1, b
+    inp = Input()
+    inp.down_pressed = True
+    fr.update(inp)
+    assert b["st"] == "bain1" and b["cook"] > 30, b
+    b.update(st="bain2", cook=95.0)
+    inp = Input()
+    inp.up_pressed = True
+    fr.update(inp)
+    assert b["st"] == "gache" and not fr.ready, b
+    fr.update(inp)
+    assert b["st"] == "vide", b
     # la pause : le jeu s'arrete, puis reprend
     for lvl in (0, 2, 5, 8):
         g.load_level(lvl)
