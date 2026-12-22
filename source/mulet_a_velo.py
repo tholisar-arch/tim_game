@@ -509,6 +509,83 @@ LYING = [
 ]
 
 
+def make_thrower(windup):
+    """Supporter du Sporting (30x52) : maillot zebre, echarpe, jean ; le gobelet leve ou deja lance."""
+    s = pygame.Surface((30, 52), pygame.SRCALPHA)
+    k, wh, bk = (24, 20, 22), (246, 246, 244), (22, 22, 26)
+    for lx in (9, 15):  # jambes en jean et baskets
+        pygame.draw.rect(s, k, (lx - 1, 35, 6, 14))
+        pygame.draw.rect(s, (52, 74, 122), (lx, 35, 4, 13))
+        pygame.draw.rect(s, k, (lx - 1, 48, 7, 4))
+        s.fill((230, 230, 230), (lx, 49, 5, 1))
+    pygame.draw.rect(s, k, (6, 19, 16, 18), border_radius=2)  # maillot zebre, bandes verticales
+    for i in range(7):
+        s.fill(wh if i % 2 == 0 else bk, (7 + i * 2, 20, 2, 16))
+    s.fill(k, (6, 35, 16, 2))
+    back = (8, 21)  # bras arriere, le long du corps
+    pygame.draw.line(s, k, back, (4, 31), 4)
+    pygame.draw.line(s, wh, back, (6, 25), 3)
+    pygame.draw.line(s, SKIN, (6, 25), (4, 31), 2)
+    for i in range(9):  # l'echarpe sur les epaules, un bout qui pend
+        s.fill(bk if i % 2 else wh, (5 + i * 2, 18, 2, 3))
+    for j in range(4):
+        s.fill(bk if j % 2 else wh, (6, 21 + j * 2, 3, 2))
+    pygame.draw.circle(s, k, (14, 12), 6)  # la tete qui crie
+    pygame.draw.circle(s, SKIN, (14, 12), 5)
+    pygame.draw.rect(s, (96, 58, 30), (9, 6, 10, 4), border_radius=2)
+    s.fill(k, (15, 11, 1, 2))
+    s.fill(k, (18, 11, 1, 2))
+    s.fill((150, 40, 40), (16, 14, 3, 2))
+    sh = (20, 21)
+    hand = (18, 5) if windup else (28, 15)
+    pygame.draw.line(s, k, sh, hand, 4)
+    pygame.draw.line(s, wh, sh, ((sh[0] + hand[0]) // 2, (sh[1] + hand[1]) // 2), 3)
+    pygame.draw.line(s, SKIN, ((sh[0] + hand[0]) // 2, (sh[1] + hand[1]) // 2), hand, 2)
+    if windup:  # le gobelet de biere, tenu au-dessus de la tete
+        s.blit(make_cup(), (hand[0] - 3, hand[1] - 6))
+    return s
+
+
+def make_cup():
+    """Gobelet en plastique plein de biere, avec sa mousse (7x9)."""
+    c = pygame.Surface((7, 9), pygame.SRCALPHA)
+    pygame.draw.polygon(c, (30, 24, 14), [(0, 1), (6, 1), (5, 8), (1, 8)])
+    pygame.draw.polygon(c, (246, 188, 42), [(1, 3), (5, 3), (4, 7), (2, 7)])
+    c.fill((255, 252, 240), (0, 0, 7, 3))
+    c.fill((255, 228, 120), (2, 4, 1, 2))
+    return c
+
+
+def make_lying():
+    """Joueur du Sporting assomme sur la pelouse, sur le dos, un bras en l'air (60x24)."""
+    s = pygame.Surface((60, 24), pygame.SRCALPHA)
+    k, wh, bk = (24, 20, 22), (246, 246, 244), (22, 22, 26)
+    pygame.draw.ellipse(s, (40, 82, 36), (2, 17, 56, 7))  # son ombre
+    for ly in (12, 16):  # jambes : chaussettes, protege-tibias, crampons
+        pygame.draw.rect(s, k, (4, ly - 1, 20, 5))
+        s.fill(SKIN, (16, ly, 7, 3))
+        s.fill(wh, (6, ly, 10, 3))
+        s.fill(bk, (10, ly, 2, 3))
+        pygame.draw.rect(s, bk, (1, ly - 1, 5, 5), border_radius=1)
+    pygame.draw.rect(s, k, (22, 10, 9, 10))  # short noir
+    s.fill(bk, (23, 11, 7, 8))
+    pygame.draw.rect(s, k, (30, 7, 17, 14), border_radius=2)  # maillot zebre
+    for i in range(6):
+        s.fill(wh if i % 2 == 0 else bk, (31, 8 + i * 2, 15, 2))
+    pygame.draw.line(s, k, (44, 9), (49, 1), 4)  # le bras leve
+    pygame.draw.line(s, wh, (44, 9), (46, 5), 3)
+    pygame.draw.line(s, SKIN, (46, 5), (49, 1), 2)
+    pygame.draw.line(s, k, (40, 20), (44, 23), 3)
+    pygame.draw.circle(s, k, (52, 14), 6)  # la tete, yeux en croix
+    pygame.draw.circle(s, SKIN, (52, 14), 5)
+    pygame.draw.rect(s, (60, 40, 25), (54, 9, 4, 10), border_radius=2)
+    for ex in (50, 53):
+        pygame.draw.line(s, k, (ex - 1, 12), (ex + 1, 14))
+        pygame.draw.line(s, k, (ex + 1, 12), (ex - 1, 14))
+    s.fill((150, 40, 40), (49, 16, 3, 1))
+    return s
+
+
 def draw_bike(surf, x, y, wheel_ang, facing=1, col=(200, 40, 40)):
     """Velo dans une boite 24x15, coin haut-gauche (x, y)."""
     def P(px, py):
@@ -656,7 +733,9 @@ class Art:
         self.heart = sprite(HEART, {"r": (220, 30, 40)})
         self.heart_empty = sprite(HEART, {"r": (70, 50, 55)})
         self.fan = sprite(FAN, PAL_FAN, 12)
-        self.lying = sprite(LYING, PAL_LYING, 32)
+        self.lying = make_lying()
+        self.thrower = [make_thrower(True), make_thrower(False)]
+        self.cup = make_cup()
         self.bike = pygame.Surface((24, 15), pygame.SRCALPHA)
         draw_bike(self.bike, 0, 0, 0.3)
         self.hat = pygame.Surface((16, 18), pygame.SRCALPHA)
@@ -2263,32 +2342,58 @@ class LaneStage:
                     pygame.draw.circle(surf, (30, 30, 30), (int(c[0] + math.cos(aa) * r * 0.5),
                                                           int(c[1] + math.sin(aa) * r * 0.5)), max(1, r // 4))
         elif kind == "lying":
-            w = max(4, int(48 * s))
-            h = max(2, int(9 * s))
-            img = pygame.transform.scale(g.art.lying, (w, h))
-            surf.blit(img, (x - w // 2, y - h))
+            w = max(6, int(78 * s))
+            h = max(3, int(w * 24 / 60))
+            surf.blit(pygame.transform.scale(g.art.lying, (w, h)), (x - w // 2, y - h + int(3 * s)))
+            if s > 0.25:  # des etoiles tournent au-dessus de sa tete
+                hx, hy = x - w // 2 + w * 52 // 60, y - h + int(3 * s)
+                for k in range(3):
+                    a = self.t * 0.15 + k * 2.1
+                    pygame.draw.circle(surf, (255, 225, 70), (int(hx + math.cos(a) * 9 * s), int(hy + math.sin(a) * 3 * s)),
+                                       max(1, int(2 * s)))
         elif kind == "jet":
-            side = o["side"]
-            fx = CX + side * 140 * s + ox
-            fh = max(4, int(34 * s))
-            fw = max(3, int(fh * 12 / 16))
-            img = pygame.transform.scale(g.art.fan, (fw, fh))
-            if side > 0:
-                img = pygame.transform.flip(img, True, False)
-            surf.blit(img, (fx - fw // 2, y - fh))
-            start = (fx - side * fw * 0.4, y - fh * 0.6)
-            end = (x, y)
-            n = 12
-            for k in range(n):
-                u = ((k + (self.t * 0.4) % 1.0) / n)
-                px = start[0] + (end[0] - start[0]) * u
-                py = start[1] + (end[1] - start[1]) * u - math.sin(math.pi * u) * 26 * s
-                pygame.draw.circle(surf, (245, 190, 40), (int(px), int(py)), max(1, int(3.5 * s)))
-            pw = max(4, int(36 * s))
-            pygame.draw.ellipse(surf, (240, 195, 60), (x - pw // 2, y - max(1, int(4 * s)), pw, max(2, int(7 * s))))
-            for k in range(4):
-                fxk = x + math.sin(self.t * 0.5 + k * 1.7) * pw * 0.35
-                pygame.draw.circle(surf, (255, 255, 245), (int(fxk), int(y - 3 * s - k % 2 * 3 * s)), max(1, int(2 * s)))
+            self.draw_thrower(surf, x, y, s, o, ox)
+
+    def draw_thrower(self, surf, x, y, s, o, ox):
+        """Un supporter au bord du terrain lance des gobelets de biere sur la piste."""
+        g = self.g
+        side = o["side"]
+        tt = (self.t + int(o["ph"] * 10)) % 64
+        fx = CX + side * 146 * s + ox
+        fh = max(6, int(68 * s))
+        fw = max(4, int(fh * 30 / 52))
+        img = pygame.transform.scale(g.art.thrower[0 if tt < 16 else 1], (fw, fh))
+        if side > 0:
+            img = pygame.transform.flip(img, True, False)
+        surf.blit(img, (fx - fw // 2, y - fh))
+        # la flaque mousseuse : la zone a eviter (ou a sauter)
+        pw, ph = max(6, int(42 * s)), max(3, int(10 * s))
+        pygame.draw.ellipse(surf, (196, 146, 34), (x - pw // 2, y - ph // 2, pw, ph))
+        pygame.draw.ellipse(surf, (246, 196, 62), (x - pw // 2 + 2, y - ph // 2 + 1, pw - 4, ph - 2))
+        for k in range(7):
+            a = k * 0.9 + o["ph"]
+            surf.fill((255, 252, 238), (int(x + math.cos(a) * pw * 0.38), int(y + math.sin(a) * ph * 0.3), max(1, int(3 * s)), max(1, int(2 * s))))
+        hand = (fx + side * -fw * 0.1, y - fh * 0.97)
+        if 16 <= tt < 44:  # le gobelet vole en tournant et perd de la mousse
+            u = (tt - 16) / 28.0
+            px = hand[0] + (x - hand[0]) * u
+            py = hand[1] + (y - 4 * s - hand[1]) * u - math.sin(math.pi * u) * 34 * s
+            for k in (1, 2, 3):  # gouttes qui s'echappent derriere lui
+                uu = max(0.0, u - k * 0.05)
+                dx = hand[0] + (x - hand[0]) * uu
+                dy = hand[1] + (y - 4 * s - hand[1]) * uu - math.sin(math.pi * uu) * 34 * s + k * 2 * s
+                surf.fill((255, 250, 230) if k == 1 else (246, 196, 62), (int(dx), int(dy), max(1, int(2 * s)), max(1, int(2 * s))))
+            size = max(3, int(14 * s))
+            cup = pygame.transform.rotate(pygame.transform.scale(g.art.cup, (max(2, size * 7 // 9), size)), -side * u * 300)
+            surf.blit(cup, cup.get_rect(center=(int(px), int(py))))
+        elif tt >= 44:  # SPLASH : la biere gicle en couronne
+            k2 = (tt - 44) / 20.0
+            for k in range(8):
+                a = math.pi * (0.1 + 0.8 * k / 7)
+                r = (6 + 22 * k2) * s
+                col = (255, 252, 238) if k % 2 else (246, 196, 62)
+                surf.fill(col, (int(x + math.cos(a) * r * 1.4 * (1 if k % 2 else -1)), int(y - math.sin(a) * r * (1 - k2) * 1.2),
+                                max(1, int(3 * s)), max(1, int(3 * s))))
 
 
 # ================================================================== NIVEAU 3 : LA COURSE DES TERRILS
