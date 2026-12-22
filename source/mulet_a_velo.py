@@ -3169,20 +3169,27 @@ class BincheStage:
             k = y / 124.0
             pygame.draw.line(far, (int(150 + 60 * k), int(185 + 35 * k), int(225 + 10 * k)), (0, y), (LW, y))
         x = 0
-        while x < LW:  # maisons de la Grand-Place, a pignons
-            w = rnd.choice([40, 40, 48, 32])
-            w = min(w, LW - x)
-            h = rnd.randint(48, 66)
-            c = rnd.choice([(170, 92, 66), (214, 196, 160), (150, 76, 58), (196, 170, 130), (205, 205, 200)])
+        bricks = [(150, 72, 52), (132, 62, 46), (165, 92, 62), (120, 70, 55), (145, 100, 75)]
+        while x < LW:  # maisons ouvrieres en briques, comme dans le reste de Charleroi
+            w = min(rnd.choice([32, 40, 48]), LW - x)
+            h = rnd.randint(44, 62)
+            bc = rnd.choice(bricks)
             top = 124 - h
-            pygame.draw.rect(far, c, (x, top, w, h))
-            for s in range(4):
-                pygame.draw.rect(far, c, (x + s * w // 8, top - 4 - s * 4, w - s * w // 4, 4))
-            pygame.draw.line(far, (70, 50, 45), (x, top), (x, 124))
-            for wy in range(top + 6, 104, 17):
-                for wx in range(x + 5, x + w - 8, 12):
-                    pygame.draw.rect(far, (240, 240, 235), (wx - 1, wy - 1, 8, 11))
-                    pygame.draw.rect(far, (70, 85, 110), (wx, wy, 6, 9))
+            pygame.draw.rect(far, bc, (x, top, w, h))
+            dk = (bc[0] - 25, bc[1] - 18, bc[2] - 14)
+            for yy in range(top + 3, 124, 3):  # les rangs de briques
+                pygame.draw.line(far, dk, (x, yy), (x + w - 1, yy))
+            pygame.draw.line(far, (40, 30, 30), (x, top), (x, 124))
+            pygame.draw.polygon(far, (72, 78, 92), [(x - 1, top), (x + 4, top - 12), (x + w - 4, top - 12), (x + w, top)])
+            pygame.draw.line(far, (110, 116, 130), (x + 4, top - 12), (x + w - 4, top - 12))
+            pygame.draw.rect(far, (100, 60, 50), (x + w - 12, top - 18, 5, 8))  # cheminee
+            for f in range(max(1, (h - 22) // 18)):
+                wy = top + 6 + f * 18
+                for wx in range(x + 5, x + w - 9, 13):
+                    lit = rnd.random() < 0.25
+                    pygame.draw.rect(far, (225, 222, 210), (wx, wy, 9, 11))
+                    pygame.draw.rect(far, (230, 200, 110) if lit else (52, 62, 78), (wx + 1, wy + 1, 7, 9))
+                    pygame.draw.line(far, (225, 222, 210), (wx + 4, wy + 1), (wx + 4, wy + 9))
             x += w
         bx = 250  # l'hotel de ville et son beffroi a bulbe
         pygame.draw.rect(far, (186, 176, 156), (bx - 36, 50, 72, 74))
