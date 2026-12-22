@@ -2672,22 +2672,58 @@ WIN1 = (60, 80)    # fenetre du 1er bain (frites blondes)
 WIN2 = (65, 84)    # fenetre du 2e bain (frites dorees)
 
 
-def fry_color(stage, cook):
-    """Couleur des frites selon la cuisson."""
-    raw, pale, gold, brown, burnt = (246, 236, 182), (238, 214, 130), (226, 168, 48), (150, 88, 28), (45, 35, 28)
+FRY_RAW, FRY_BLOND, FRY_GOLD = (250, 246, 222), (244, 222, 146), (230, 160, 38)
+FRY_BROWN, FRY_BURNT = (150, 86, 28), (46, 36, 30)
 
+
+def fry_color(stage, cook):
+    """Couleur des frites : crues (presque blanches) -> blondes (1er bain) -> dorees (2e bain) -> brulees."""
     def mix(a, b, u):
         u = clamp(u, 0.0, 1.0)
         return tuple(int(a[i] + (b[i] - a[i]) * u) for i in range(3))
     if stage == "brule":
-        return burnt
-    if stage in ("bain1",):
-        return mix(raw, pale, cook / 75.0) if cook < 100 else mix(pale, burnt, (cook - 100) / 18.0)
-    if stage in ("bain2", "pret"):
-        if cook < 75:
-            return mix(pale, gold, cook / 75.0)
-        return mix(gold, brown, (cook - 75) / 25.0) if cook < 100 else mix(brown, burnt, (cook - 100) / 18.0)
-    return pale
+        return FRY_BURNT
+    if stage == "bain1":
+        if cook <= 70:
+            return mix(FRY_RAW, FRY_BLOND, cook / 70.0)
+        return mix(FRY_BLOND, (190, 150, 80), (cook - 70) / 30.0) if cook < 100 else mix((190, 150, 80), FRY_BURNT, (cook - 100) / 18.0)
+    if stage == "repos":
+        return FRY_BLOND
+    if cook < 75:  # 2e bain : elles dorent
+        return mix(FRY_BLOND, FRY_GOLD, cook / 75.0)
+    return mix(FRY_GOLD, FRY_BROWN, (cook - 75) / 25.0) if cook < 100 else mix(FRY_BROWN, FRY_BURNT, (cook - 100) / 18.0)
+
+
+def make_fry_pile(seed, width, n):
+    """Un tas de frites : des batonnets en desordre, plus hauts au milieu (dx, dy, angle, longueur)."""
+    rnd = random.Random(seed)
+    out = []
+    for _ in range(n):
+        dx = rnd.uniform(-width / 2.0, width / 2.0)
+        mound = 1 - (dx / (width / 2.0 + 2)) ** 2
+        out.append((dx, -rnd.uniform(0, 8) * mound, rnd.choice((-1, 1)) * rnd.uniform(0.05, 0.6), rnd.randint(9, 13)))
+    out.sort(key=lambda f: f[1])
+    return out
+
+
+def draw_fries(surf, cx, base, pile, color):
+    """Dessine les frites : des batonnets epais a bout carre, contour sombre, face eclairee et reflet."""
+    dark = tuple(int(c * 0.62) for c in color)
+    light = tuple(min(255, int(c * 1.06) + 14) for c in color)
+    for dx, dy, a, ln in pile:
+        ux, uy = math.cos(a), math.sin(a)
+        nx, ny = -uy, ux
+        cxp, cyp = cx + dx, base + dy
+
+        def quad(half_w, half_l):
+            return [(cxp - ux * half_l + nx * half_w, cyp - uy * half_l + ny * half_w),
+                    (cxp + ux * half_l + nx * half_w, cyp + uy * half_l + ny * half_w),
+                    (cxp + ux * half_l - nx * half_w, cyp + uy * half_l - ny * half_w),
+                    (cxp - ux * half_l - nx * half_w, cyp - uy * half_l - ny * half_w)]
+        pygame.draw.polygon(surf, dark, quad(2.6, ln / 2.0 + 0.8))
+        pygame.draw.polygon(surf, color, quad(1.6, ln / 2.0))
+        pygame.draw.line(surf, light, (cxp - ux * (ln / 2.0 - 1) - nx, cyp - uy * (ln / 2.0 - 1) - ny),
+                         (cxp + ux * (ln / 2.0 - 2) - nx, cyp + uy * (ln / 2.0 - 2) - ny))
 
 
 class FritesStage:
@@ -2705,6 +2741,8 @@ class FritesStage:
         self.hx = float(FRY_X[1])
         self.sauce = 0
         self.rnd = random.Random(12)
+        self.piles = [make_fry_pile(40 + i, 52, 24) for i in range(3)]
+        self.cone_pile = make_fry_pile(7, 9, 5)
         self.baskets = [{"st": "vide", "cook": 0.0, "rest": 0.0, "q1": None, "rest_ok": True} for _ in range(3)]
         self.ready = []
         self.queue = [self.new_customer() for _ in range(3)]
@@ -2979,14 +3017,8 @@ class FritesStage:
         # anse vers le heros
         pygame.draw.line(surf, (60, 60, 66), (x, top + bh), (x, top + bh + 18), 3)
         pygame.draw.rect(surf, (30, 30, 30), (x - 4, top + bh + 14, 8, 8))
-        if st != "vide":
-            fc = fry_color("pret" if st == "repos" else st, b["cook"] if st != "repos" else 30)
-            if st == "repos":
-                fc = fry_color("bain1", 70)
-            for k in range(16):
-                fx = x - bw // 2 + 4 + (k * 37) % (bw - 8)
-                fy = top + 2 + (k * 13) % 8
-                pygame.draw.line(surf, fc, (fx, fy + 6), (fx + 3, fy), 2)
+        if st != "vide":  # le tas de frites, dans le panier
+            draw_fries(surf, x, top + 15, self.piles[i], fry_color(st, b["cook"]))
         pygame.draw.rect(surf, (170, 175, 182), (x - bw // 2, top, bw, bh), 1)
         for gx in range(x - bw // 2 + 6, x + bw // 2, 6):
             pygame.draw.line(surf, (150, 155, 162), (gx, top), (gx, top + bh))
@@ -3047,9 +3079,7 @@ class FritesStage:
             cx = 26 + i * 22
             pygame.draw.polygon(surf, (238, 230, 214), [(cx - 7, 88), (cx + 7, 88), (cx, 103)])
             pygame.draw.line(surf, (200, 190, 170), (cx - 7, 88), (cx, 103))
-            fc = fry_color("pret", p["cook"])
-            for k in range(5):
-                pygame.draw.line(surf, fc, (cx - 5 + k * 2.5, 88), (cx - 6 + k * 3, 80 + (k % 2) * 2), 2)
+            draw_fries(surf, cx, 88, self.cone_pile, fry_color("pret", p["cook"]))
         # sauces (1 a 4)
         for i, (name, col) in enumerate(SAUCES):
             sx = W - 150 + i * 36
