@@ -2694,36 +2694,48 @@ def fry_color(stage, cook):
     return mix(FRY_GOLD, FRY_BROWN, (cook - 75) / 25.0) if cook < 100 else mix(FRY_BROWN, FRY_BURNT, (cook - 100) / 18.0)
 
 
+FRY_DIRS = {"h": (1, 0), "v": (0, -1), "d": (1, -1), "a": (-1, -1), "s": (2, -1), "t": (-2, -1)}
+
+
 def make_fry_pile(seed, width, n):
-    """Un tas de frites : des batonnets en desordre, plus hauts au milieu (dx, dy, angle, longueur)."""
+    """Un tas de frites croisees, plus haut au milieu : (dx, dy, direction, longueur), du fond vers l'avant."""
     rnd = random.Random(seed)
     out = []
-    for _ in range(n):
-        dx = rnd.uniform(-width / 2.0, width / 2.0)
-        mound = 1 - (dx / (width / 2.0 + 2)) ** 2
-        out.append((dx, -rnd.uniform(0, 8) * mound, rnd.choice((-1, 1)) * rnd.uniform(0.05, 0.6), rnd.randint(9, 13)))
-    out.sort(key=lambda f: f[1])
+    for k in range(n):
+        dx = rnd.uniform(-width / 2.0 + 7, width / 2.0 - 7)
+        mound = 1 - (dx / (width / 2.0)) ** 2
+        layer = k / float(n)
+        d = rnd.choice("hhhsst") if layer < 0.5 else rnd.choice("hhsttda")
+        ln = rnd.randint(11, 16) if d in "hva" or d == "d" else rnd.randint(7, 9)
+        dy = -int(layer * 9 * mound) - rnd.randint(0, 2)
+        ln = min(ln, int(2 * (width / 2.0 - abs(dx)) / abs(FRY_DIRS[d][0] or 1)) + 4)
+        out.append((int(dx - FRY_DIRS[d][0] * ln / 2.0), dy + abs(FRY_DIRS[d][1]) * ln // 2, d, ln))
     return out
 
 
-def draw_fries(surf, cx, base, pile, color):
-    """Dessine les frites : des batonnets epais a bout carre, contour sombre, face eclairee et reflet."""
-    dark = tuple(int(c * 0.62) for c in color)
-    light = tuple(min(255, int(c * 1.06) + 14) for c in color)
-    for dx, dy, a, ln in pile:
-        ux, uy = math.cos(a), math.sin(a)
-        nx, ny = -uy, ux
-        cxp, cyp = cx + dx, base + dy
+def make_cone_pile():
+    """Les frites dressees en eventail qui sortent du cornet."""
+    return [(-4, 0, "a", 8), (3, 0, "d", 8), (-2, 0, "v", 10), (1, 0, "v", 11), (-1, 1, "a", 7), (2, 1, "d", 7)]
 
-        def quad(half_w, half_l):
-            return [(cxp - ux * half_l + nx * half_w, cyp - uy * half_l + ny * half_w),
-                    (cxp + ux * half_l + nx * half_w, cyp + uy * half_l + ny * half_w),
-                    (cxp + ux * half_l - nx * half_w, cyp + uy * half_l - ny * half_w),
-                    (cxp - ux * half_l - nx * half_w, cyp - uy * half_l - ny * half_w)]
-        pygame.draw.polygon(surf, dark, quad(2.6, ln / 2.0 + 0.8))
-        pygame.draw.polygon(surf, color, quad(1.6, ln / 2.0))
-        pygame.draw.line(surf, light, (cxp - ux * (ln / 2.0 - 1) - nx, cyp - uy * (ln / 2.0 - 1) - ny),
-                         (cxp + ux * (ln / 2.0 - 2) - nx, cyp + uy * (ln / 2.0 - 2) - ny))
+
+def draw_fries(surf, cx, base, pile, color):
+    """Frites en pixel-art : batonnets de 4 px, contour sombre, face eclairee, bouts plus cuits."""
+    dark = tuple(int(c * 0.55) for c in color)
+    tip = tuple(int(c * 0.82) for c in color)
+    light = tuple(min(255, int(c * 1.05) + 22) for c in color)
+    for dx, dy, d, ln in pile:
+        ux, uy = FRY_DIRS[d]
+        x0, y0 = cx + dx, base + dy
+        if d in ("t", "s"):  # pente douce : on comble entre deux pas
+            for k in range(ln - 1):
+                surf.fill(dark, (x0 + ux * k + min(ux, 0) - 1, y0 + uy * k - 1, abs(ux) + 4, 4))
+        pts = [(x0 + ux * k, y0 + uy * k) for k in range(ln)]
+        for px, py in pts:  # contour
+            surf.fill(dark, (px - 1, py - 1, 4, 4))
+        for k, (px, py) in enumerate(pts):  # la frite, avec des bouts un peu plus dores
+            surf.fill(tip if k in (0, ln - 1) else color, (px + min(ux, 0) if abs(ux) == 2 else px, py, 2 + (abs(ux) == 2 and k < ln - 1) * 2 - (abs(ux) == 2 and k < ln - 1 and False), 2))
+        for px, py in pts[1:-1]:  # le reflet sur le dessus
+            surf.fill(light, (px, py, 1, 1) if d != "h" else (px, py, 1, 1))
 
 
 class FritesStage:
@@ -2741,8 +2753,8 @@ class FritesStage:
         self.hx = float(FRY_X[1])
         self.sauce = 0
         self.rnd = random.Random(12)
-        self.piles = [make_fry_pile(40 + i, 52, 24) for i in range(3)]
-        self.cone_pile = make_fry_pile(7, 9, 5)
+        self.piles = [make_fry_pile(40 + i, 56, 24) for i in range(3)]
+        self.cone_pile = make_cone_pile()
         self.baskets = [{"st": "vide", "cook": 0.0, "rest": 0.0, "q1": None, "rest_ok": True} for _ in range(3)]
         self.ready = []
         self.queue = [self.new_customer() for _ in range(3)]
@@ -3025,16 +3037,20 @@ class FritesStage:
         lowered = st in ("bain1", "bain2", "brule")
         if st in ("tot1", "tot2", "gache"):  # frites sorties de l'huile : couleur de leur cuisson actuelle
             st = {"tot1": "bain1", "tot2": "bain2"}.get(st, b.get("was", "bain1"))
-        top = BATH_TOP + 8 if lowered else BATH_TOP - 22
+        top = BATH_TOP + 8 if lowered else BATH_TOP - 4
         bw, bh = 64, 22
         # anse vers le heros
         pygame.draw.line(surf, (60, 60, 66), (x, top + bh), (x, top + bh + 18), 3)
         pygame.draw.rect(surf, (30, 30, 30), (x - 4, top + bh + 14, 8, 8))
-        if st != "vide":  # le tas de frites, dans le panier
+        # le fond du panier (grillage), puis le tas de frites qui depasse, puis le bord avant
+        for gx in range(x - bw // 2 + 8, x + bw // 2, 8):
+            pygame.draw.line(surf, (120, 124, 132), (gx, top + 4), (gx, top + bh))
+        if st != "vide":
             draw_fries(surf, x, top + 15, self.piles[i], fry_color(st, b["cook"]))
         pygame.draw.rect(surf, (170, 175, 182), (x - bw // 2, top, bw, bh), 1)
-        for gx in range(x - bw // 2 + 6, x + bw // 2, 6):
-            pygame.draw.line(surf, (150, 155, 162), (gx, top), (gx, top + bh))
+        pygame.draw.rect(surf, (150, 155, 162), (x - bw // 2, top + bh - 5, bw, 5))
+        for gx in range(x - bw // 2 + 4, x + bw // 2, 4):
+            surf.fill((110, 114, 122), (gx, top + bh - 5, 1, 5))
         if lowered:  # huile qui frit par-dessus
             oil = pygame.Surface((bw + 8, 10), pygame.SRCALPHA)
             oil.fill((150, 100, 20, 150))
@@ -3094,9 +3110,9 @@ class FritesStage:
         # cornets prets sur le comptoir
         for i, p in enumerate(self.ready):
             cx = 26 + i * 22
+            draw_fries(surf, cx, 89, self.cone_pile, fry_color("pret", p["cook"]))
             pygame.draw.polygon(surf, (238, 230, 214), [(cx - 7, 88), (cx + 7, 88), (cx, 103)])
             pygame.draw.line(surf, (200, 190, 170), (cx - 7, 88), (cx, 103))
-            draw_fries(surf, cx, 88, self.cone_pile, fry_color("pret", p["cook"]))
         # sauces (1 a 4)
         for i, (name, col) in enumerate(SAUCES):
             sx = W - 150 + i * 36
