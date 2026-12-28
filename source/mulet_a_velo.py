@@ -2590,37 +2590,34 @@ class Racer:
 
 
 def draw_beer_fan(surf, x, feet, t, beer, given):
-    """Un supporter zebre grandeur nature au bord du chemin ; feet(dx) = hauteur du sol sous chaque pied."""
-    k, wh, bk = (24, 20, 22), (246, 246, 244), (26, 26, 32)
-    fl, fr = feet(-5), feet(5)
-    hip = min(fl, fr) - 15
-    for dx, fy in ((-5, fl), (5, fr)):  # chaque pied touche la route, meme en pente
-        pygame.draw.line(surf, k, (x + dx // 2, hip), (x + dx, fy - 3), 7)
-        pygame.draw.line(surf, (62, 88, 150), (x + dx // 2, hip), (x + dx, fy - 3), 5)
-        surf.fill(k, (x + dx - 6, fy - 4, 10, 5))
-        surf.fill(wh, (x + dx - 5, fy - 3, 8, 2))
-    top = hip - 18
-    pygame.draw.rect(surf, k, (x - 9, top, 18, 21), border_radius=4)  # la vareuse
-    for i in range(8):
-        surf.fill(bk if i % 2 else wh, (x - 8 + i * 2, top + 1, 2, 19))
-    jump = int(math.sin(t * 0.2) * 2)
-    pygame.draw.line(surf, k, (x + 7, top + 5), (x + 13, top - 7 - jump), 6)  # un bras leve : allez !
-    pygame.draw.line(surf, SKIN, (x + 7, top + 5), (x + 13, top - 7 - jump), 4)
-    hx, hy = (x - 17, top + 4) if not given else (x - 12, top + 15)
-    pygame.draw.line(surf, k, (x - 6, top + 6), (hx, hy), 6)  # l'autre tend la biere
-    pygame.draw.line(surf, SKIN, (x - 6, top + 6), (hx, hy), 4)
-    pygame.draw.circle(surf, k, (x, top - 6), 8)
-    pygame.draw.circle(surf, SKIN, (x, top - 6), 7)
-    pygame.draw.rect(surf, bk, (x - 7, top - 14, 14, 6), border_radius=2)  # le bonnet noir et blanc
-    surf.fill(wh, (x - 7, top - 10, 14, 2))
-    pygame.draw.circle(surf, wh, (x, top - 15), 2)
-    surf.fill(k, (x - 5, top - 7, 2, 2))
-    surf.fill(k, (x, top - 7, 2, 2))
-    surf.fill((226, 90, 70), (x - 8, top - 5, 3, 3))
-    surf.fill((150, 40, 40), (x - 4, top - 2, 5, 2 + (t // 12) % 2))
+    """Un supporter zebre au bord du chemin, de la taille des coureurs ; feet(dx) = hauteur du sol sous chaque pied."""
+    k, wh, bk = (30, 25, 25), (246, 246, 244), (26, 26, 32)
+    fl, fr = feet(-3), feet(3)
+    hip = min(fl, fr) - 10
+    for dx, fy in ((-3, fl), (3, fr)):  # chaque pied touche la route, meme en pente
+        pygame.draw.line(surf, k, (x + dx // 2, hip), (x + dx, fy - 2), 4)
+        pygame.draw.line(surf, (62, 88, 150), (x + dx // 2, hip), (x + dx, fy - 2), 2)
+        surf.fill(k, (x + dx - 3, fy - 2, 6, 3))
+        surf.fill(wh, (x + dx - 2, fy - 2, 4, 1))
+    top = hip - 11
+    jump = int(math.sin(t * 0.2) * 1.5)
+    pygame.draw.line(surf, k, (x + 4, top + 3), (x + 8, top - 5 - jump), 4)  # un bras leve : allez !
+    pygame.draw.line(surf, SKIN, (x + 4, top + 3), (x + 8, top - 5 - jump), 2)
+    pygame.draw.rect(surf, k, (x - 6, top, 12, 13), border_radius=2)  # la vareuse
+    for i in range(5):
+        surf.fill(bk if i % 2 else wh, (x - 5 + i * 2, top + 1, 2, 11))
+    hx, hy = (x - 10, top + 3) if not given else (x - 7, top + 9)
+    pygame.draw.line(surf, k, (x - 4, top + 3), (hx, hy), 4)  # l'autre tend la biere
+    pygame.draw.line(surf, SKIN, (x - 4, top + 3), (hx, hy), 2)
+    pygame.draw.circle(surf, k, (x, top - 4), 5)
+    pygame.draw.circle(surf, SKIN, (x, top - 4), 4)
+    pygame.draw.rect(surf, (96, 58, 30), (x - 4, top - 9, 9, 4), border_radius=2)  # les cheveux
+    surf.fill(k, (x - 3, top - 5, 1, 2))
+    surf.fill(k, (x, top - 5, 1, 2))
+    surf.fill((150, 70, 60), (x - 3, top - 2, 3, 1))
     if not given:
-        surf.blit(beer, (hx - 7, hy - 9))
-    return top - 18
+        surf.blit(beer, (hx - 7, hy - 8))
+    return top - 12
 
 
 class RaceStage:
@@ -6016,10 +6013,10 @@ class CityGame:
              "Police ? Passe au garage peinture : nouvelle couleur, oublié !"]
     TIME = 170 * FPS
     MW = CITY_W // 4
-    COPS = {1: 1, 2: 2, 3: 4}  # voitures de police par nombre d'etoiles
-    DRAG = 0.965
-    SLOW = 1.25
-    CHASE = 2.5
+    COPS = {1: 1, 2: 2, 3: 3}  # voitures de police par nombre d'etoiles
+    DRAG = 0.985
+    SLOW = 1.18
+    CHASE = 2.32
 
     def __init__(self, hub):
         self.g = hub.g
@@ -6255,7 +6252,7 @@ class CityGame:
         return best
 
     def ram_cop(self, o):
-        """La police est lourde : on la bouscule a peine, et on y perd de la vitesse."""
+        """La police est plus lourde que les autres : on la bouscule, mais on y perd un peu de vitesse."""
         c = self.car
         dx, dy = o["x"] - c["x"], o["y"] - c["y"]
         d = math.hypot(dx, dy) or 1.0
@@ -6267,10 +6264,10 @@ class CityGame:
             for _ in range(8):
                 self.parts.append([(c["x"] + o["x"]) / 2, (c["y"] + o["y"]) / 2, self.rnd.uniform(-1.5, 1.5), self.rnd.uniform(-1.5, 1.5), 16, (255, 220, 110)])
             side = 1 if math.cos(c["a"]) * ny - math.sin(c["a"]) * nx >= 0 else -1
-            o["kx"] = nx * ahead * 0.5 - math.sin(c["a"]) * side * 0.7
-            o["ky"] = ny * ahead * 0.5 + math.cos(c["a"]) * side * 0.7
-            o["hit"] = 36
-            c["v"] *= 0.6
+            o["kx"] = nx * ahead * 0.8 - math.sin(c["a"]) * side * 0.7
+            o["ky"] = ny * ahead * 0.8 + math.cos(c["a"]) * side * 0.7
+            o["hit"] = 64
+            c["v"] *= 0.75
         push = max(0.0, 19 - d) * 0.5
         if self.ground(o["x"] + nx * (push + 6), o["y"] + ny * (push + 6)):
             o["x"] += nx * push
@@ -6549,7 +6546,7 @@ class CityGame:
         if self.flow_t <= 0 or not self.flow:
             self.flow_t = 40
             self.flow = self.make_flow(px, py)
-        if len(self.cops) < self.COPS[self.stars] and self.t % 60 == 0 and self.flow:
+        if len(self.cops) < self.COPS[self.stars] and self.t % 66 == 0 and self.flow:
             far = [c for c, d in self.flow.items() if 14 < d < 30 and (abs(c[0] * 16 - px) > 210 or abs(c[1] * 16 - py) > 125)]
             if far:
                 c = self.rnd.choice(far)
@@ -6569,7 +6566,7 @@ class CityGame:
             want = math.atan2(goal[1] - c["y"], goal[0] - c["x"])
             da = (want - c["a"] + math.pi) % (2 * math.pi) - math.pi
             c["a"] += clamp(da, -0.12, 0.12)
-            c["v"] += clamp((self.CHASE + 0.13 * self.stars) * (0.5 if abs(da) > 0.9 else 1.0) * (0.3 if d < 22 and slow else 1) - c["v"], -0.12, 0.075)
+            c["v"] += clamp((self.CHASE + 0.11 * self.stars) * (0.5 if abs(da) > 0.9 else 1.0) * ((0.3 if slow else 0.65) if d < 22 else 1) - c["v"], -0.12, 0.067)
             nx, ny = c["x"] + math.cos(c["a"]) * c["v"], c["y"] + math.sin(c["a"]) * c["v"]
             if self.ground(nx, ny):
                 c["x"], c["y"] = nx, ny
@@ -8301,92 +8298,15 @@ class MarketRoadStage(DriveStage):
         draw_market_gate(surf, x, 130, self.t, self.g.font_sign, self.g.font_s)
 
 
-# ================================================================== NIVEAU 14 : LE MARCHE, AU MICRO
-NUMBERS = {"un": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "sept": 7, "huit": 8, "neuf": 9, "dix": 10}
-
-
-def spoken_words(text):
-    """Une phrase dite au micro, en mots simples : sans accents ni ponctuation, '5€' -> '5 euros'."""
-    text = text.lower().replace("€", " euros ").replace(",00", "")
-    out = ""
-    for ch in text:
-        out += {"é": "e", "è": "e", "ê": "e", "ë": "e", "à": "a", "â": "a", "ç": "c", "ô": "o", "î": "i", "ï": "i", "û": "u", "ù": "u"}.get(
-            ch, ch if ch.isalnum() else " ")
-    return out.split()
-
-
-class Voice:
-    """Le micro du navigateur. Deux oreilles : le volume (marche partout) et la reconnaissance vocale, quand elle existe.
-    Sans micro, le jeu se joue au clavier."""
-
-    def __init__(self):
-        self.api = None
-        self.seen = 0
-        if WEB:
-            try:
-                import platform as web_platform
-                self.api = web_platform.window.muletMic
-                self.api.start()
-                self.seen = int(self.api.bursts)
-            except Exception:
-                self.api = None
-
-    def state(self):
-        """ecoute, demande (autorisation en attente), refuse, absent ou clavier."""
-        try:
-            return str(self.api.state) if self.api else "clavier"
-        except Exception:
-            return "clavier"
-
-    def level(self):
-        """Le volume de la voix, de 0 a 1."""
-        try:
-            return clamp(float(self.api.level), 0.0, 1.0) if self.api else 0.0
-        except Exception:
-            return 0.0
-
-    def bursts(self):
-        """Combien de phrases ont ete dites depuis le dernier appel (d'apres le volume)."""
-        if not self.api:
-            return 0
-        try:
-            n = int(self.api.bursts)
-        except Exception:
-            return 0
-        new, self.seen = n - self.seen, n
-        return max(0, new)
-
-    def stop(self):
-        try:
-            if self.api:
-                self.api.stop()
-        except Exception:
-            pass
-
-    def heard(self):
-        """Les nouveaux mots entendus depuis le dernier appel : liste de (identifiant, mots)."""
-        if not self.api:
-            return []
-        try:
-            raw = str(self.api.take())
-        except Exception:
-            return []
-        out = []
-        for line in raw.split("\n"):
-            if "\t" in line:
-                ident, text = line.split("\t", 1)
-                out.append((ident, spoken_words(text)))
-        return out
-
-
+# ================================================================== NIVEAU 14 : LE MARCHE
 MARKET_FISH = [("Gardon", "gardon", 3), ("Perche", "perche", 5), ("Brème", "brème", 6), ("Carpe", "carpe", 9)]
 
 
 class MarketStage(StageBase):
     name = "Niveau 14 - Le marché"
-    tips = ["ESPACE : crier « Il est beau mon poisson ! » (3 fois)",
-            "1, 2, 3 ou 4 : annoncer le prix du poisson demandé",
-            "Puis ESPACE : dire merci !   (au micro, ça marche aussi)"]
+    tips = ["ESPACE ou ENTRÉE : crier « Il est beau mon poisson ! » (3 fois)",
+            "GAUCHE / DROITE : choisir le poisson demandé",
+            "ESPACE ou ENTRÉE : annoncer son prix, puis dire merci !"]
     PRICES = {3: "3 euros, s'il vous plaît !", 5: "C'est 5 euros !", 6: "6 euros pour les poissons !", 9: "9 euros, petit sac gratuit !"}
     GOAL = 6
 
@@ -8399,28 +8319,18 @@ class MarketStage(StageBase):
         self.wait = 0
         self.client = None
         self.end = 0
-        self.last = ""
-        self.last_t = 0
+        self.pick = 0  # l'etiquette choisie
         self.hero_say, self.hero_t = "", 0
         self.rnd = random.Random()
-        self.voice = None
-        self.base = {}      # mots deja utilises, par phrase entendue
-        self.wait_say, self.num, self.deaf, self.was = 0, None, 0, "cry"
         self.fish_img = {k: pygame.transform.scale(make_fish(k), (make_fish(k).get_width() * 3 // 2, make_fish(k).get_height() * 3 // 2)) for _n, k, _p in MARKET_FISH}
         self.crowd = [{"x": self.rnd.uniform(0, W), "d": self.rnd.choice((-1, 1)), "v": self.rnd.uniform(0.2, 0.6), "look": self.rnd.randrange(12)} for _ in range(12)]
 
-    def close(self):
-        if self.voice:
-            self.voice.stop()
-            self.voice = None
-
     def say(self, text, voice):
-        """Le heros parle pour de vrai ; pendant ce temps, on n'ecoute pas le micro (il s'entendrait)."""
+        """Le heros parle pour de vrai (les phrases enregistrees)."""
         n = self.g.audio.speak(voice)
         self.hero_say, self.hero_t = text, n + 10
-        self.deaf = n + 20
 
-    # --------------------------------- ce que dit le joueur, au micro ou au clavier
+    # --------------------------------- ce que dit le heros
     def do_cry(self, n=1):
         self.cry = min(3.0, self.cry + n)
         self.say("Il est beau mon poisson !", "cri")
@@ -8462,80 +8372,26 @@ class MarketStage(StageBase):
             self.over = 150
             self.g.audio.play("die")
 
-    def listen(self):
-        """Compare ce qu'on entend a ce qu'on attend a ce moment du jeu."""
-        said = self.voice.bursts()
-        meter = self.voice.state() == "ecoute"
-        if self.phase != self.was:  # la fin de la phrase precedente ne compte pas
-            self.was, self.deaf, self.wait_say, self.num = self.phase, max(30, self.deaf), 0, None
-        if self.deaf:
-            self.deaf -= 1
-            said = 0
-        if said and self.phase == "cry":  # on crie : les clients arrivent
-            self.do_cry(said)
-        elif said and self.phase in ("price", "bye") and not self.wait_say:
-            self.wait_say = 80 if self.phase == "price" else 25  # le temps que les mots arrivent
-        for ident, words in self.voice.heard():
-            if words:
-                self.last, self.last_t = " ".join(words[-7:]), 150
-            start = min(self.base.get(ident, 0), len(words))
-            new = words[start:]
-            if self.phase == "cry":
-                n = sum(1 for w in new if w.startswith("poisson"))
-                if meter:  # deja compte au volume
-                    self.base[ident] = len(words)
-                elif n:
-                    self.base[ident] = start + max(i for i, w in enumerate(new) if w.startswith("poisson")) + 1
-                    self.do_cry(n)
-            elif self.phase == "price":
-                nums = [int(w) if w.isdigit() else NUMBERS.get(w) for w in new if w.isdigit() or (w in NUMBERS and w != "un")]
-                if nums:
-                    self.num = nums[-1]
-                if nums and ("euro" in " ".join(new) or "plait" in new):
-                    self.base[ident] = len(words)
-                    self.do_price(nums[-1])
-            elif self.phase == "bye":
-                if "merci" in new or "revoir" in new:
-                    self.base[ident] = len(words)
-                    self.do_bye()
-            else:
-                self.base[ident] = len(words)
-        if self.wait_say:
-            self.wait_say -= 1
-            if self.wait_say == 0:
-                if self.phase == "price":  # on a parle, mais les mots ne sont pas arrives : on lui fait confiance
-                    self.do_price(self.num or MARKET_FISH[self.client["fish"]][2])
-                elif self.phase == "bye":
-                    self.do_bye()
-
     def update(self, inp):
         g = self.g
         self.tick()
-        if self.voice is None:
-            self.voice = Voice()
+        ok = inp.space_pressed or inp.start_pressed
         if self.hero_t:
             self.hero_t -= 1
         if g.audio.ok and g.audio.music and not g.audio.muted:  # la musique baisse quand il parle
             g.audio.music.set_volume(g.audio.level * (0.3 if self.hero_t > 8 else 1.0))
-        if self.last_t:
-            self.last_t -= 1
         for c in self.crowd:
             c["x"] = (c["x"] + c["d"] * c["v"]) % (W + 40)
         if self.over:
             self.over -= 1
-            if self.over == 0:
-                self.close()
-                return "dead"
-            return None
+            return "dead" if self.over == 0 else None
         if self.end:
             self.end += 1
             if self.end > 170:
-                self.close()
                 return "clear"
-        self.listen()
         c = self.client
         if self.phase == "cry":
-            if inp.space_pressed and self.hero_t < 22:  # il finit sa phrase avant de crier encore
+            if ok and self.hero_t < 22:  # il finit sa phrase avant de crier encore
                 self.do_cry()
         elif self.phase == "come":
             c["x"] += clamp(c["to"] - c["x"], -2.2, 2.2)
@@ -8545,13 +8401,19 @@ class MarketStage(StageBase):
                 g.audio.play("stomp")
         elif self.phase == "price":
             self.wait -= 1
-            if inp.digit:
-                self.do_price(MARKET_FISH[inp.digit - 1][2])
+            d = int(inp.right_pressed) - int(inp.left_pressed)
+            if d:
+                self.pick = (self.pick + d) % 4
+                g.audio.play("block")
+            if 1 <= inp.digit <= 4:  # les chiffres marchent aussi
+                self.pick, ok = inp.digit - 1, True
+            if ok:
+                self.do_price(MARKET_FISH[self.pick][2])
             elif self.wait <= 0:
                 self.fail("Bon, j'ai pas toute la journée !")
         elif self.phase == "bye":
             self.wait -= 1
-            if inp.space_pressed and self.hero_t < 22:
+            if ok and self.hero_t < 22:
                 self.do_bye()
             elif self.wait <= 0:
                 self.fail("Même pas un merci ?!")
@@ -8653,7 +8515,9 @@ class MarketStage(StageBase):
             r = pygame.Rect(x - 17, 164, 38, 14)
             pygame.draw.rect(surf, (255, 235, 90) if want == i and (self.t // 8) % 2 else (252, 250, 240), r, border_radius=2)
             pygame.draw.rect(surf, (60, 44, 36), r, 1, border_radius=2)
-            g.text(surf, "%d: %d €" % (i + 1, price), g.font_s, r.centerx + 1, r.centery + 1, (40, 30, 28), center=True, shadow=False)
+            if self.phase == "price" and self.pick == i:  # le cadre rouge : l'etiquette choisie
+                pygame.draw.rect(surf, (230, 40, 40), r.inflate(6, 6), 2, border_radius=3)
+            g.text(surf, "%d €" % price, g.font_s, r.centerx + 1, r.centery + 1, (40, 30, 28), center=True, shadow=False)
             if want == i:
                 pygame.draw.polygon(surf, (255, 90, 60), [(x - 4, 124 + self.t // 8 % 2 * 2), (x + 6, 124 + self.t // 8 % 2 * 2), (x + 1, 132 + self.t // 8 % 2 * 2)])
         c = self.client
@@ -8678,29 +8542,20 @@ class MarketStage(StageBase):
         g.text(surf, "%d €" % self.euros, g.font_m, 318, 4, (255, 225, 90))
         if not self.end and not self.over:
             todo = {"cry": "« Il est beau mon poisson ! »", "price": "« ... euros, s'il vous plaît »", "bye": "« Merci et à bientôt ! »"}.get(self.phase)
-            mic = self.voice.state() if self.voice else "clavier"
             if todo:
-                panel = pygame.Surface((158, 52 if mic == "ecoute" else 40), pygame.SRCALPHA)
+                panel = pygame.Surface((158, 40), pygame.SRCALPHA)
                 panel.fill((14, 14, 22, 205))
                 px = W - 160 if not c else 224
                 surf.blit(panel, (px, 26))
-                key = {"cry": "ESPACE", "price": "1, 2, 3 ou 4", "bye": "ESPACE"}[self.phase]
+                key = {"cry": "ESPACE ou ENTRÉE", "price": "Flèches, puis ESPACE", "bye": "ESPACE ou ENTRÉE"}[self.phase]
                 g.text(surf, todo, g.font_s, px + 79, 34, (255, 235, 120), center=True)
-                note = {"ecoute": "Crie, je t'écoute !", "demande": "Touche : "}.get(mic, "Touche : ")
-                g.text(surf, "Crie, ou touche : " + key if mic == "ecoute" else note + key, g.font_s, px + 79, 46, (150, 255, 160) if mic == "ecoute" else (200, 210, 225), center=True)
-                if mic == "ecoute":  # le niveau du micro, en direct
-                    lv = self.voice.level()
-                    for k in range(14):
-                        on = lv * 14 > k
-                        surf.fill(((110, 230, 120) if k < 9 else (255, 200, 70)) if on else (54, 56, 68), (px + 21 + k * 8, 68, 6, 6))
+                g.text(surf, key, g.font_s, px + 79, 46, (200, 210, 225), center=True)
                 if self.phase == "cry":
                     for k in range(3):
                         pygame.draw.circle(surf, (255, 200, 70) if self.cry >= k + 0.5 else (70, 70, 84), (px + 65 + k * 14, 58), 4)
                 else:
                     surf.fill((70, 70, 84), (px + 20, 56, 118, 4))
                     surf.fill((255, 120, 80) if self.wait < 3 * FPS else (120, 220, 130), (px + 20, 56, int(118 * min(1.0, self.wait / ((13 if self.phase == "price" else 9) * FPS))), 4))
-            if self.last_t and self.last:
-                g.text(surf, "Entendu : " + self.last, g.font_s, 4, H - 11, (220, 225, 235))
         self.draw_fx(surf)
         if self.end and self.live():
             g.text(surf, "Tout est vendu !", g.font_b, W // 2, 90, (255, 225, 80), center=True)
@@ -8710,8 +8565,11 @@ class MarketStage(StageBase):
     def bot(self, inp):
         if self.phase in ("cry", "bye"):
             inp.space_pressed = self.t % 25 == 0
-        elif self.phase == "price" and self.t % 40 == 0:
-            inp.digit = self.client["fish"] + 1
+        elif self.phase == "price" and self.t % 20 == 0:
+            if self.pick == self.client["fish"]:
+                inp.start_pressed = True
+            else:
+                inp.right_pressed = True
 
 
 # ================================================================== NIVEAU 15 : LA MAISON
@@ -12385,8 +12243,6 @@ class Game:
         self.leave_stage()
         if self.kind in NEW_STAGES:
             self.stage = NEW_STAGES[self.kind](self)
-            if self.kind == "market":  # la musique baisse, pour que le micro entende le vendeur
-                self.audio.set_music(0.06)
             return
         if self.kind == "binche":
             self.stage = BincheStage(self)
@@ -12444,7 +12300,7 @@ class Game:
         self.camx = 0.0
 
     def leave_stage(self):
-        """On quitte un niveau : on ferme le micro et on remet la musique."""
+        """On quitte un niveau : on arrete ses sons et on remet la musique."""
         if self.stage is not None and hasattr(self.stage, "close"):
             self.stage.close()
         self.audio.set_music(0.55)
@@ -13698,61 +13554,45 @@ def selftest_checks():
     assert b["st"] == "gache" and not fr.ready, b
     fr.update(inp)
     assert b["st"] == "vide", b
-    # le marche : ce qu'on dit au micro est compris, meme par morceaux
-    assert spoken_words("6,00€ s'il vous plaît") == ["6", "euros", "s", "il", "vous", "plait"], spoken_words("6,00€ s'il vous plaît")
+    # le marche : tout se joue au clavier, avec ESPACE ou ENTREE et les fleches
     g.load_level(LEVEL_KINDS.index("market"))
     g.state = "play"
     mk = g.stage
 
-    class FakeVoice(Voice):
-        todo = []
-
-        def heard(self):
-            out, self.todo = self.todo, []
-            return [(i, spoken_words(t)) for i, t in out]
-    mk.voice = FakeVoice()
-
-    def tell(ident, text):
-        mk.voice.todo = [(ident, text)]
-        mk.update(Input())
-    tell("a", "il est beau mon poisson")
-    tell("a", "il est beau mon poisson")
-    assert mk.phase == "cry" and 0.9 < mk.cry <= 1.0, (mk.phase, mk.cry)
-    tell("a", "il est beau mon poisson il est beau mon poisson il est beau mon poisson")
-    assert mk.phase == "come", mk.phase
+    def press(*names):
+        inp = Input()
+        for n in names:
+            setattr(inp, n, True)
+        g.update(inp)
+    for key in ("space_pressed", "start_pressed", "space_pressed"):
+        assert mk.phase == "cry"
+        press(key)
+        for _ in range(400):
+            press()
+            if mk.hero_t == 0:
+                break
     while mk.phase == "come":
-        mk.update(Input())
+        press()
     mk.client["fish"] = 1
-    tell("b", "5 €")
+    press("right_pressed")
+    assert mk.pick == 1 and mk.phase == "price"
+    press("start_pressed")
     assert mk.phase == "bye" and mk.hearts == 3, mk.phase
-    tell("b", "5 € s'il vous plaît")
-    assert mk.phase == "bye", mk.phase
-    tell("b", "5 € s'il vous plaît merci au revoir")
-    assert mk.sold == 1, mk.sold
-    # sans reconnaissance vocale, le volume suffit pour vendre
-    class LoudVoice(Voice):
-        n = 0
-
-        def state(self):
-            return "ecoute"
-
-        def bursts(self):
-            n, self.n = self.n, 0
-            return n
-
-        def heard(self):
-            return []
-    g.load_level(LEVEL_KINDS.index("market"))
-    g.state = "play"
-    mk = g.stage
-    mk.voice = LoudVoice()
-    for f in range(1600):
-        if f % 95 == 60:
-            mk.voice.n = 1
-        mk.update(Input())
-        if mk.sold:
+    while mk.hero_t:
+        press()
+    press("space_pressed")
+    assert mk.sold == 1 and mk.euros == 5, (mk.sold, mk.euros)
+    while mk.phase != "cry":
+        press()
+    for _ in range(1500):
+        press(*(["space_pressed"] if mk.phase == "cry" and not mk.hero_t else []))
+        if mk.phase == "price":
             break
-    assert mk.sold == 1 and mk.hearts == 3, (mk.sold, mk.hearts, mk.phase)
+    mk.client["fish"] = 3
+    press("left_pressed")
+    assert mk.pick == 0
+    press("space_pressed")
+    assert mk.hearts == 2, "mauvais prix : un coeur en moins"
     # CVV 6 : le klaxon fait courir les passants, loin de la voiture et sans quitter le trottoir
     g.load_level(LEVEL_KINDS.index("arcade"))
     cg = CityGame(g.stage)
@@ -13869,7 +13709,7 @@ def selftest_checks():
     cg.car["v"] = 3.0
     cop = {"x": cg.car["x"] + math.cos(cg.car["a"]) * 15, "y": cg.car["y"] + math.sin(cg.car["a"]) * 15, "a": 0.0, "v": 0.0}
     cg.ram_cop(cop)
-    assert cg.car["v"] < 2 and cop["hit"] < 60, (cg.car["v"], cop)
+    assert 2 < cg.car["v"] < 2.5 and 40 < cop["hit"] < 90, (cg.car["v"], cop)  # ni trop dure, ni trop facile
     # la peche : le poisson remonte finit dans le panier, puis au niveau suivant
     g.load_level(LEVEL_KINDS.index("fish"))
     g.state = "play"
