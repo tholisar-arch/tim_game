@@ -115,96 +115,104 @@ def crowd():
     return out
 
 
-PAYS_DE_CHARLEROI = [
-    # (note MIDI, duree en doubles-croches) ; transcrit syllabe par syllabe de l'enregistrement chante.
-    # levee
-    (45, 2), (48, 2),
-    # couplet, vers 1
-    (57, 2), (53, 8), (53, 2), (55, 1), (53, 1), (55, 6), (50, 4), (52, 2), (50, 6), (45, 2), (48, 2),
-    # vers 2
-    (57, 2), (53, 8), (52, 2), (53, 2), (55, 8), (50, 3), (52, 3), (50, 6), (48, 2),
-    # vers 3
-    (53, 4), (52, 3), (55, 4), (52, 2), (53, 1), (57, 8), (53, 6), (53, 6), (50, 8),
-    # vers 4
-    (48, 3), (45, 4), (48, 3), (52, 4), (50, 2), (48, 2), (48, 5),
-    # refrain : « Pays de Charleroi... »
-    (48, 4), (48, 2), (50, 2), (53, 2), (57, 6), (55, 4), (55, 2), (55, 8), (45, 4), (48, 4), (48, 8),
-    (48, 3), (48, 4), (45, 2), (48, 4), (57, 2), (53, 10),
-    (53, 2), (55, 4), (53, 2), (50, 4), (52, 4), (50, 6), (48, 1), (45, 1), (47, 1), (53, 6), (48, 4), (45, 4),
-    (41, 6),
-    (45, 6), (48, 3), (48, 1), (48, 2), (53, 4), (55, 2), (57, 10),
-    (52, 3), (53, 4), (55, 8), (55, 2), (57, 2), (58, 6), (57, 8), (53, 10),
+# Chaque mesure (6/8) : la melodie en (note MIDI, duree en croches), 0 = silence ; puis un accord par demi-mesure.
+CHARLEROI_COUPLET = [
+    # releve mesure par mesure sur l'enregistrement donne par l'auteur du jeu
+    ([(45, 2), (46, 1), (48, 1), (57, 2)], "F F"),
+    ([(53, 4), (52, 1), (53, 1)], "F F"),
+    ([(55, 3), (50, 2), (52, 1)], "Gm C7"),
+    ([(50, 3), (48, 3)], "Gm C7"),
+    ([(45, 2), (46, 1), (48, 1), (57, 2)], "F F"),
+    ([(53, 4), (52, 1), (53, 1)], "F F"),
+    ([(55, 3), (50, 2), (52, 1)], "Gm C7"),
+    ([(50, 3), (48, 2), (48, 1)], "Gm C7"),
+    ([(53, 2), (52, 1), (55, 2), (53, 1)], "F C7"),
+    ([(57, 6)], "F F"),
+    ([(57, 1), (55, 2), (52, 1), (53, 1), (50, 1)], "F Dm"),
+    ([(48, 2), (45, 1), (41, 2), (45, 1)], "F F"),
+    ([(43, 2), (48, 1), (52, 2), (50, 1)], "C C"),
+    ([(48, 6)], "C C"),
+    ([(48, 2), (48, 1), (50, 1), (52, 1), (53, 1)], "C7 C7"),
+    ([(57, 3), (57, 2), (53, 1)], "F Dm"),
+    ([(55, 2), (53, 1), (45, 2), (48, 1)], "C7 F"),
+    ([(48, 5), (48, 1)], "C7 C7"),
+]
+CHARLEROI_REFRAIN = [
+    ([(48, 2), (45, 1), (48, 2), (57, 1)], "F F"),
+    ([(53, 5), (53, 1)], "F F"),
+    ([(55, 2), (53, 1), (50, 2), (52, 1)], "Gm C7"),
+    ([(50, 3), (48, 1), (45, 1), (46, 1)], "Gm C7"),
+    ([(53, 3), (48, 2), (45, 1)], "F F"),
+    ([(41, 3), (45, 3)], "F F"),
+    ([(48, 1.5), (48, .5), (48, 1), (53, 2), (55, 1)], "F C7"),
+    ([(57, 5), (52, 1)], "F F"),
+    ([(53, 2), (55, 2), (55, 1), (57, 1)], "Bb C7"),
+    ([(58, 3), (57, 3)], "Bb F"),
+    ([(53, 6)], "F F"),
+    ([(53, 2), (0, 1), (48, 1), (50, 1), (52, 1)], "F C7"),
 ]
 
 
 def gen_music():
-    """'Pays de Charleroi' (Jacques Bertrand / Louis Canivez, 1860, domaine public), arrangee facon
-    jeu video : melodie en signaux carres, basse sautillante, arpege et batterie electronique.
-    Melodie transcrite syllabe par syllabe d'un enregistrement chante libre de droits
-    (Lucien Mahin, Wikimedia Commons, CC BY-SA 4.0)."""
-    step = 0.11  # duree d'une double-croche (plus rapide que la chanson, pour le jeu)
-    n = int(RATE * step)
-    mel = []  # par double-croche : (note, nouvelle attaque ?)
-    for note, length in PAYS_DE_CHARLEROI:
-        for k in range(length):
-            mel.append((note, k == 0))
-    while len(mel) % 16:
-        mel.append((0, True))
-    bars = len(mel) // 16
-    chords = {"F": (53, (0, 4, 7)), "C7": (48, (0, 4, 7, 10)), "Bb": (46, (0, 4, 7)),
-              "Dm": (50, (0, 3, 7)), "Gm": (55, (0, 3, 7)), "Am": (45, (0, 3, 7))}
-    prefer = {"F": 1.0, "C7": 0.8, "Bb": 0.6, "Dm": 0.3, "Gm": 0.2, "Am": 0.1}
-    bar_chord = []
-    for b in range(bars):
-        weight = {}
-        for m, _ in mel[b * 16:(b + 1) * 16]:
-            if m:
-                weight[m % 12] = weight.get(m % 12, 0) + 1
-        best, best_s = "F", -1
-        for name, (root, ivs) in chords.items():
-            pcs = {(root + i) % 12 for i in ivs}
-            sc = sum(w for pc, w in weight.items() if pc in pcs) + prefer[name] * 2
-            if sc > best_s:
-                best, best_s = name, sc
-        bar_chord.append(best)
-    bar_chord[-1] = "F"
-    out = []
-    pm = pb = pa = 0.0
+    """« Pays de Charleroi » (Jacques Bertrand / Louis Canivez, 1860, domaine public), en valse a 6/8
+    facon vieille console : deux mesures d'entree, le couplet, puis le refrain, et on recommence.
+    Refrain d'apres un chant libre de droits (Lucien Mahin, Wikimedia Commons, CC BY-SA 4.0)."""
+    chords = {"F": (41, (0, 4, 7)), "C": (36, (0, 4, 7)), "C7": (36, (0, 4, 10)), "Bb": (34, (0, 4, 7)),
+              "Dm": (38, (0, 3, 7)), "Gm": (43, (0, 3, 7))}
+    n = int(RATE * 0.122)  # une double-croche ; une mesure en compte douze
+    bars = [([(0, 6)], "F F"), ([(0, 3), (0, 3)], "F C7")] + CHARLEROI_COUPLET + CHARLEROI_REFRAIN
+    chorus = len(bars) - len(CHARLEROI_REFRAIN)
+    total = len(bars) * 12 * n
+    out = [0.0] * total
+
+    def tone(at, size, midi, duty, vol, hold, vib=0.0):
+        """Une note en signal carre ajoutee au morceau ; la fin retombe a zero, sans claquement."""
+        f, ph, rel = midi_freq(midi) / RATE, 0.0, min(260, size // 3)
+        for j in range(size):
+            if at + j >= total:
+                break
+            ph += f * (1 + vib * math.sin(j / 560.0) * min(1.0, j / 5000.0)) if vib else f
+            env = min(1.0, j / 70.0, (size - j) / rel) * (hold + (1 - hold) * math.exp(-j / 2600.0))
+            out[at + j] += (vol if ph % 1.0 < duty else -vol) * env
+
     rnd = random.Random(3)
-    env_age = 0
-    for i, (m, onset) in enumerate(mel):
-        root, ivs = chords[bar_chord[i // 16]]
-        bass = root - 12 + (12 if (i // 2) % 2 else 0)
-        fb = midi_freq(bass)
-        fm = midi_freq(m + 12) if m else 0.0
-        if onset:
-            env_age = 0
-        beat = i % 8
-        drum = "k" if beat == 0 else ("s" if beat == 4 else ("h" if i % 2 == 0 else ""))
-        pk = 0.0
-        ai = ivs[i % len(ivs)]
-        fa_ = midi_freq(root + 12 + ai)
-        for j in range(n):
-            v = 0.0
-            if fm:
-                age = env_age * n + j
-                env = min(1.0, age / 150.0) * (0.72 + 0.28 * math.exp(-age / 3500.0))
-                pm += fm * (1 + 0.006 * math.sin(age / 450.0)) / RATE
-                v += (0.12 if (pm % 1.0) < 0.25 else -0.12) * env
-            pb += fb / RATE
-            v += (4 * abs((pb % 1.0) - 0.5) - 1) * 0.22 * (1 - 0.4 * j / n)
-            pa += fa_ / RATE
-            v += (0.032 if (pa % 1.0) < 0.125 else -0.032) * (1 - 0.6 * j / n)
-            if drum == "k":
-                fk = 150 * math.exp(-j / 700.0) + 45
-                pk += fk / RATE
-                v += math.sin(2 * math.pi * pk) * 0.38 * math.exp(-j / 1800.0)
-            elif drum == "s":
-                v += rnd.uniform(-1, 1) * 0.15 * math.exp(-j / 1100.0)
-            elif drum == "h":
-                v += rnd.uniform(-1, 1) * 0.04 * math.exp(-j / 220.0)
-            out.append(v)
-        env_age += 1
+    for b, (notes, names) in enumerate(bars):
+        at = b * 12 * n
+        for note, beats in notes:  # le chant ; une tierce ou une sixte dessous au refrain
+            size = int(beats * 2 * n)
+            half = 0 if at - b * 12 * n < 6 * n else 1
+            if note:
+                tone(at, size, note + 12, 0.25, 0.125, 0.7, 0.006)
+                tone(at + int(1.5 * n), size, note + 12, 0.125, 0.026, 0.6)  # un leger echo
+                if b >= chorus:
+                    root, ivs = chords[names.split()[half]]
+                    under = max((m for m in range(note + 2, note + 10) if (m - root) % 12 in ivs), default=0)
+                    if under:
+                        tone(at, size, under, 0.5, 0.045, 0.6)
+            at += size
+        for half, name in enumerate(names.split()):
+            root, ivs = chords[name]
+            start = (b * 12 + half * 6) * n
+            low = root if half == 0 or names.split()[0] != name else root + 7 - (12 if root > 38 else 0)
+            f, ph = midi_freq(low) / RATE, 0.0
+            for j in range(4 * n):  # la basse, en triangle : « poum »
+                ph += f
+                out[start + j] += (4 * abs(ph % 1.0 - 0.5) - 1) * 0.27 * min(1.0, j / 60.0, (4 * n - j) / 300.0) * math.exp(-j / 9000.0)
+            for q in (1, 2):  # « tchac tchac »
+                for iv in ivs:
+                    tone(start + q * 2 * n, int(1.1 * n), root + 24 + iv, 0.5, 0.026, 0.5)
+            for q in range(6):  # l'arpege qui scintille, tres doux
+                tone(start + q * n, n, root + 36 + ivs[q % 3], 0.125, 0.017 if b > 1 else 0.034, 0.3)
+            ph = 0.0
+            for j in range(2 * n):  # la batterie : grosse caisse au premier temps, caisse claire au second
+                if half == 0:
+                    ph += (150 * math.exp(-j / 700.0) + 45) / RATE
+                    out[start + j] += math.sin(2 * math.pi * ph) * 0.34 * math.exp(-j / 1800.0)
+                else:
+                    out[start + j] += rnd.uniform(-1, 1) * 0.12 * math.exp(-j / 1000.0)
+            for q in (2, 4):
+                for j in range(700):
+                    out[start + q * n + j] += rnd.uniform(-1, 1) * 0.035 * math.exp(-j / 200.0)
     return out
 
 
@@ -14910,6 +14918,12 @@ def selftest_checks():
     g.update(Input())
     assert st.town == 4, "il est entre en ville"
 
+    # la musique : des mesures justes, une boucle sans claquement, un niveau raisonnable
+    for bar, names in CHARLEROI_COUPLET + CHARLEROI_REFRAIN:
+        assert sum(d for _, d in bar) == 6 and len(names.split()) == 2, bar
+    tune = gen_music()
+    assert 40 < len(tune) / RATE < 60 and max(abs(v) for v in tune) < 1.0, (len(tune) / RATE, max(abs(v) for v in tune))
+    assert abs(tune[0]) < 0.05 and abs(tune[-1]) < 0.05, "la boucle claque"
     # niveau 22 : les phrases attendent ENTREE, les lignes se tracent, se rembobinent et se payent
     for rows in PAL_MAPS:
         assert len(rows["rows"]) == PAL_H and all(len(r) == PAL_W for r in rows["rows"]), rows["title"]
