@@ -4551,7 +4551,7 @@ class DriveStage:
 
 # ================================================================== LA SUITE : outils communs
 class StageBase:
-    """Ce que partagent les niveaux 9 a 21 : textes qui montent, eclats, bandeau du haut."""
+    """Ce que partagent les niveaux 9 a 22 : textes qui montent, eclats, bandeau du haut."""
     name = ""
     tips = []
 
@@ -12306,8 +12306,801 @@ class CansStage(StageBase):
             inp.space_pressed = True
 
 
+# ================================================================== NIVEAU 22 : LE PALAIS DU ROI
+PAL_X, PAL_Y, PAL_C, PAL_W, PAL_H = 16, 24, 16, 22, 10
+# ~ mer   ! tempete   . plaine   = riviere   ^ montagne   # hors carte
+PAL_MAPS = [
+    {"kind": "mer", "title": "1. LA MER", "to": ("Anvers", 7, 4), "unit": "bouées", "open": "~!",
+     "help": ["Relie chaque port au port d'Anvers avec les flèches.", "Rejoins une ligne déjà posée pour économiser tes bouées.", "Traverser une tempête coûte 3 bouées !"],
+     "from": [("Gênes", 10, 6, "marbre"), ("Lisbonne", 1, 8, "liège"), ("Stockholm", 12, 1, "fer"), ("Oslo", 10, 1, "bois")],
+     "beers": [(5, 1), (0, 5), (12, 3)],
+     "rows": ["~~~~~~~~^^^..~~.......",
+              "~~~~~~~~^^...~~~~.....",
+              "~~~..~~!~~~.~~~~......",
+              "..~...~~~.~~~~........",
+              "~~~~~~~...............",
+              "~~!!..................",
+              "~~~!!....^..~.........",
+              "~.....^~~~~..~......~~",
+              "~....~~~~.~~.~~..~....",
+              "~~~~~~~..~~~~~~~~~~~~~"]},
+    {"kind": "rail", "title": "2. LE RAIL", "to": ("Charleroi", 10, 6), "unit": "rails", "open": ".=^",
+     "help": ["Le port est plein : tout part en train vers Charleroi !", "Un pont sur une rivière coûte 2 rails.", "Un tunnel dans les collines en coûte 3."],
+     "from": [("Anvers", 10, 0, "marbre et bois"), ("Arlon", 18, 9, "ardoises"), ("Liège", 17, 3, "acier"), ("Tournai", 4, 4, "pierre bleue")],
+     "beers": [(8, 2), (15, 4), (7, 6)],
+     "rows": ["######....=....#######",
+              "#.......==......######",
+              ".......=..........####",
+              "#.....=...........^###",
+              "###..=..........=^^###",
+              "#####........===^^^^##",
+              "######.....==.^^^^^^##",
+              "########....=^^^.^^###",
+              "##########..=^^^^^^###",
+              "#############^^^^..###"]},
+    {"kind": "route", "title": "3. LA ROUTE", "to": ("Charleroi", 1, 4), "unit": "km de route", "open": ".=^",
+     "help": ["Un palais sans banquet ? Jamais ! La nourriture vient de l'Est.", "Un pont coûte 2, une route de montagne coûte 3.", "Relie les quatre villes jusqu'à Charleroi."],
+     "from": [("Bucarest", 18, 8, "maïs"), ("Budapest", 13, 7, "saucisses"), ("Varsovie", 14, 3, "patates"), ("Prague", 8, 5, "bière")],
+     "beers": [(5, 4), (11, 5), (15, 7)],
+     "rows": ["~~~~~.~~~~~~~~~.......",
+              "~~~~..~.~~~~~~........",
+              "~~.....=....=.........",
+              "...=...=....=..=......",
+              "...=..^^....=.........",
+              "..=..^...^....^^^.....",
+              "..=...^=....=^^^^^....",
+              "..=^^^^.....=...^^^...",
+              ".^^^^^^^....=....^^...",
+              "^^^^^^~~....=======..."]}]
+PAL_COST = {"~": 1, ".": 1, "=": 2, "!": 3, "^": 3}
+
+
+def pal_center(c):
+    return PAL_X + c[0] * PAL_C + 8, PAL_Y + c[1] * PAL_C + 8
+
+
+def make_palace_map(m):
+    """La carte dessinee une fois : mer, cotes arrondies, rivieres, montagnes."""
+    s = pygame.Surface((W, H))
+    rnd = random.Random(7)
+    rows, n = m["rows"], PAL_C
+    sea, land, out = (58, 118, 176), (150, 178, 104), (104, 112, 104)
+
+    def at(x, y):
+        return rows[int(clamp(y, 0, PAL_H - 1))][int(clamp(x, 0, PAL_W - 1))]
+    s.fill((36, 32, 44))
+    pygame.draw.rect(s, (196, 160, 88), (PAL_X - 3, PAL_Y - 3, PAL_W * n + 6, PAL_H * n + 6), border_radius=3)
+    for y in range(PAL_H):
+        for x in range(PAL_W):
+            ch, r = at(x, y), pygame.Rect(PAL_X + x * n, PAL_Y + y * n, n, n)
+            wet = ch in "~!"
+            col = sea if wet else out if ch == "#" else land
+            s.fill(col, r)
+            for dx, dy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):  # les coins des cotes sont arrondis
+                around = [at(x + dx, y), at(x, y + dy), at(x + dx, y + dy)]
+                if all((q in "~!") != wet for q in around):
+                    other = sea if not wet else out if around[0] == "#" else land
+                    cx, cy = (r.left if dx < 0 else r.right - 1), (r.top if dy < 0 else r.bottom - 1)
+                    pygame.draw.polygon(s, other, [(cx, cy), (cx - dx * 7, cy), (cx, cy - dy * 7)])
+    for y in range(PAL_H):
+        for x in range(PAL_W):
+            ch, (cx, cy) = at(x, y), pal_center((x, y))
+            if ch == ".":
+                for _ in range(3):
+                    s.fill(rnd.choice([(134, 164, 92), (168, 190, 120), (110, 146, 82)]), (cx + rnd.randint(-7, 5), cy + rnd.randint(-7, 5), 2, 1))
+            elif ch == "=":
+                k = 0
+                for dx, dy in DIRS4:
+                    if 0 <= x + dx < PAL_W and 0 <= y + dy < PAL_H and at(x + dx, y + dy) in "=~":
+                        pygame.draw.line(s, sea, (cx, cy), (cx + dx * 8, cy + dy * 8), 5)
+                        k += 1
+                for dx, dy in ((-1, 1), (1, 1), (-1, -1), (1, -1)):  # la riviere continue en biais
+                    if 0 <= x + dx < PAL_W and 0 <= y + dy < PAL_H and at(x + dx, y + dy) == "=" and at(x + dx, y) not in "=~" and at(x, y + dy) not in "=~":
+                        pygame.draw.line(s, sea, (cx, cy), (cx + dx * 8, cy + dy * 8), 6)
+                        k += 1
+                if k < 2:
+                    pygame.draw.circle(s, sea, (cx, cy), 4)
+                s.fill((120, 176, 220), (cx - 1, cy, 3, 1))
+            elif ch == "^":
+                for q, (ox, h) in enumerate(((-3, 8), (3, 11))):
+                    pygame.draw.polygon(s, (112, 98, 84) if q else (132, 116, 98), [(cx + ox - 6, cy + 7), (cx + ox + 6, cy + 7), (cx + ox, cy + 7 - h)])
+                    pygame.draw.polygon(s, (240, 244, 248), [(cx + ox - 2, cy + 10 - h), (cx + ox + 2, cy + 10 - h), (cx + ox, cy + 7 - h)])
+            elif ch == "#":
+                pygame.draw.line(s, (94, 100, 94), (cx - 6, cy + 5), (cx + 5, cy - 6))
+    return s
+
+
+def draw_king(surf, x, feet, t, mood="calme"):
+    """Le roi du jeu : couronne, barbe blanche, manteau rouge borde d'hermine (72 px)."""
+    k = (30, 22, 28)
+    red, dark, gold = (190, 34, 48), (140, 22, 38), (250, 206, 70)
+    b = int(math.sin(t * 0.06) * 1.5)
+    top = feet - 50 + b
+    pygame.draw.polygon(surf, k, [(x - 13, top), (x + 13, top), (x + 23, feet), (x - 23, feet)])
+    pygame.draw.polygon(surf, red, [(x - 12, top + 1), (x + 12, top + 1), (x + 21, feet - 1), (x - 21, feet - 1)])
+    pygame.draw.polygon(surf, dark, [(x + 5, top + 2), (x + 12, top + 1), (x + 21, feet - 1), (x + 10, feet - 1)])
+    pygame.draw.polygon(surf, (40, 48, 92), [(x - 5, top + 2), (x + 5, top + 2), (x + 8, feet - 5), (x - 8, feet - 5)])
+    for q, c in enumerate(((24, 22, 26), gold, (226, 38, 48))):  # l'echarpe tricolore
+        pygame.draw.line(surf, c, (x - 6 + q * 2, top + 8), (x + 3 + q * 2, top + 30), 2)
+    for q in range(12):  # l'hermine
+        xx = x - 21 + q * 3.8
+        pygame.draw.circle(surf, (250, 248, 240), (int(xx), feet - 3), 3)
+        if q % 2:
+            surf.fill(k, (int(xx), feet - 4, 1, 3))
+    pygame.draw.ellipse(surf, k, (x - 17, top - 3, 34, 13))
+    pygame.draw.ellipse(surf, (250, 248, 240), (x - 16, top - 2, 32, 11))
+    for q in (-12, -6, 7, 12):
+        surf.fill(k, (x + q, top + 2, 1, 3))
+    up = 16 if mood == "joie" else 0
+    for side in (-1, 1):  # les bras
+        hand = (x + side * 23, top + 21 - (up if side < 0 or mood == "joie" else 0))
+        pygame.draw.line(surf, k, (x + side * 13, top + 8), hand, 9)
+        pygame.draw.line(surf, red, (x + side * 13, top + 8), hand, 7)
+        pygame.draw.circle(surf, SKIN, hand, 4)
+        if side > 0:  # le sceptre
+            pygame.draw.line(surf, k, (hand[0], hand[1] - 20), (hand[0], hand[1] + 14), 4)
+            pygame.draw.line(surf, gold, (hand[0], hand[1] - 20), (hand[0], hand[1] + 13), 2)
+            pygame.draw.circle(surf, k, (hand[0], hand[1] - 22), 5)
+            pygame.draw.circle(surf, gold, (hand[0], hand[1] - 22), 4)
+    hy = top - 10
+    pygame.draw.circle(surf, k, (x, hy), 13)
+    pygame.draw.circle(surf, SKIN, (x, hy), 12)
+    pygame.draw.polygon(surf, (246, 246, 250), [(x - 12, hy + 1), (x + 12, hy + 1), (x + 8, hy + 14), (x, hy + 19), (x - 8, hy + 14)])
+    pygame.draw.lines(surf, (206, 208, 218), False, [(x - 5, hy + 7), (x - 3, hy + 15)], 1)
+    pygame.draw.lines(surf, (206, 208, 218), False, [(x + 5, hy + 7), (x + 3, hy + 15)], 1)
+    pygame.draw.ellipse(surf, (255, 255, 255), (x - 9, hy + 1, 9, 5))
+    pygame.draw.ellipse(surf, (255, 255, 255), (x, hy + 1, 9, 5))
+    pygame.draw.ellipse(surf, (150, 50, 50), (x - 3, hy + 6, 6, 3 + (t // 7) % 2))
+    pygame.draw.circle(surf, (232, 140, 118), (x, hy), 3)
+    for q in (-5, 4):
+        surf.fill(k, (x + q, hy - 4, 2, 1 if t % 150 < 6 else 3))
+        surf.fill((236, 236, 240), (x + q - 1, hy - 7, 4, 2))
+    crown = [(x - 12, hy - 8), (x - 13, hy - 20), (x - 7, hy - 14), (x, hy - 23), (x + 7, hy - 14), (x + 13, hy - 20), (x + 12, hy - 8)]
+    pygame.draw.polygon(surf, gold, crown)
+    pygame.draw.polygon(surf, k, crown, 1)
+    for q, c in ((-7, (226, 38, 48)), (-1, (70, 130, 230)), (5, (226, 38, 48))):
+        surf.fill(c, (x + q, hy - 12, 3, 3))
+
+
+def make_throne_room():
+    """La salle du trone : colonnes, tapis rouge, tentures tricolores, portraits."""
+    s = pygame.Surface((W, H))
+    s.fill((206, 188, 150))
+    for x in range(0, W, 24):
+        s.fill((196, 176, 138), (x, 0, 2, 150))
+    s.fill((150, 112, 70), (0, 118, W, 32))
+    s.fill((120, 86, 54), (0, 117, W, 2))
+    for x in (92, 176, 218):  # portraits : une frite, une biere, un mulet
+        pygame.draw.rect(s, (90, 60, 30), (x - 1, 45, 32, 40))
+        pygame.draw.rect(s, (236, 190, 70), (x, 46, 30, 38), 3)
+        s.fill((70, 88, 92), (x + 3, 49, 24, 32))
+    for q in range(5):
+        s.fill((244, 196, 70), (98 + q * 4, 55 + q % 2 * 3, 3, 14))
+    pygame.draw.polygon(s, (240, 236, 226), [(96, 66), (118, 66), (112, 79), (102, 79)])
+    pygame.draw.rect(s, (236, 170, 40), (184, 58, 13, 20))
+    s.fill((255, 252, 240), (183, 54, 15, 6))
+    pygame.draw.rect(s, (236, 238, 244), (196, 62, 6, 10), 2)
+    pygame.draw.circle(s, SKIN, (233, 64), 8)
+    s.fill((112, 68, 34), (224, 60, 4, 18))
+    pygame.draw.rect(s, (40, 90, 200), (225, 54, 16, 7), border_radius=3)
+    s.fill((90, 54, 28), (230, 68, 9, 3))
+    for x in (54, 142, 256, 352):  # colonnes
+        pygame.draw.rect(s, (236, 230, 216), (x, 18, 18, 130))
+        s.fill((210, 202, 186), (x + 12, 18, 4, 130))
+        s.fill((250, 246, 236), (x + 3, 18, 2, 130))
+        for y in (14, 144):
+            pygame.draw.rect(s, (236, 190, 70), (x - 4, y, 26, 7), border_radius=2)
+    for q, c in enumerate(((30, 28, 32), (252, 212, 40), (226, 38, 48))):  # la tenture belge derriere le trone
+        s.fill(c, (286 + q * 16, 16, 16, 100))
+        s.fill(tuple(int(v * 0.8) for v in c), (298 + q * 16, 16, 3, 100))
+    s.fill((112, 92, 84), (0, 150, W, H - 150))
+    for r in range(4):  # dalles
+        y = 150 + r * r * 5 + r * 6
+        pygame.draw.line(s, (94, 76, 70), (0, y), (W, y))
+    for x in range(-10, 30):
+        pygame.draw.line(s, (94, 76, 70), (CX + (x - 9) * 22, 150), (CX + (x - 9) * 40, H))
+    pygame.draw.polygon(s, (170, 28, 42), [(0, 186), (W, 178), (W, 206), (0, 214)])
+    pygame.draw.line(s, (236, 190, 70), (0, 188), (W, 180), 2)
+    pygame.draw.line(s, (236, 190, 70), (0, 212), (W, 204), 2)
+    pygame.draw.rect(s, (150, 128, 112), (268, 176, 92, 12))  # l'estrade et le trone
+    pygame.draw.rect(s, (178, 154, 134), (264, 184, 100, 8))
+    pygame.draw.rect(s, (30, 22, 28), (286, 84, 50, 94), border_top_left_radius=22, border_top_right_radius=22)
+    pygame.draw.rect(s, (236, 190, 70), (288, 86, 46, 92), border_top_left_radius=21, border_top_right_radius=21)
+    pygame.draw.rect(s, (150, 24, 44), (294, 93, 34, 84), border_top_left_radius=15, border_top_right_radius=15)
+    return s
+
+
+def make_royal_palace():
+    """Le palais fini, en pierre bleue et en briques de Charleroi (216x122)."""
+    s = pygame.Surface((216, 122), pygame.SRCALPHA)
+    k, stone, brick = (52, 44, 52), (226, 222, 210), (164, 78, 58)
+    pygame.draw.rect(s, k, (7, 51, 202, 71))
+    pygame.draw.rect(s, brick, (8, 52, 200, 70))
+    for y in range(54, 114, 4):
+        for x in range(8 + (y // 4 % 2) * 4, 208, 8):
+            s.fill((140, 62, 48), (x, y, 1, 3))
+        s.fill((146, 66, 50), (8, y + 3, 200, 1))
+    s.fill((150, 156, 166), (4, 110, 208, 12))  # le socle en pierre bleue
+    s.fill((178, 184, 192), (4, 110, 208, 2))
+    for y in (50, 80):
+        s.fill(k, (4, y - 1, 208, 6))
+        s.fill(stone, (5, y, 206, 4))
+    for x in list(range(16, 76, 20)) + list(range(146, 206, 20)):  # les fenetres
+        for y, h in ((58, 18), (89, 17)):
+            pygame.draw.rect(s, stone, (x - 2, y - 2, 13, h + 4))
+            pygame.draw.rect(s, (70, 92, 124), (x, y, 9, h))
+            s.fill((255, 232, 150), (x, y + h // 2, 9, h - h // 2))
+            s.fill(stone, (x + 4, y, 1, h))
+            s.fill(stone, (x, y + h // 2 - 1, 9, 1))
+    pygame.draw.rect(s, k, (75, 41, 66, 81))  # le corps central, colonnes et fronton
+    pygame.draw.rect(s, stone, (76, 42, 64, 80))
+    pygame.draw.polygon(s, k, [(70, 43), (146, 43), (108, 22)])
+    pygame.draw.polygon(s, (240, 236, 226), [(74, 42), (142, 42), (108, 24)])
+    pygame.draw.circle(s, (236, 190, 70), (108, 36), 5)
+    for x in range(80, 137, 13):
+        pygame.draw.rect(s, (246, 242, 232), (x, 48, 6, 62))
+        s.fill((196, 190, 176), (x + 4, 48, 2, 62))
+    for x in (88, 101, 114, 127):
+        s.fill((70, 92, 124), (x, 54, 4, 20))
+    pygame.draw.rect(s, (92, 50, 30), (99, 86, 19, 36), border_top_left_radius=9, border_top_right_radius=9)
+    s.fill((236, 190, 70), (107, 86, 2, 36))
+    pygame.draw.rect(s, stone, (94, 78, 29, 5))
+    for x0 in (4, 146):  # les toits d'ardoise
+        pygame.draw.polygon(s, k, [(x0 - 1, 50), (x0 + 67, 50), (x0 + 57, 32), (x0 + 9, 32)])
+        pygame.draw.polygon(s, (78, 86, 104), [(x0 + 1, 49), (x0 + 65, 49), (x0 + 56, 33), (x0 + 10, 33)])
+        for x in (x0 + 18, x0 + 42):
+            pygame.draw.rect(s, stone, (x, 36, 8, 10))
+            s.fill((255, 232, 150), (x + 2, 38, 4, 7))
+    pygame.draw.ellipse(s, k, (89, 3, 38, 34))  # le dome vert-de-gris
+    pygame.draw.ellipse(s, (104, 172, 150), (90, 4, 36, 32))
+    pygame.draw.ellipse(s, (142, 202, 180), (95, 7, 8, 22))
+    pygame.draw.polygon(s, (240, 236, 226), [(80, 39), (136, 39), (108, 24)])
+    pygame.draw.circle(s, (236, 190, 70), (108, 34), 4)
+    return s
+
+
+def make_palace_site():
+    """Le chantier a Charleroi : terrils, beffroi, maisons en briques, terre battue."""
+    s = pygame.Surface((W, H))
+    for y in range(158):
+        k = y / 158.0
+        s.fill((int(124 + 90 * k), int(170 + 40 * k), int(214 + 6 * k)), (0, y, W, 1))
+    for x, w, h, c in ((40, 170, 62, (96, 110, 96)), (300, 200, 74, (104, 118, 100)), (180, 150, 46, (112, 124, 108))):
+        pygame.draw.polygon(s, c, [(x - w // 2, 157), (x + w // 2, 157), (x + 8, 152 - h), (x - 8, 152 - h)])
+    pygame.draw.rect(s, (186, 176, 150), (28, 66, 18, 90))  # le beffroi
+    pygame.draw.polygon(s, (104, 150, 136), [(26, 66), (48, 66), (42, 52), (32, 52)])
+    pygame.draw.ellipse(s, (104, 150, 136), (31, 40, 12, 14))
+    pygame.draw.line(s, (60, 60, 66), (37, 32), (37, 42))
+    pygame.draw.circle(s, (246, 244, 232), (37, 76), 5)
+    pygame.draw.circle(s, (60, 60, 66), (37, 76), 5, 1)
+    for x in list(range(-6, 80, 22)) + list(range(306, 390, 22)):
+        h = 34 + (x * 7) % 12
+        c = [(150, 72, 54), (166, 84, 62), (136, 62, 48)][x % 3]
+        s.fill(c, (x, 156 - h, 21, h))
+        pygame.draw.polygon(s, (74, 70, 80), [(x - 1, 156 - h), (x + 22, 156 - h), (x + 11, 146 - h)])
+        for q in (4, 13):
+            s.fill((240, 224, 170), (x + q, 162 - h, 5, 7))
+        s.fill((60, 40, 34), (x + 8, 145, 6, 11))
+    s.fill((150, 130, 98), (0, 156, W, H - 156))
+    s.fill((172, 150, 112), (0, 156, W, 3))
+    rnd = random.Random(3)
+    for _ in range(170):
+        s.fill(rnd.choice([(134, 114, 84), (166, 146, 110), (120, 102, 78)]), (rnd.randrange(W), rnd.randrange(160, H), 3, 1))
+    return s
+
+
+class PalaceStage(StageBase):
+    name = "Niveau 22 - Le palais du roi"
+    tips = ["Le roi veut bâtir son palais... à Charleroi !",
+            "Trace les lignes avec les flèches : bateaux, trains, camions.",
+            "ESPACE : effacer    X : partir d'une autre ville",
+            "Attention : les bouées, les rails et la route sont comptés."]
+    INTRO = [("roi", ["Approche, Mulet !", "Tu as vaincu l'envahisseur et son soda."]),
+             ("roi", ["Toute la Belgique te dit merci !"]),
+             ("hero", ["Santé, Majesté !", "On n'boit pas d'ça chez nous, té !"]),
+             ("roi", ["J'ai un rêve : bâtir mon palais...", "à Charleroi !"]),
+             ("hero", ["À Charleroi ? Enfin quelqu'un", "qu'a du goût !"]),
+             ("roi", ["Mais j'ai besoin d'aide. Il faut des matériaux,", "par bateau, jusqu'au port d'Anvers..."]),
+             ("roi", ["... puis par le train jusqu'ici.", "Et de quoi manger, par la route de l'Est !"]),
+             ("hero", ["Comptez sur mi, Majesté !"])]
+    AFTER = [[("roi", ["Le marbre, le bois, le fer...", "tout est arrivé à Anvers !"]),
+              ("hero", ["Les fondations sont prêtes.", "Asteure, il faut des trains !"])],
+             [("roi", ["Quels murs ! On dirait déjà", "le plus beau palais du pays."]),
+              ("hero", ["Oui, mais mi j'ai faim, té !"]),
+              ("roi", ["Alors, ouvre la route de l'Est !"])],
+             [("roi", ["Mon palais... à Charleroi !", "Tu as réussi, Mulet !"]),
+              ("roi", ["Je te nomme chevalier", "de l'Ordre de la Chope !"]),
+              ("hero", ["Merci, Majesté.", "Bon, on mange quand ?"])]]
+    LIMIT = 110 * FPS
+
+    def __init__(self, game):
+        super().__init__(game)
+        self.phase, self.pt, self.talk = "intro", 0, 0
+        self.level = 0
+        self.built = 0.0
+        self.throne, self.site, self.palace = make_throne_room(), make_palace_site(), make_royal_palace()
+        self.setup()
+
+    # ------------------------------------------ la carte et ses lignes
+    def setup(self):
+        m = self.m = PAL_MAPS[self.level]
+        self.bg = make_palace_map(m)
+        self.goal = tuple(m["to"][1:])
+        self.towns = {(x, y): (n, what) for n, x, y, what in m["from"]}
+        self.lines = []  # chaque ligne : la liste de ses cases, de la ville jusqu'au reseau
+        self.line = []
+        self.src = m["from"][0][1:3]
+        need = 0
+        for c in list(self.towns):  # le stock : ce qu'il faut a un bon joueur, plus une marge
+            if c not in self.net():
+                way = self.plan(c)
+                need += self.price(way)
+                self.lines.append(way)
+        self.lines = []
+        self.stock = self.full = need + max(4, need // 7)
+        self.beers = list(m["beers"])
+        self.left = self.LIMIT
+        self.rep = 0
+        self.trucks = []
+        self.pick(0)
+
+    def net(self):
+        cells = {self.goal}
+        for ln in self.lines:
+            cells.update(ln)
+        return cells
+
+    def cost(self, c):
+        """Le prix d'une case, ou None si on ne passe pas."""
+        if c == self.goal or c in self.towns:
+            return 1
+        x, y = c
+        if not (0 <= x < PAL_W and 0 <= y < PAL_H):
+            return None
+        ch = self.m["rows"][y][x]
+        return PAL_COST[ch] if ch in self.m["open"] else None
+
+    def price(self, cells):
+        """Le prix d'une ligne : la ville de depart et l'arrivee sur le reseau sont gratuites."""
+        net = self.net()
+        return sum(self.cost(c) for c in cells[1:] if c not in net)
+
+    def plan(self, start):
+        """Le chemin le moins cher de start jusqu'au reseau (sert au stock et au robot)."""
+        net, best, todo, n = self.net(), {start: (0, None)}, [(0, 0, start)], 0
+        while todo:
+            todo.sort()
+            d, _, c = todo.pop(0)
+            if c in net:
+                way = []
+                while c is not None:
+                    way.append(c)
+                    c = best[c][1]
+                return way[::-1]
+            for dx, dy in DIRS4:
+                q = (c[0] + dx, c[1] + dy)
+                k = self.cost(q)
+                if k is None:
+                    continue
+                k = d + (0 if q in net else k)
+                if q not in best or k < best[q][0]:
+                    n += 1
+                    best[q] = (k, c)
+                    todo.append((k, n, q))
+        return [start]
+
+    def todo(self):
+        net = self.net()
+        return [c for c in self.towns if c not in net]
+
+    def pick(self, step):
+        """Choisit la ville de depart de la prochaine ligne."""
+        free = self.todo()
+        if free:
+            i = free.index(self.src) + step if self.src in free else 0
+            self.src = free[i % len(free)]
+            self.line = [self.src]
+
+    def rest(self):
+        return self.stock - self.price(self.line)
+
+    def move(self, dx, dy):
+        g = self.g
+        c = (self.line[-1][0] + dx, self.line[-1][1] + dy)
+        x, y = pal_center(self.line[-1])
+        if c in self.line:  # on revient sur ses pas : la ligne se rembobine
+            self.line = self.line[:self.line.index(c) + 1]
+            g.audio.play("key")
+            return
+        k = self.cost(c)
+        if k is None:
+            g.audio.play("wrong")
+            return
+        if c in self.net():
+            self.line.append(c)
+            self.stock -= self.price(self.line)
+            self.lines.append(self.line)
+            done = [q for q in self.line if q in self.towns]
+            g.audio.play("bell")
+            g.score += len(done)
+            for q in done:
+                px, py = pal_center(q)
+                self.pop("%s : relié !" % self.towns[q][0], px, py - 6, (255, 236, 120), 60)
+                self.spray(px, py, (255, 226, 90), 14)
+            self.line = []
+            if self.todo():
+                self.pick(0)
+            else:
+                self.launch()
+            return
+        if k > self.rest():
+            g.audio.play("wrong")
+            self.pop("Plus assez de %s !" % self.m["unit"], x, y - 8, (255, 130, 110), 60)
+            return
+        self.line.append(c)
+        g.audio.play("block" if k == 1 else "stomp")
+
+    def erase(self):
+        """ESPACE : efface la ligne en cours ; s'il n'y en a pas, reprend la derniere posee."""
+        g = self.g
+        if len(self.line) > 1:
+            self.line = self.line[:1]
+        elif self.lines:
+            old = self.lines.pop()
+            self.stock += self.price(old)
+            self.src = old[0]
+            self.pick(0)
+        else:
+            return
+        g.audio.play("swing")
+
+    def launch(self):
+        """Tout est relie : les convois partent."""
+        self.phase, self.pt = "run", 0
+        near = {}
+        for ln in self.lines:
+            for a, b in zip(ln, ln[1:]):
+                near.setdefault(a, set()).add(b)
+                near.setdefault(b, set()).add(a)
+        prev, todo = {self.goal: None}, [self.goal]
+        for c in todo:
+            for q in sorted(near.get(c, ())):
+                if q not in prev:
+                    prev[q] = c
+                    todo.append(q)
+        for i, c in enumerate(self.towns):
+            way, q = [], c
+            while q is not None:
+                way.append(q)
+                q = prev[q]
+            self.trucks.append({"way": way, "at": -4.0 * i, "what": self.towns[c][1], "in": False})
+        got = [c for c in self.beers if c in self.net()]
+        if got:
+            self.g.add_beer(3 * len(got))
+            self.beers = [c for c in self.beers if c not in got]
+            self.pop("+%d bières en chemin !" % (3 * len(got)), W // 2, 100, (255, 236, 120), 90)
+        self.g.audio.play("horn")
+
+    # ------------------------------------------ le jeu
+    def speech(self):
+        return self.INTRO if self.phase == "intro" else self.AFTER[self.level] if self.phase == "build" else []
+
+    def update(self, inp):
+        g = self.g
+        self.tick()
+        self.pt += 1
+        if self.over:
+            self.over += 1
+            return "dead" if self.over > 130 else None
+        if self.phase in ("intro", "build"):  # chaque phrase attend ENTREE
+            if self.phase == "build":
+                self.built = min(self.level + 1.0, self.built + 0.012)
+                if self.built < self.level + 1 and self.pt % 22 == 0:
+                    g.audio.play("block")
+            if inp.start_pressed and self.pt > 8:
+                self.talk += 1
+                self.pt = 9 if self.phase == "build" else 0
+                g.audio.play("key")
+                if self.talk >= len(self.speech()):
+                    self.talk, self.pt = 0, 0
+                    if self.phase == "build":
+                        self.built = self.level + 1.0
+                        if self.level + 1 >= len(PAL_MAPS):
+                            self.phase = "fete"
+                            g.add_beer(10)
+                            g.audio.play("clear")
+                            return None
+                        self.level += 1
+                        self.setup()
+                    self.phase = "brief"
+        elif self.phase == "brief":
+            if inp.start_pressed and self.pt > 8:
+                self.phase, self.pt = "trace", 0
+                g.audio.play("go")
+        elif self.phase == "trace":
+            self.left -= 1
+            if self.left == 20 * FPS:
+                self.pop("Le roi s'impatiente !", W // 2, 100, (255, 160, 100), 90)
+            if self.left <= 0:
+                self.over = 1
+                g.audio.play("die")
+                return None
+            held = (int(bool(inp.right)) - int(bool(inp.left)), int(bool(inp.down)) - int(bool(inp.up)))
+            hit = (int(bool(inp.right_pressed)) - int(bool(inp.left_pressed)), int(bool(inp.down_pressed)) - int(bool(inp.up_pressed)))
+            if inp.space_pressed:
+                self.erase()
+            elif inp.attack_pressed:
+                self.pick(1)
+                g.audio.play("key")
+            elif hit != (0, 0):
+                self.rep = 16
+                self.move(*(hit if not (hit[0] and hit[1]) else (hit[0], 0)))
+            elif held != (0, 0) and not (held[0] and held[1]):
+                self.rep -= 1
+                if self.rep <= 0:  # touche maintenue : la ligne avance toute seule
+                    self.rep = 6
+                    if self.cost((self.line[-1][0] + held[0], self.line[-1][1] + held[1])) is not None:
+                        n = len(self.lines)
+                        self.move(*held)
+                        if len(self.lines) > n:
+                            self.rep = 40
+        elif self.phase == "run":
+            for q in self.trucks:
+                q["at"] += 0.16
+                if not q["in"] and q["at"] >= len(q["way"]) - 1:
+                    q["in"] = True
+                    x, y = pal_center(self.goal)
+                    self.pop("+ %s" % q["what"], x, y - 6, (255, 255, 255), 55)
+                    self.spray(x, y, (255, 226, 90), 10)
+                    g.audio.play("beer")
+            if all(q["in"] for q in self.trucks):
+                self.phase, self.pt = "wait", 0
+        elif self.phase == "wait":
+            if self.pt > 70:
+                self.phase, self.pt, self.talk = "build", 0, 0
+                self.pops = []
+        elif self.phase == "fete":
+            if self.pt % 45 == 1:
+                self.spray(self.rnd.randint(60, W - 60), self.rnd.randint(30, 80), self.rnd.choice([(252, 212, 40), (226, 38, 48), (255, 255, 255)]), 26, 3.4)
+                g.audio.play("crowd" if self.pt % 90 == 1 else "bell")
+            if self.pt > 330:
+                return "clear"
+        return None
+
+    # ------------------------------------------ dessin
+    def draw_way(self, surf, cells, live=False):
+        """Une ligne : bouees en mer, rails et traverses, ou bitume."""
+        kind = self.m["kind"]
+        pts = [pal_center(c) for c in cells]
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+            dx, dy = (x1 > x0) - (x1 < x0), (y1 > y0) - (y1 < y0)
+            if kind == "mer":
+                for q in range(0, 16, 4):
+                    surf.fill((255, 255, 255), (x0 + dx * q - 1, y0 + dy * q - 1, 2, 2))
+                pygame.draw.circle(surf, (30, 26, 34), (x1, y1), 3)
+                pygame.draw.circle(surf, (255, 214, 60) if live else (236, 70, 60), (x1, y1), 2)
+            elif kind == "rail":
+                for q in range(1, 16, 4):
+                    pygame.draw.line(surf, (92, 60, 38), (x0 + dx * q - dy * 4, y0 + dy * q - dx * 4), (x0 + dx * q + dy * 4, y0 + dy * q + dx * 4), 2)
+                for side in (-2, 2):
+                    pygame.draw.line(surf, (255, 226, 90) if live else (52, 54, 66), (x0 + dy * side, y0 + dx * side), (x1 + dy * side, y1 + dx * side))
+            else:
+                r = pygame.Rect(min(x0, x1) - 3, min(y0, y1) - 3, abs(x1 - x0) + 7, abs(y1 - y0) + 7)
+                surf.fill((52, 52, 60), r.inflate(2, 2) if not live else r)
+                surf.fill((78, 78, 88), r)
+        if kind == "route":
+            for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+                dx, dy = (x1 > x0) - (x1 < x0), (y1 > y0) - (y1 < y0)
+                for q in (2, 10):
+                    pygame.draw.line(surf, (255, 226, 90) if live else (244, 244, 236), (x0 + dx * q, y0 + dy * q), (x0 + dx * (q + 3), y0 + dy * (q + 3)))
+
+    def draw_truck(self, surf, q):
+        n = len(q["way"]) - 1
+        if q["at"] < 0 or q["in"]:
+            return
+        i = min(int(q["at"]), n - 1)
+        u = q["at"] - i
+        (x0, y0), (x1, y1) = pal_center(q["way"][i]), pal_center(q["way"][i + 1])
+        x, y = int(x0 + (x1 - x0) * u), int(y0 + (y1 - y0) * u)
+        f, k, kind = (-1 if x1 < x0 else 1), (26, 22, 30), self.m["kind"]
+        s = pygame.Surface((26, 20), pygame.SRCALPHA)
+        if kind == "mer":
+            pygame.draw.polygon(s, k, [(1, 10), (25, 10), (21, 18), (4, 18)])
+            pygame.draw.polygon(s, (200, 50, 48), [(3, 12), (23, 12), (20, 17), (5, 17)])
+            s.fill((244, 244, 240), (4, 5, 6, 6))
+            for c, xx in (((240, 190, 60), 11), ((90, 150, 220), 16)):
+                s.fill(c, (xx, 7, 4, 4))
+            s.fill(k, (6, 1, 3, 4))
+        elif kind == "rail":
+            pygame.draw.rect(s, k, (12, 5, 13, 11), border_radius=2)
+            pygame.draw.rect(s, (40, 130, 90), (13, 6, 11, 8), border_radius=2)
+            s.fill((250, 230, 150), (20, 7, 3, 3))
+            pygame.draw.rect(s, k, (0, 8, 11, 8))
+            s.fill((170, 110, 60), (1, 9, 9, 5))
+            for xx in (3, 8, 15, 21):
+                pygame.draw.circle(s, k, (xx, 16), 2)
+        else:
+            pygame.draw.rect(s, k, (1, 3, 16, 13), border_radius=1)
+            s.fill((246, 244, 236), (2, 4, 14, 10))
+            for j, c in enumerate(((30, 28, 32), (252, 212, 40), (226, 38, 48))):
+                s.fill(c, (6 + j * 2, 7, 2, 4))
+            pygame.draw.rect(s, k, (17, 6, 8, 10), border_radius=2)
+            s.fill((214, 60, 56), (18, 7, 6, 7))
+            s.fill((180, 220, 240), (21, 8, 3, 3))
+            for xx in (5, 12, 21):
+                pygame.draw.circle(s, k, (xx, 16), 3)
+        surf.blit(s if f > 0 else pygame.transform.flip(s, True, False), (x - 13, y - 13))
+
+    def draw_town(self, surf, c, name, col, live):
+        g = self.g
+        x, y = pal_center(c)
+        if live and (self.t // 10) % 2:
+            pygame.draw.circle(surf, (255, 240, 120), (x, y), 9, 2)
+        pygame.draw.rect(surf, (28, 24, 32), (x - 6, y - 5, 13, 11))
+        pygame.draw.rect(surf, col, (x - 5, y - 1, 11, 6))
+        pygame.draw.polygon(surf, (28, 24, 32), [(x - 7, y - 1), (x + 7, y - 1), (x, y - 8)])
+        pygame.draw.polygon(surf, (236, 236, 230), [(x - 5, y - 2), (x + 5, y - 2), (x, y - 7)])
+        w = g.font_s.size(name)[0]
+        top = y - 19 if c[1] and name != "Stockholm" else y + 7
+        r = pygame.Rect(int(clamp(x - w // 2 - 2, PAL_X, PAL_X + PAL_W * PAL_C - w - 4)), top, w + 4, 11)
+        pygame.draw.rect(surf, (28, 24, 32), r, border_radius=2)
+        g.text(surf, name, g.font_s, r.x + 2, r.y + 1, (255, 255, 255), shadow=False)
+
+    def draw_map(self, surf):
+        g, t, m = self.g, self.t, self.m
+        surf.blit(self.bg, (0, 0))
+        for y, row in enumerate(m["rows"]):
+            for x, ch in enumerate(row):
+                cx, cy = pal_center((x, y))
+                if ch == "~" and (x * 5 + y * 3 + t // 24) % 7 == 0:
+                    pygame.draw.lines(surf, (120, 176, 220), False, [(cx - 4, cy), (cx - 1, cy - 2), (cx + 2, cy), (cx + 5, cy - 2)])
+                elif ch == "!":  # la tempete
+                    pygame.draw.rect(surf, (40, 84, 136), (cx - 8, cy - 8, 16, 16))
+                    for q in range(3):
+                        pygame.draw.circle(surf, (92, 98, 116), (cx - 4 + q * 4, cy - 3 + q % 2 * -2), 4)
+                    if (t + x * 17 + y * 31) % 70 < 8:
+                        pygame.draw.lines(surf, (255, 240, 120), False, [(cx + 1, cy), (cx - 2, cy + 4), (cx + 2, cy + 4), (cx - 1, cy + 8)])
+                    else:
+                        for q in (-4, 0, 4):
+                            surf.fill((150, 190, 230), (cx + q, cy + 2 + (t // 3 + q) % 5, 1, 3))
+        for ln in self.lines:
+            self.draw_way(surf, ln)
+        if self.phase == "trace" and self.line:
+            self.draw_way(surf, self.line, True)
+        for c in self.beers:
+            x, y = pal_center(c)
+            surf.blit(g.art.beer, g.art.beer.get_rect(center=(x, y + int(math.sin(t * 0.1 + x) * 1.5))))
+        net = self.net()
+        for c, (name, _) in self.towns.items():
+            self.draw_town(surf, c, name, (90, 200, 110) if c in net else (226, 70, 60), c == self.src and self.phase == "trace")
+        self.draw_town(surf, self.goal, m["to"][0], (255, 214, 60), False)
+        for q in self.trucks:
+            self.draw_truck(surf, q)
+        if self.phase == "trace" and self.line:  # la tete de la ligne
+            x, y = pal_center(self.line[-1])
+            pygame.draw.rect(surf, (255, 255, 255) if (t // 8) % 2 else (255, 214, 60), (x - 8, y - 8, 17, 17), 2, border_radius=3)
+        # le bandeau du haut et le panneau du bas
+        surf.fill((18, 16, 26), (0, 0, W, 20))
+        self.draw_hud(surf, hearts=False)
+        g.text(surf, m["title"], g.font_m, 66, 4, (255, 255, 255))
+        g.text(surf, "Patience du roi", g.font_s, 170, 6, (255, 255, 255))
+        k = max(0.0, self.left / float(self.LIMIT))
+        surf.fill((60, 40, 50), (256, 6, 122, 9))
+        surf.fill((236, 80, 70) if k < 0.2 else (250, 200, 70), (257, 7, int(120 * k), 7))
+        surf.fill((18, 16, 26), (0, 188, W, 28))
+        if self.phase == "trace" and self.line:
+            name, what = self.towns[self.src]
+            g.text(surf, "%s : %s" % (name, what), g.font_m, 8, 190, (255, 226, 90))
+            n = self.rest()
+            lab = "%d %s" % (n, m["unit"])
+            w = g.font_m.size(lab)[0]
+            g.text(surf, lab, g.font_m, W - 8 - w, 190, (255, 130, 110) if n < 5 else (255, 255, 255))
+            keys = "Flèches : tracer    ESPACE : effacer    X : autre ville"
+            g.text(surf, keys, g.font_s, W // 2, 210, (180, 186, 204), center=True)
+        elif self.phase in ("run", "wait"):
+            g.text(surf, {"mer": "Les bateaux prennent la mer !", "rail": "En voiture ! Les trains partent !", "route": "Les camions arrivent avec le banquet !"}[m["kind"]],
+                   g.font_m, W // 2, 202, (255, 226, 90), center=True)
+
+    def draw_scene(self, surf):
+        """Le roi et le heros, dans la salle du trone puis sur le chantier."""
+        g, t = self.g, self.t
+        if self.phase == "intro":
+            surf.blit(self.throne, (0, 0))
+            kx, hx, feet = 311, 112, 190
+        else:
+            surf.blit(self.site, (0, 0))
+            kx, hx, feet = 330, 46, 204
+            heights = (0, 14, 74, 122)
+            i = min(2, int(self.built))
+            u = self.built - i if self.built < 3 else 1.0
+            h = int(heights[i] + (heights[i + 1] - heights[i]) * u)
+            x0, base = 84, 172
+            surf.blit(self.palace, (x0, base - h), (0, 122 - h, 216, h))
+            if self.built < 3:  # l'echafaudage et la grue
+                for x in range(x0 - 3, x0 + 224, 27):
+                    pygame.draw.line(surf, (190, 150, 90), (x, base), (x, base - h - 16), 2)
+                for y in range(base - 14, base - h - 16, -18):
+                    pygame.draw.line(surf, (190, 150, 90), (x0 - 3, y), (x0 + 213, y), 2)
+                cx = x0 + 228
+                pygame.draw.line(surf, (236, 180, 40), (cx, base), (cx, 40), 4)
+                pygame.draw.line(surf, (236, 180, 40), (cx + 20, 44), (cx - 120, 44), 3)
+                hook = cx - 60 + int(math.sin(t * 0.02) * 45)
+                pygame.draw.line(surf, (50, 46, 54), (hook, 45), (hook, 62))
+                surf.fill((170, 176, 186), (hook - 7, 62, 14, 7))
+            else:
+                pygame.draw.line(surf, (60, 56, 64), (x0 + 108, base - 118), (x0 + 108, base - 146), 2)
+                for q, c in enumerate(((30, 28, 32), (252, 212, 40), (226, 38, 48))):
+                    for w in range(7):
+                        surf.fill(c, (x0 + 110 + q * 7 + w, base - 146 + int(math.sin(t * 0.1 + (q * 7 + w) * 0.3) * 1.5), 1, 13))
+                # le banquet
+                pygame.draw.rect(surf, (250, 248, 240), (118, 182, 150, 10))
+                surf.fill((214, 208, 196), (118, 190, 150, 3))
+                for x in (124, 258):
+                    surf.fill((110, 74, 46), (x, 192, 4, 12))
+                for q in range(6):
+                    x = 126 + q * 24
+                    if q % 3 == 0:
+                        surf.blit(g.art.beer, g.art.beer.get_rect(midbottom=(x + 6, 184)))
+                    elif q % 3 == 1:
+                        pygame.draw.ellipse(surf, (250, 200, 80), (x, 175, 15, 9))
+                        for w in range(4):
+                            surf.fill((240, 180, 60), (x + 2 + w * 3, 172 - w % 2 * 2, 2, 8))
+                    else:
+                        for w in range(3):
+                            pygame.draw.line(surf, (176, 74, 50), (x, 182 - w * 3), (x + 13, 181 - w * 3), 3)
+            if self.phase == "fete":
+                for q in range(9):
+                    x = 78 + q * 27
+                    draw_can_man(surf, x, 178 if q % 2 else 180, t, q * 5 + 2, True, 1 if q % 2 else -1, "joie", 0, None)
+                pygame.draw.rect(surf, (250, 248, 240), (118, 182, 150, 10))
+        for x in (kx, hx):
+            shade = pygame.Surface((48, 9), pygame.SRCALPHA)
+            pygame.draw.ellipse(shade, (20, 10, 14, 90), shade.get_rect())
+            surf.blit(shade, (x - 24, feet - 5))
+        joy = self.phase == "fete"
+        draw_king(surf, kx, feet - (int(abs(math.sin(t * 0.15)) * 5) if joy else 0), t, "joie" if joy or self.phase == "build" and self.level == 2 else "calme")
+        draw_fighter(surf, "hero", hx, feet - (int(abs(math.sin(t * 0.2)) * 8) if joy else 0), 1, "win" if joy else "calm", 0, t, g.art)
+        said = self.speech()
+        if self.talk < len(said) and self.live():
+            who, lines = said[self.talk]
+            x, top = (kx, feet - 88) if who == "roi" else (hx, feet - 74)
+            draw_bubble(surf, g.font_m, lines, x, top - 6, x, top + 2)
+            if (t // 20) % 3:
+                g.text(surf, "ENTRÉE : continuer", g.font_s, W // 2, 210, (255, 255, 255), center=True)
+        if joy and self.live():
+            g.text(surf, "LE PALAIS EST OUVERT !", g.font_big, W // 2, 14, (255, 226, 90), center=True)
+
+    def draw(self, surf):
+        g = self.g
+        if self.phase in ("intro", "build", "fete"):
+            self.draw_scene(surf)
+            self.draw_fx(surf)
+            return
+        self.draw_map(surf)
+        self.draw_fx(surf)
+        if self.phase == "brief" and self.live():
+            box = pygame.Rect(18, 64, W - 36, 88)
+            pygame.draw.rect(surf, (20, 18, 30), box, border_radius=6)
+            pygame.draw.rect(surf, (250, 206, 70), box, 2, border_radius=6)
+            g.text(surf, self.m["title"], g.font_big, W // 2, 80, (255, 226, 90), center=True)
+            for i, ln in enumerate(self.m["help"]):
+                g.text(surf, ln, g.font_s, W // 2, 98 + i * 13, (255, 255, 255), center=True)
+            if (self.t // 20) % 3:
+                g.text(surf, "ENTRÉE : commencer", g.font_s, W // 2, 142, (140, 230, 150), center=True)
+        elif self.over:
+            g.text(surf, "Le roi en a marre d'attendre...", g.font_big, W // 2, 104, (255, 110, 100), center=True)
+
+    def bot(self, inp):
+        if self.phase in ("intro", "build", "brief"):
+            inp.start_pressed = self.pt % 30 == 29
+        elif self.phase == "trace" and self.t % 5 == 0:
+            way = self.plan(self.line[-1])
+            dx, dy = way[1][0] - way[0][0], way[1][1] - way[0][1]
+            inp.right_pressed, inp.left_pressed, inp.down_pressed, inp.up_pressed = dx > 0, dx < 0, dy > 0, dy < 0
+
+
 NEW_STAGES = {"bar": BarStage, "path": PathStage, "arcade": ArcadeStage, "fish": FishStage, "road2": MarketRoadStage, "market": MarketStage, "house": HouseStage,
-              "party": PartyStage, "police": PoliceStage, "ride": FootRideStage, "futsal": FutsalStage, "anthem": AnthemStage, "cans": CansStage}
+              "party": PartyStage, "police": PoliceStage, "ride": FootRideStage, "futsal": FutsalStage, "anthem": AnthemStage, "cans": CansStage, "palace": PalaceStage}
 
 
 # ================================================================== ENTREES
@@ -12327,13 +13120,13 @@ class Input:
 
 LEVEL_KINDS = ["plat", "lanes", "race", "plat", "plat", "fries", "binche", "derby", "drive",
                "bar", "path", "arcade", "fish", "road2", "market", "house",
-               "party", "police", "ride", "futsal", "anthem", "cans"]
+               "party", "police", "ride", "futsal", "anthem", "cans", "palace"]
 LEVEL_MENU = ["1. Ville-Basse", "2. Le Stade", "3. Les Terrils", "4. Bois du Cazier",
               "5. En route chez Robert", "5 bis. La friterie", "6. Carnaval de Binche", "7. La foire", "8. La route du café",
               "9. Le bar", "10. Le bon chemin", "11. Bd Tirou Arcade", "12. La pêche", "13. En route pour le marché",
               "14. Le marché", "15. La maison", "16. La crémaillère", "17. Au poste", "18. La descente",
-              "19. Mini-foot en salle", "20. La Brabançonne", "21. Les canettes"]
-MENU_ROWS = 11
+              "19. Mini-foot en salle", "20. La Brabançonne", "21. Les canettes", "22. Le palais du roi"]
+MENU_ROWS = 12
 
 
 # ================================================================== JEU
@@ -13175,7 +13968,7 @@ class Game:
         self.text(s, "MULET À VÉLO", self.font_b, W // 2, 22, (255, 210, 60), center=True)
         self.text(s, "Les aventures d'un moustachu à Charleroi", self.font_s, W // 2, 41, (230, 230, 240), center=True)
         for i, label in enumerate(LEVEL_MENU):
-            x, y = 36 + (i // MENU_ROWS) * 170, 49 + (i % MENU_ROWS) * 10.4
+            x, y = 36 + (i // MENU_ROWS) * 170, 49 + (i % MENU_ROWS) * 9.7
             sel = i == self.menu_i
             if sel:
                 pygame.draw.rect(s, (200, 40, 45), (x - 8, int(y) - 1, 166, 12), border_radius=3)
@@ -13486,7 +14279,7 @@ def bot_input(g, f):
         bot_bar(g.stage, inp, f)
     elif g.kind == "path":
         bot_path(g.stage, inp, f)
-    elif g.kind in ("arcade", "fish", "market", "house", "party", "police", "ride", "futsal", "anthem", "cans"):
+    elif g.kind in ("arcade", "fish", "market", "house", "party", "police", "ride", "futsal", "anthem", "cans", "palace"):
         g.stage.bot(inp)
     elif g.kind in ("drive", "road2"):
         st = g.stage
@@ -14117,6 +14910,57 @@ def selftest_checks():
     g.update(Input())
     assert st.town == 4, "il est entre en ville"
 
+    # niveau 22 : les phrases attendent ENTREE, les lignes se tracent, se rembobinent et se payent
+    for rows in PAL_MAPS:
+        assert len(rows["rows"]) == PAL_H and all(len(r) == PAL_W for r in rows["rows"]), rows["title"]
+    g.load_level(LEVEL_KINDS.index("palace"))
+    g.state = "play"
+    st = g.stage
+    for _ in range(500):
+        g.update(Input())
+    assert st.phase == "intro" and st.talk == 0, "le roi attend ENTREE"
+
+    def press(key, n=1):
+        for _ in range(n):
+            inp = Input()
+            setattr(inp, key, True)
+            g.update(inp)
+    for level in range(3):
+        st.level = level
+        st.setup()
+        for c in st.towns:
+            assert len(st.plan(c)) > 1, (level, c, "ville impossible a relier")
+        for c in st.beers:
+            assert st.cost(c) is not None and c not in st.towns, (level, c)
+    st.level = 0
+    st.setup()
+    st.phase = "trace"
+    full = st.stock
+    press("down_pressed")
+    press("left_pressed", 2)
+    assert st.line == [(10, 6), (10, 7), (9, 7), (8, 7)] and st.rest() == full - 3, st.line
+    press("up_pressed")  # la terre : un bateau ne passe pas
+    assert len(st.line) == 4
+    press("right_pressed")
+    assert len(st.line) == 3 and st.rest() == full - 2, "revenir sur ses pas rend la bouee"
+    press("space_pressed")
+    assert st.line == [(10, 6)] and st.rest() == full
+    press("attack_pressed")
+    assert st.src == (1, 8), "X change de ville"
+    while (1, 8) not in st.net():
+        way = st.plan(st.line[-1])
+        st.move(way[1][0] - way[0][0], way[1][1] - way[0][1])
+    assert st.stock < full and len(st.lines) == 1
+    press("space_pressed")
+    assert st.stock == full and not st.lines and st.src == (1, 8), "on peut reprendre la derniere ligne"
+    st.stock = 1
+    press("left_pressed")
+    press("up_pressed")
+    assert len(st.line) == 2, "plus de bouees"
+    st.left = 1
+    for _ in range(3):
+        g.update(Input())
+    assert st.over, "le roi s'impatiente"
 
 
 if __name__ == "__main__":
