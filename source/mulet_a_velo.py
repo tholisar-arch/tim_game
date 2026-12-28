@@ -2126,11 +2126,55 @@ def proj(z):
     return s, HOR + (PY - HOR) * s
 
 
+def draw_keeper(s, x, y, k, pose, t):
+    """Le gardien de but, de face (56 px de haut a l'echelle 1). pose : 0 en garde, -1 / 1 il plonge."""
+    big = pygame.Surface((76, 76), pygame.SRCALPHA)
+    bk, shirt, dark = (24, 22, 26), (250, 140, 40), (206, 100, 24)
+    cx = 38
+    bob = int(abs(math.sin(t * 0.22)) * 2) if not pose else 0
+    for sd in (-1, 1):  # les jambes flechies, bas et crampons
+        pygame.draw.line(big, bk, (cx + sd * 5, 50 + bob), (cx + sd * 10, 72), 8)
+        pygame.draw.line(big, SKIN, (cx + sd * 5, 50 + bob), (cx + sd * 8, 60), 5)
+        pygame.draw.line(big, (240, 240, 240), (cx + sd * 8, 61), (cx + sd * 10, 69), 5)
+        pygame.draw.rect(big, bk, (cx + sd * 10 - 5, 69, 10, 5), border_radius=2)
+    pygame.draw.rect(big, bk, (cx - 12, 41 + bob, 24, 13), border_radius=3)  # le short
+    pygame.draw.rect(big, (44, 46, 58), (cx - 11, 42 + bob, 22, 11), border_radius=2)
+    for sd in (-1, 1):  # les bras ecartes et les gros gants
+        hx, hy = (cx + sd * 27, 30 + bob) if not pose else (cx + sd * 12, 5)
+        pygame.draw.line(big, bk, (cx + sd * 9, 26 + bob), (hx, hy), 9)
+        pygame.draw.line(big, shirt, (cx + sd * 9, 26 + bob), (hx, hy), 6)
+        pygame.draw.circle(big, bk, (hx, hy), 7)
+        pygame.draw.circle(big, (246, 246, 240), (hx, hy), 5)
+        for q in (-2, 1):
+            big.fill((90, 190, 110), (hx + q, hy - 4, 1, 8))
+    pygame.draw.rect(big, bk, (cx - 13, 21 + bob, 26, 23), border_radius=5)  # le maillot orange, numero 1
+    pygame.draw.rect(big, shirt, (cx - 12, 22 + bob, 24, 21), border_radius=4)
+    big.fill(dark, (cx - 11, 38 + bob, 22, 4))
+    big.fill((250, 250, 250), (cx - 1, 27 + bob, 3, 9))
+    big.fill((250, 250, 250), (cx - 3, 28 + bob, 2, 2))
+    pygame.draw.circle(big, bk, (cx, 13 + bob), 9)  # la tete, casquette et regard mechant
+    pygame.draw.circle(big, SKIN, (cx, 13 + bob), 8)
+    pygame.draw.rect(big, (52, 34, 22), (cx - 8, 4 + bob, 16, 5), border_radius=2)
+    for sd in (-1, 1):
+        big.fill(bk, (cx + sd * 3 - 1, 12 + bob, 2, 3))
+        pygame.draw.line(big, bk, (cx + sd * 5, 9 + bob), (cx + sd * 2, 11 + bob))
+    big.fill((150, 50, 44), (cx - 3, 18 + bob, 6, 2))
+    n = max(4, int(76 * k))
+    img = pygame.transform.scale(big, (n, n))
+    if pose:  # il se jette sur le cote
+        img = pygame.transform.rotate(img, -78 * pose)
+        s.blit(img, img.get_rect(midbottom=(int(x + pose * 16 * k), int(y + 14 * k))))
+    else:
+        s.blit(img, img.get_rect(midbottom=(int(x), int(y + 2 * k))))
+
+
 class LaneStage:
     LENGTH = 14000
+    KEEPER_Z = 30  # le gardien se tient juste devant sa ligne
     name = "Niveau 2 - Le Stade"
     tips = ["Gauche / Droite : changer de voie    Haut / Espace : sauter",
-            "Saute ou évite les jets de bière, les ballons et les joueurs au sol !"]
+            "Saute ou évite les jets de bière, les ballons et les joueurs au sol !",
+            "Au bout : le gardien ! Il te suit, change de voie au dernier moment."]
 
     def __init__(self, game):
         self.g = game
@@ -2151,6 +2195,7 @@ class LaneStage:
         self.parts = []
         self.pops = []
         self.bg = self._make_bg(game.font_s)
+        self.kx, self.dive, self.goal, self.back = 1.0, 0, 0, 0  # le gardien ; goal : le but est marque
 
     def _make_bg(self, font):
         s = pygame.Surface((W, HOR))
@@ -2227,6 +2272,20 @@ class LaneStage:
         if self.over:
             self.over -= 1
             return "dead" if self.over == 0 else None
+        if self.goal:  # au fond des filets : on fete ca
+            self.goal += 1
+            self.speed *= 0.93
+            self.dist = min(self.LENGTH + 34, self.dist + self.speed)
+            self.jump_h = max(0.0, self.jump_h - 3)
+            if self.goal % 14 == 0:
+                for _ in range(12):
+                    self.parts.append([random.randint(30, W - 30), 40, random.uniform(-2, 2), random.uniform(-1, 1), 60, random.choice([(20, 20, 20), (250, 250, 250), (255, 220, 80)])])
+            return "clear" if self.goal > 130 else None
+        if self.back:  # repousse par le gardien : on recule, puis on retente sa chance
+            self.back -= 1
+            self.dist -= 11
+            self.kx += clamp(1 - self.kx, -0.05, 0.05)
+            return None
         if inp.left_pressed:
             self.lane = max(0, self.lane - 1)
         if inp.right_pressed:
@@ -2267,9 +2326,23 @@ class LaneStage:
             elif self.jump_h < 10:
                 self.hit(o["kind"])
         self.objs = [o for o in self.objs if o["at"] - self.dist > -60 and not o.get("taken")]
-        if self.dist >= self.LENGTH:
-            self.g.audio.play("crowd")
-            return "clear"
+        zg = self.LENGTH - self.dist
+        if zg < 700 and not self.dive:  # le gardien se place devant nous, mais il est un peu lent
+            self.kx += clamp(self.lane - self.kx, -0.024, 0.024)
+        if zg < 74 and not self.dive:
+            side = self.lx - self.kx
+            self.dive = 0 if abs(side) < 0.3 else 1 if side > 0 else -1
+        if zg <= self.KEEPER_Z:
+            if abs(self.lx - self.kx) < 0.62:  # dans ses bras !
+                self.inv = 0
+                self.hit("gardien")
+                self.back, self.dive = (0 if self.over else 46), 0
+                self.pops.append(["ARRÊT DU GARDIEN !", CX, PY - 118, 80])
+            else:
+                self.goal = 1
+                self.g.audio.play("crowd")
+                self.g.add_beer(3)
+                self.pops.append(["BUUUUT !", CX, PY - 100, 120])
         return None
 
     # -------------------------------------------------- dessin
@@ -2289,6 +2362,24 @@ class LaneStage:
             half = 116 * s
             surf.fill((70, 150, 60) if int(wz / 70) % 2 else (60, 135, 52),
                       (int(CX - half) + ox, y, int(2 * half), 1))
+            dg = self.LENGTH - wz
+            if dg < 330:  # la surface de reparation, la ligne de but, et la piste derriere
+                if dg < -46:
+                    surf.fill((150, 72, 50) if int(wz / 90) % 2 else (138, 64, 44), (0, y, W, 1))
+                    continue
+                wide = 2.2 + 2.0 / s  # epaisseur d'une ligne, vue de loin
+                if abs(dg - 320) < wide or abs(dg - 130) < wide or abs(dg) < wide:
+                    e = (108 if abs(dg) < wide else 104 if dg > 200 else 88) * s
+                    surf.fill((240, 240, 240), (int(CX - e) + ox, y, int(2 * e), 1))
+                elif 0 < dg < 130:
+                    for e in (-88, 88):
+                        surf.fill((240, 240, 240), (int(CX + e * s) + ox, y, max(1, int(3 * s)), 1))
+                for e in (-104, 104):
+                    if 0 < dg < 320:
+                        surf.fill((240, 240, 240), (int(CX + e * s) + ox, y, max(1, int(3 * s)), 1))
+                if abs(dg - 215) < 3.5:  # le point de penalty
+                    surf.fill((240, 240, 240), (int(CX - 5 * s) + ox, y, max(1, int(10 * s)), 1))
+                continue
             lw = max(1, int(2 * s))
             for edge in (-96, 96):
                 surf.fill((240, 240, 240), (int(CX + edge * s) + ox, y, lw, 1))
@@ -2298,13 +2389,13 @@ class LaneStage:
         # cage d'arrivee
         zg = self.LENGTH - self.dist
         items = [(o["at"] - self.dist, o) for o in self.objs]
-        if 0 < zg < SPAWN_Z + 400:
-            items.append((zg, {"kind": "goal"}))
+        if -60 < zg < SPAWN_Z + 400:
+            items += [(zg + 46, {"kind": "net"}), (zg, {"kind": "goal"}), (zg - self.KEEPER_Z, {"kind": "keeper"}), (zg + 150, {"kind": "boards"})]
         items = [it for it in items if -40 < it[0] <= SPAWN_Z + 400]
         items.sort(key=lambda it: -it[0])
         player_drawn = False
         for z, o in items:
-            if z < 0 and not player_drawn:
+            if z < (18 if o["kind"] == "goal" else 0) and not player_drawn:
                 self.draw_player(surf, ox)
                 player_drawn = True
             self.draw_obj(surf, z, o, ox)
@@ -2338,17 +2429,10 @@ class LaneStage:
         g = self.g
         s, y = proj(max(z, -DCAM + 10))
         kind = o["kind"]
-        if kind == "goal":
-            w = int(80 * s)
-            h = int(70 * s)
-            for side in (-1, 1):
-                pygame.draw.line(surf, (250, 250, 250), (CX + side * w + ox, y), (CX + side * w + ox, y - h), max(1, int(4 * s)))
-            pygame.draw.line(surf, (250, 250, 250), (CX - w + ox, y - h), (CX + w + ox, y - h), max(1, int(4 * s)))
-            for i in range(-w, w, max(3, int(10 * s))):
-                pygame.draw.line(surf, (200, 200, 210), (CX + i + ox, y - h), (CX + i + ox, y), 1)
-            if s > 0.15:
-                lab = g.font_m.render("ARRIVÉE", False, (255, 230, 80))
-                surf.blit(lab, lab.get_rect(center=(CX + ox, y - h - 8)))
+        if kind in ("goal", "net", "boards", "keeper"):
+            if z < -DCAM + 12:
+                return
+            self.draw_goal(surf, kind, s, y, ox)
             return
         x = CX + (o["lane"] - 1) * LANE_W * s + ox
         if kind == "beer":
@@ -2381,6 +2465,64 @@ class LaneStage:
                                        max(1, int(2 * s)))
         elif kind == "jet":
             self.draw_thrower(surf, x, y, s, o, ox)
+
+    GW, GH = 98, 76  # demi-largeur et hauteur du but
+
+    def draw_goal(self, surf, kind, s, y, ox):
+        """Le vrai but : poteaux ronds, filet qui tombe derriere, et les panneaux au fond."""
+        g = self.g
+        cx = CX + ox
+        if kind == "keeper":
+            draw_keeper(surf, cx + (self.kx - 1) * LANE_W * s, y, s * 0.95, self.dive, self.t)
+            return
+        if kind == "boards":
+            h = int(26 * s)
+            for k in range(-9, 10):
+                r = pygame.Rect(int(cx + (k * 74 - 37) * s), int(y - h), int(74 * s) + 1, h)
+                surf.fill((24, 24, 28) if k % 2 else (242, 242, 240), r)
+                if s > 0.3:
+                    lab = g.font_s.render("CHARLEROI" if k % 2 else "BIÈRE", False, (250, 250, 250) if k % 2 else (200, 30, 40))
+                    lab = pygame.transform.scale(lab, (int(lab.get_width() * s), int(lab.get_height() * s)))
+                    surf.blit(lab, lab.get_rect(center=r.center))
+            return
+        w, h = self.GW * s, self.GH * s
+        if kind == "goal":
+            pw = max(2, int(5 * s))
+            for x0 in (cx - w, cx + w - pw):  # les poteaux : contour, blanc, ombre
+                surf.fill((60, 64, 72), (int(x0) - 1, int(y - h) - 1, pw + 2, int(h) + 2))
+                surf.fill((250, 250, 250), (int(x0), int(y - h), pw, int(h) + 1))
+                surf.fill((186, 192, 204), (int(x0) + pw - max(1, pw // 3), int(y - h), max(1, pw // 3), int(h) + 1))
+            surf.fill((60, 64, 72), (int(cx - w) - 1, int(y - h) - 1, int(2 * w) + 2, pw + 2))
+            surf.fill((250, 250, 250), (int(cx - w), int(y - h), int(2 * w), pw))
+            surf.fill((186, 192, 204), (int(cx - w), int(y - h) + pw - max(1, pw // 3), int(2 * w), max(1, pw // 3)))
+            return
+        # le filet : le fond, plus loin et plus bas que la barre, puis les cotes et le dessus
+        zg = self.LENGTH - self.dist
+        s1, y1 = proj(max(zg, -DCAM + 14))
+        fw, fh = self.GW * s1, self.GH * s1
+        w, h = self.GW * 0.97 * s, self.GH * 0.80 * s
+        bulge = math.sin(min(self.goal, 40) * 0.35) * 8 * s if self.goal else 0
+        net, far = (222, 226, 234), (176, 186, 196)
+
+        def mesh(a, b, c, d, n, m, col):
+            """Un quadrillage entre quatre coins (a-b en haut, d-c en bas)."""
+            for k in range(n + 1):
+                u = k / float(n)
+                p = (a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u)
+                q = (d[0] + (c[0] - d[0]) * u, d[1] + (c[1] - d[1]) * u)
+                pygame.draw.line(surf, col, p, q)
+            for k in range(m + 1):
+                u = k / float(m)
+                p = (a[0] + (d[0] - a[0]) * u, a[1] + (d[1] - a[1]) * u)
+                q = (b[0] + (c[0] - b[0]) * u, b[1] + (c[1] - b[1]) * u)
+                pygame.draw.line(surf, col, p, q)
+        dense = 1 if s > 0.45 else 2
+        bl, br = (cx - w, y - h - bulge), (cx + w, y - h - bulge)
+        mesh(bl, br, (cx + w, y), (cx - w, y), 24 // dense, 10 // dense, far)
+        if zg > -60:
+            mesh((cx - fw, y1 - fh), (cx + fw, y1 - fh), br, bl, 24 // dense, 4 // dense, net)
+            for sd in (-1, 1):
+                mesh((cx + sd * fw, y1 - fh), (cx + sd * w, y - h - bulge), (cx + sd * w, y), (cx + sd * fw, y1), 4 // dense, 10 // dense, net)
 
     def draw_thrower(self, surf, x, y, s, o, ox):
         """Un supporter au bord du terrain lance des gobelets de biere sur la piste."""
@@ -2433,6 +2575,40 @@ class Racer:
         self.done = False
         self.phase = random.random() * 6
         self.wheel = 0.0
+
+
+def draw_beer_fan(surf, x, feet, t, beer, given):
+    """Un supporter zebre grandeur nature au bord du chemin ; feet(dx) = hauteur du sol sous chaque pied."""
+    k, wh, bk = (24, 20, 22), (246, 246, 244), (26, 26, 32)
+    fl, fr = feet(-5), feet(5)
+    hip = min(fl, fr) - 15
+    for dx, fy in ((-5, fl), (5, fr)):  # chaque pied touche la route, meme en pente
+        pygame.draw.line(surf, k, (x + dx // 2, hip), (x + dx, fy - 3), 7)
+        pygame.draw.line(surf, (62, 88, 150), (x + dx // 2, hip), (x + dx, fy - 3), 5)
+        surf.fill(k, (x + dx - 6, fy - 4, 10, 5))
+        surf.fill(wh, (x + dx - 5, fy - 3, 8, 2))
+    top = hip - 18
+    pygame.draw.rect(surf, k, (x - 9, top, 18, 21), border_radius=4)  # la vareuse
+    for i in range(8):
+        surf.fill(bk if i % 2 else wh, (x - 8 + i * 2, top + 1, 2, 19))
+    jump = int(math.sin(t * 0.2) * 2)
+    pygame.draw.line(surf, k, (x + 7, top + 5), (x + 13, top - 7 - jump), 6)  # un bras leve : allez !
+    pygame.draw.line(surf, SKIN, (x + 7, top + 5), (x + 13, top - 7 - jump), 4)
+    hx, hy = (x - 17, top + 4) if not given else (x - 12, top + 15)
+    pygame.draw.line(surf, k, (x - 6, top + 6), (hx, hy), 6)  # l'autre tend la biere
+    pygame.draw.line(surf, SKIN, (x - 6, top + 6), (hx, hy), 4)
+    pygame.draw.circle(surf, k, (x, top - 6), 8)
+    pygame.draw.circle(surf, SKIN, (x, top - 6), 7)
+    pygame.draw.rect(surf, bk, (x - 7, top - 14, 14, 6), border_radius=2)  # le bonnet noir et blanc
+    surf.fill(wh, (x - 7, top - 10, 14, 2))
+    pygame.draw.circle(surf, wh, (x, top - 15), 2)
+    surf.fill(k, (x - 5, top - 7, 2, 2))
+    surf.fill(k, (x, top - 7, 2, 2))
+    surf.fill((226, 90, 70), (x - 8, top - 5, 3, 3))
+    surf.fill((150, 40, 40), (x - 4, top - 2, 5, 2 + (t // 12) % 2))
+    if not given:
+        surf.blit(beer, (hx - 7, hy - 9))
+    return top - 18
 
 
 class RaceStage:
@@ -2638,16 +2814,13 @@ class RaceStage:
         for sp in self.sups:
             sx = int(sp["x"] - cx)
             if -30 < sx < W + 30:
-                gy = int(self.ground(sp["x"]) - cy)
-                surf.blit(g.art.fan, (sx - 6, gy - 16 - 4))
+                head = draw_beer_fan(surf, sx, lambda d, wx=sp["x"]: int(self.ground(wx + d) - cy) + 1, self.t, g.art.beer, sp["taken"])
                 if not sp["taken"]:
-                    pygame.draw.line(surf, SKIN, (sx - 4, gy - 12), (sx - 12, gy - 16), 2)
-                    surf.blit(g.art.beer, (sx - 20, gy - 26 + int(math.sin(self.t * 0.2) * 1)))
                     near = -40 < sp["x"] - self.me.x < 24
                     if near and (self.t // 8) % 2:
-                        g.text(surf, "ESPACE !", g.font_m, sx - 10, gy - 40, (255, 240, 80), center=True)
+                        g.text(surf, "ESPACE !", g.font_m, sx - 10, head - 6, (255, 240, 80), center=True)
                 else:
-                    g.text(surf, "Santé !", g.font_s, sx, gy - 30, (255, 255, 255), center=True)
+                    g.text(surf, "Santé !", g.font_s, sx, head - 4, (255, 255, 255), center=True)
         for r in sorted(self.racers, key=lambda r: r.player):
             self.draw_racer(surf, r)
         for p in self.pops:
@@ -4038,7 +4211,7 @@ CAR_X = 92
 CAR_WHEELS = (-28, 24)         # roue arriere, roue avant
 
 
-def draw_old_car(surf, x, y, t, wheel, torso, bump=0.0, honk=False, wind=1.8):
+def draw_old_car(surf, x, y, t, wheel, torso, bump=0.0, honk=False, wind=1.8, driver=True):
     """Une vieille auto des annees 20 : haut noir, bas zebre, roues a rayons, velo sur le porte-bagages.
     (x, y) = milieu, au sol ; torso = le buste du heros, le meme que dans les autres niveaux."""
     bk, chrome = (24, 24, 28), (205, 205, 212)
@@ -4057,7 +4230,8 @@ def draw_old_car(surf, x, y, t, wheel, torso, bump=0.0, honk=False, wind=1.8):
     surf.fill((110, 62, 30), (px - 4, yb - 40, 8, 3))
     surf.fill((20, 20, 20), (px + 1, yb - 36, 1, 2))
     surf.fill((150, 40, 40), (px + 1, yb - 33, 3, 2 if honk else 1))
-    surf.blit(torso, (x - 7, yb - 42))  # le heros au volant
+    if driver:
+        surf.blit(torso, (x - 7, yb - 42))  # le heros au volant
     pygame.draw.line(surf, bk, (x + 11, yb - 31), (x + 8, yb - 25), 2)  # volant
     # toit et montants noirs
     pygame.draw.rect(surf, bk, (x - 42, yb - 47, 59, 5), border_radius=2)
@@ -4094,7 +4268,8 @@ def draw_old_car(surf, x, y, t, wheel, torso, bump=0.0, honk=False, wind=1.8):
     for k in range(7):  # l'echarpe du supporter sort par sa fenetre
         sx = x - 35 - k * 3
         surf.fill((22, 22, 24) if k % 2 else (245, 245, 245), (sx, int(yb - 32 + math.sin(t * 0.35 - k * 0.7) * k * 0.45), 3, 3))
-    draw_mullet(surf, x - 4, yb - 37, -1, t, wind)  # et le mulet flotte au vent, par-dessus le montant
+    if driver:
+        draw_mullet(surf, x - 4, yb - 37, -1, t, wind)  # et le mulet flotte au vent, par-dessus le montant
 
 
 def draw_cafe(surf, x, base, t, font, small):
@@ -5422,7 +5597,7 @@ def cw(p):
 
 
 CITY_SPOTS = {
-    "friterie": (430, 440), "shops": [(560, 330), (885, 545), (320, 480), (1010, 400)], "garages": [(228, 400), (945, 290), (600, 668)],
+    "friterie": (257, 265), "shops": [(560, 330), (885, 545), (320, 480), (1010, 400)], "garages": [(228, 400), (945, 290), (600, 668)],
     "addr": [("Place Charles II", (635, 242)), ("Gare Centrale", (420, 762)), ("Place du Manège", (605, 130)), ("Parc Astrid", (760, 326)),
              ("Rue de Montigny", (930, 700)), ("Boulevard Tirou", (610, 572)), ("Quai Rimbaud", (330, 680)), ("Rue Neuve", (1080, 565)),
              ("Boulevard Mayence", (1085, 330)), ("Rue Turenne", (455, 207))]}
@@ -5515,9 +5690,19 @@ def make_city(font):
             pygame.draw.circle(mask, (0, 0, 0), (cw(c)[0] / 4, cw(c)[1] / 4), max(1, (r - 10) // 4))
     # la place Charles II : l'hotel de ville, son beffroi, la basilique
     c = cw((635, 215))
-    pygame.draw.circle(img, (196, 186, 164), c, 34)
-    pygame.draw.circle(img, (120, 180, 200), c, 11)
-    pygame.draw.circle(img, (220, 240, 245), c, 5)
+    pygame.draw.circle(img, (150, 144, 132), c, 36)
+    pygame.draw.circle(img, (196, 188, 170), c, 34)
+    for k in range(12):  # les dalles, en etoile autour de l'eau
+        a = k * math.pi / 6
+        pygame.draw.line(img, (170, 162, 146), c, (c[0] + math.cos(a) * 33, c[1] + math.sin(a) * 33))
+    pygame.draw.circle(img, (170, 162, 146), c, 27, 1)
+    pygame.draw.circle(img, (96, 150, 172), c, 22)
+    pygame.draw.circle(img, (132, 186, 204), c, 20)
+    pygame.draw.circle(img, (96, 150, 172), c, 11, 1)
+    for k in range(9):
+        a = k * math.tau / 8
+        x, y = (c[0] + math.cos(a) * 16, c[1] + math.sin(a) * 16) if k < 8 else c
+        pygame.draw.circle(img, (70, 92, 104), (int(x), int(y)), 2)
     pygame.draw.circle(mask, (0, 0, 0), (c[0] / 4, c[1] / 4), 3)
 
     for _n, w, pts in CITY_ROADS:  # les passages pour pietons, pres des carrefours
@@ -5535,7 +5720,7 @@ def make_city(font):
     for pts in ([(110, 800), (300, 762), (420, 780), (640, 816), (640, 866), (320, 858), (200, 836)],
                 [(60, 640), (155, 662), (330, 692), (520, 717), (690, 746), (880, 798), (1040, 886), (1040, 900), (960, 900), (860, 846), (655, 790), (420, 752), (155, 702), (60, 684)]):
         pygame.draw.polygon(occ, (9, 0, 0), [(cw(p)[0] / 4, cw(p)[1] / 4) for p in pts])
-    marks = [((566, 170), 70, 60), ((706, 172), 44, 40), ((455, 590), 84, 76), ((290, 786), 130, 34), ((905, 616), 70, 44), ((370, 335), 90, 44)]
+    marks = [((566, 170), 70, 60), ((706, 172), 44, 40), ((455, 590), 84, 76), ((290, 786), 130, 34), ((905, 616), 70, 44), ((370, 335), 90, 44), ((229, 268), 40, 26)]
     for p, w, h in marks:
         x, y = cw(p)
         pygame.draw.rect(occ, (9, 0, 0), ((x - w / 2) // 4 - 2, (y - h / 2) // 4 - 7, w // 4 + 5, h // 4 + 10))
@@ -5720,6 +5905,21 @@ def make_city(font):
     landmark((290, 786), 130, 34, (214, 204, 182), "Gare Centrale")
     landmark((905, 616), 70, 44, (150, 120, 160), "Théâtre")
     landmark((370, 335), 90, 44, (110, 112, 120), "Parking")
+    # la friterie de Robert, place du Grand Central : une baraque jaune et rouge, avec son auvent et son cornet
+    x, y = (int(v) for v in cw((229, 268)))
+    pygame.draw.rect(img, (76, 76, 82), (x - 14, y - 9, 40, 26))
+    pygame.draw.rect(img, (44, 34, 30), (x - 21, y - 25, 42, 39))
+    img.fill((250, 210, 70), (x - 20, y - 24, 40, 20))
+    img.fill((222, 178, 48), (x - 20, y - 8, 40, 4))
+    img.fill((178, 44, 40), (x - 20, y - 4, 40, 17))
+    img.fill((255, 236, 170), (x - 14, y + 1, 28, 7))
+    for k in range(10):
+        img.fill((250, 250, 246) if k % 2 else (214, 48, 44), (x - 20 + k * 4, y - 4, 4, 5))
+    for k in range(5):  # le cornet geant sur le toit
+        pygame.draw.line(img, (150, 96, 20), (x - 4 + k * 2, y - 17), (x - 7 + k * 3, y - 27 + k % 2 * 2), 3)
+        pygame.draw.line(img, (255, 226, 110), (x - 4 + k * 2, y - 17), (x - 7 + k * 3, y - 27 + k % 2 * 2), 1)
+    pygame.draw.polygon(img, (44, 34, 30), [(x - 8, y - 19), (x + 8, y - 19), (x, y - 6)])
+    pygame.draw.polygon(img, (252, 250, 244), [(x - 6, y - 18), (x + 6, y - 18), (x, y - 8)])
     # le beffroi : la tour et son bulbe, qui depassent des toits
     x, y = cw((566, 170))
     img.fill((120, 112, 92), (x - 40, y - 62, 18, 62))
@@ -5804,6 +6004,10 @@ class CityGame:
              "Police ? Passe au garage peinture : nouvelle couleur, oublié !"]
     TIME = 170 * FPS
     MW = CITY_W // 4
+    COPS = {1: 1, 2: 2, 3: 4}  # voitures de police par nombre d'etoiles
+    DRAG = 0.965
+    SLOW = 1.25
+    CHASE = 2.5
 
     def __init__(self, hub):
         self.g = hub.g
@@ -6038,6 +6242,31 @@ class CityGame:
                         best, bd = b, d
         return best
 
+    def ram_cop(self, o):
+        """La police est lourde : on la bouscule a peine, et on y perd de la vitesse."""
+        c = self.car
+        dx, dy = o["x"] - c["x"], o["y"] - c["y"]
+        d = math.hypot(dx, dy) or 1.0
+        nx, ny = dx / d, dy / d
+        ahead = (math.cos(c["a"]) * nx + math.sin(c["a"]) * ny) * c["v"]
+        if ahead > 1.0 and o.get("ram", -1) < self.t:
+            o["ram"] = self.t + 45
+            self.g.audio.play("hit")
+            for _ in range(8):
+                self.parts.append([(c["x"] + o["x"]) / 2, (c["y"] + o["y"]) / 2, self.rnd.uniform(-1.5, 1.5), self.rnd.uniform(-1.5, 1.5), 16, (255, 220, 110)])
+            side = 1 if math.cos(c["a"]) * ny - math.sin(c["a"]) * nx >= 0 else -1
+            o["kx"] = nx * ahead * 0.5 - math.sin(c["a"]) * side * 0.7
+            o["ky"] = ny * ahead * 0.5 + math.cos(c["a"]) * side * 0.7
+            o["hit"] = 36
+            c["v"] *= 0.6
+        push = max(0.0, 19 - d) * 0.5
+        if self.ground(o["x"] + nx * (push + 6), o["y"] + ny * (push + 6)):
+            o["x"] += nx * push
+            o["y"] += ny * push
+        elif self.car_ok(c["x"] - nx * push, c["y"] - ny * push, c["a"]):
+            c["x"] -= nx * push
+            c["y"] -= ny * push
+
     def knock(self, o, power=1.0):
         """On fonce dans une voiture : elle est repoussee, et nous, on passe."""
         c = self.car
@@ -6151,9 +6380,15 @@ class CityGame:
                 if self.heat >= 3:
                     self.heat = 0
                     self.crime()
-        for o in self.cars + self.parked + self.cops:
+        for o in self.cars + self.parked:
             if math.hypot(o["x"] - c["x"], o["y"] - c["y"]) < 18:
                 self.knock(o, 0.8 if "road" not in o else 1.0)
+        for o in self.cops:
+            d = math.hypot(o["x"] - c["x"], o["y"] - c["y"])
+            if d < 18:
+                self.ram_cop(o)
+            if d < 25 and c["v"] > 0:  # elle colle au pare-chocs et nous freine ; a plusieurs, elle nous bloque
+                c["v"] *= self.DRAG
         if inp.space_pressed and abs(c["v"]) < 1.2:
             for a in (math.pi / 2, -math.pi / 2, math.pi, 0):
                 x, y = c["x"] + math.cos(c["a"] + a) * 14, c["y"] + math.sin(c["a"] + a) * 14
@@ -6302,12 +6537,13 @@ class CityGame:
         if self.flow_t <= 0 or not self.flow:
             self.flow_t = 40
             self.flow = self.make_flow(px, py)
-        if len(self.cops) < self.stars and self.t % 70 == 0 and self.flow:
+        if len(self.cops) < self.COPS[self.stars] and self.t % 60 == 0 and self.flow:
             far = [c for c, d in self.flow.items() if 14 < d < 30 and (abs(c[0] * 16 - px) > 210 or abs(c[1] * 16 - py) > 125)]
             if far:
                 c = self.rnd.choice(far)
                 self.cops.append({"x": c[0] * 16 + 8.0, "y": c[1] * 16 + 8.0, "a": 0.0, "v": 0.0})
         close = False
+        slow = self.foot is not None or abs(self.car["v"]) < self.SLOW
         for i, c in enumerate(self.cops):
             if c.get("hit"):  # la police aussi se laisse bousculer
                 c["hit"] -= 2
@@ -6321,7 +6557,7 @@ class CityGame:
             want = math.atan2(goal[1] - c["y"], goal[0] - c["x"])
             da = (want - c["a"] + math.pi) % (2 * math.pi) - math.pi
             c["a"] += clamp(da, -0.12, 0.12)
-            c["v"] += clamp((2.15 + 0.1 * self.stars) * (0.45 if abs(da) > 0.9 else 1.0) * (0.3 if d < 22 else 1) - c["v"], -0.12, 0.06)
+            c["v"] += clamp((self.CHASE + 0.13 * self.stars) * (0.5 if abs(da) > 0.9 else 1.0) * (0.3 if d < 22 and slow else 1) - c["v"], -0.12, 0.075)
             nx, ny = c["x"] + math.cos(c["a"]) * c["v"], c["y"] + math.sin(c["a"]) * c["v"]
             if self.ground(nx, ny):
                 c["x"], c["y"] = nx, ny
@@ -6331,9 +6567,8 @@ class CityGame:
             for o in self.cops[:i]:
                 if math.hypot(o["x"] - c["x"], o["y"] - c["y"]) < 18:
                     c["v"] *= 0.8
-            close = close or d < 27
+            close = close or d < 28
         self.cops = [c for c in self.cops if c["x"] > -9000]
-        slow = self.foot is not None or abs(self.car["v"]) < 1.1
         self.busted = clamp(self.busted + (1 if close and slow else -1), 0, 100)
         if self.busted >= 70:
             self.busted = self.stars = self.heat = 0
@@ -6346,6 +6581,30 @@ class CityGame:
             g.audio.play("wrong")
 
     # ------------------------------------------ dessin
+    def draw_jets(self, surf, ox, oy):
+        """Les jets d'eau de la place Charles II : huit jets en couronne et un grand au milieu."""
+        cx, cy = cw((635, 215))
+        cx, cy = cx - ox, cy - oy
+        if not (-60 < cx < W + 60 and -20 < cy < H + 80):
+            return
+        t = self.t
+        order = sorted((math.sin(k * math.tau / 8) * 16, math.cos(k * math.tau / 8) * 16, k) for k in range(8))
+        jets = [j for j in order if j[0] < -1] + [(0.0, 0.0, 8)] + [j for j in order if j[0] >= -1]
+        for dy, dx, k in jets:
+            x, y = int(cx + dx), int(cy + dy)
+            h = int(30 + 6 * math.sin(t * 0.07)) if k == 8 else int(15 + 7 * math.sin(t * 0.06 + k * math.pi / 2))
+            r = 3 + int(t * 0.2 + k * 2) % 5  # les ronds dans l'eau
+            pygame.draw.ellipse(surf, (214, 236, 244), (x - r, y - r // 2, 2 * r, r), 1)
+            w = 3 if k == 8 else 2
+            surf.fill((168, 212, 232), (x - w // 2 - 1, y - h, w + 2, h))
+            surf.fill((244, 252, 255), (x - w // 2, y - h, w, h))
+            for q in range(7 if k == 8 else 4):  # l'eau qui retombe de chaque cote
+                u = (t * 0.035 + q / (7.0 if k == 8 else 4.0) + k * 0.13) % 1.0
+                for sd in (-1, 1):
+                    sx = x + sd * u * (13 if k == 8 else 6)
+                    sy = y - h - math.sin(u * math.pi) * 3 + u * u * h
+                    surf.fill((236, 248, 255) if q % 2 else (186, 222, 238), (int(sx), int(sy), 2, 2))
+
     def draw(self, surf):
         g = self.g
         px, py = self.pos()
@@ -6433,6 +6692,11 @@ class CityGame:
             if self.rob:
                 surf.fill((30, 26, 30), (x - 16, y - 24, 32, 5))
                 surf.fill((255, 170, 80), (x - 15, y - 23, int(30 * self.rob / 80.0), 3))
+        self.draw_jets(surf, ox, oy)
+        if self.busted > 6 and not self.freeze:  # ils sont en train de nous coincer
+            x, y = int(self.pos()[0] - ox), int(self.pos()[1] - oy)
+            surf.fill((24, 22, 30), (x - 21, y - 31, 42, 6))
+            surf.fill((255, 70, 70) if (self.t // 6) % 2 else (80, 150, 255), (x - 20, y - 30, int(40 * min(1.0, self.busted / 70.0)), 4))
         for p in self.parts:
             surf.fill(p[5], (int(p[0] - ox), int(p[1] - oy), 2, 2))
         # la fleche vers l'objectif
@@ -6653,25 +6917,6 @@ def make_crowd(kind, frame):
 def make_street_prop(kind, k):
     """Les bords de la piste : maisons de briques, lampadaires, supporters."""
     rnd = random.Random(k)
-    if kind == "house":
-        s = pygame.Surface((70, 92), pygame.SRCALPHA)
-        c = [(150, 72, 52), (132, 62, 46), (165, 92, 62), (145, 100, 75)][k % 4]
-        pygame.draw.polygon(s, (72, 78, 92), [(0, 22), (8, 4), (62, 4), (70, 22)])
-        s.fill((100, 60, 50), (50, 0, 8, 12))
-        s.fill(c, (0, 22, 70, 70))
-        for y in range(25, 92, 4):
-            pygame.draw.line(s, tuple(int(v * 0.82) for v in c), (0, y), (70, y))
-        for x in (7, 28, 49):
-            for y in (28, 58):
-                if y == 58 and x == 28:
-                    s.fill((60, 44, 40), (27, 58, 16, 34))
-                    continue
-                s.fill((232, 228, 214), (x - 1, y - 1, 16, 19))
-                s.fill((250, 220, 130) if rnd.random() < 0.4 else (58, 70, 88), (x + 1, y + 1, 12, 15))
-        if k % 3 == 0:
-            s.fill((200, 40, 45), (4, 50, 62, 7))
-            s.fill((250, 220, 90), (12, 52, 46, 3))
-        return s
     if kind == "lamp":
         s = pygame.Surface((24, 80), pygame.SRCALPHA)
         s.fill((60, 64, 72), (10, 8, 3, 72))
@@ -6700,6 +6945,44 @@ def make_street_prop(kind, k):
     return s
 
 
+def make_facade(k):
+    """Deux maisons mitoyennes vues bien de face (128x104) : le jeu les plaque ensuite le long de la route."""
+    rnd = random.Random(700 + k)
+    s = pygame.Surface((128, 104))
+    walls = [(128, 126, 126), (112, 92, 86), (142, 138, 132), (100, 102, 110), (124, 84, 74), (150, 146, 140), (108, 106, 108), (118, 98, 90)]
+    for h in range(2):
+        x, c = h * 64, walls[(k * 2 + h * 3) % 8]
+        dark, light = tuple(int(v * 0.84) for v in c), tuple(min(255, int(v * 1.22)) for v in c)
+        s.fill((70, 74, 84), (x, 0, 64, 20))  # les ardoises
+        for y in (4, 9, 14):
+            s.fill((58, 62, 72), (x, y, 64, 1))
+        if (k + h) % 2:  # une lucarne
+            s.fill((176, 174, 170), (x + 24, 4, 15, 14))
+            s.fill((58, 66, 80), (x + 26, 6, 11, 11))
+        s.fill(c, (x, 20, 64, 84))
+        for y in range(23, 104, 4):
+            s.fill(dark, (x, y, 64, 1))
+        s.fill(light, (x, 19, 64, 3))
+        s.fill(light, (x, 60, 64, 2))
+        for wx in (6, 25, 44):  # l'etage
+            s.fill((206, 204, 198), (x + wx - 1, 28, 16, 27))
+            s.fill((232, 208, 140) if rnd.random() < 0.22 else (56, 64, 78), (x + wx + 1, 30, 12, 22))
+            s.fill((206, 204, 198), (x + wx + 6, 30, 2, 22))
+        if (k + h) % 3 == 0:  # un magasin
+            s.fill([(120, 46, 44), (52, 74, 104), (62, 88, 72)][k % 3], (x + 3, 64, 58, 8))
+            s.fill((186, 190, 192), (x + 5, 73, 36, 26))
+            s.fill((96, 108, 120), (x + 7, 75, 32, 22))
+        else:
+            for wx in (6, 25):
+                s.fill((206, 204, 198), (x + wx - 1, 68, 16, 23))
+                s.fill((232, 208, 140) if rnd.random() < 0.22 else (56, 64, 78), (x + wx + 1, 70, 12, 19))
+        s.fill((206, 204, 198), (x + 44, 68, 15, 36))
+        s.fill([(74, 50, 44), (48, 58, 74), (60, 66, 60), (84, 80, 78)][(k + h) % 4], (x + 46, 70, 11, 34))
+        s.fill((84, 84, 88), (x, 99, 44, 5))
+        s.fill(tuple(int(v * 0.6) for v in c), (x, 20, 1, 84))
+    return s
+
+
 class KartGame:
     """Course de karts dans les rues de Charleroi : trois tours, des bieres et des canettes de CARA."""
     title = "CAROLO KART"
@@ -6720,10 +7003,7 @@ class KartGame:
         self.N = len(self.curve)
         self.props = {}
         for i in range(self.N):
-            if i % 4 == 0:
-                self.props.setdefault(i, []).append(("house", rnd.randrange(8), -1))
-                self.props.setdefault(i, []).append(("house", rnd.randrange(8), 1))
-            elif i % 10 == 5:
+            if i % 10 == 5:
                 self.props.setdefault(i, []).append(("lamp", 0, -1 if i % 20 == 5 else 1))
             if i % 5 == 3:  # le public, tout le long du parcours
                 side = 1 if i % 2 else -1
@@ -6732,6 +7012,8 @@ class KartGame:
                 if i % 15 == 3:
                     self.props[i].append(("gille" if who != "gille" else "fan", 0, -side))
         self.props[self.N // 2 + 1] = [("tower", 0, 1)]
+        # les maisons, des deux cotes : (facade, hauteur), une toutes les quatre longueurs de route
+        self.houses = {(i, sd): (rnd.randrange(8), rnd.choice((150, 165, 182, 200))) for i in range(0, self.N, 4) for sd in (-1, 1)}
         self.crates = {}
         for i in (44, 118, 190, 262, 330):
             for x in (-0.55, 0.0, 0.55):
@@ -6740,7 +7022,18 @@ class KartGame:
         if not hasattr(art, "karts"):
             art.karts = {n: make_kart(n) for n in KART_COLS}
             art.cans = {"verte": make_can((60, 150, 70)), "rouge": make_can((205, 45, 45))}
-            art.props = {("house", k): make_street_prop("house", k) for k in range(8)}
+            art.facades = []
+            for k in range(8):  # quatre versions, de plus en plus noyees dans la brume grise
+                full = make_facade(k)
+                art.facades.append([])
+                for n in range(4):
+                    img = pygame.transform.smoothscale(full, (128 >> (n // 2), 104)) if n > 1 else full.copy()
+                    fog = pygame.Surface(img.get_size())
+                    fog.fill((168, 172, 178))
+                    fog.set_alpha(n * 34)
+                    img.blit(fog, (0, 0))
+                    art.facades[k].append(img)
+            art.props = {}
             for k in ("lamp", "tower"):
                 art.props[(k, 0)] = make_street_prop(k, 0)
             for k in ("gille", "fan", "thomas"):
@@ -6915,14 +7208,15 @@ class KartGame:
     def draw(self, surf):
         g = self.g
         me, art = self.me, g.art
-        surf.fill((120, 176, 226))
-        surf.fill((166, 206, 236), (0, 58, W, 30))
+        surf.fill((142, 148, 158))  # un ciel bien gris
+        surf.fill((158, 163, 171), (0, 40, W, 22))
+        surf.fill((176, 180, 186), (0, 62, W, 26))
         turn = sum(self.curve[: int(me["z"]) % self.N]) * 90
         for k in range(-1, 5):  # terrils et cheminees au loin
             x = int(k * 130 - turn % 130)
-            pygame.draw.polygon(surf, (92, 104, 96), [(x, 86), (x + 46, 50), (x + 60, 52), (x + 104, 86)])
-            surf.fill((120, 100, 98), (x + 108, 56, 6, 30))
-            surf.fill((120, 100, 98), (x + 118, 62, 5, 24))
+            pygame.draw.polygon(surf, (112, 116, 120), [(x, 86), (x + 46, 50), (x + 60, 52), (x + 104, 86)])
+            surf.fill((122, 116, 118), (x + 108, 56, 6, 30))
+            surf.fill((122, 116, 118), (x + 118, 62, 5, 24))
         base = int(me["z"])
         frac = me["z"] - base
         rows = []
@@ -6935,7 +7229,7 @@ class KartGame:
                 x += dx
             p = 1.0 / max(0.9, dz)
             rows.append((base + n, CX + (x - me["x"]) * self.F_X * p * 0.5, self.F_X * p * 0.5, self.HOR + self.F_Y * p, p))
-        surf.fill((116, 132, 84), (0, self.HOR, W, H - self.HOR))
+        surf.fill((120, 120, 122), (0, self.HOR, W, H - self.HOR))
         n0 = rows[0]
         rows.insert(0, (n0[0] - 1, CX - me["x"] * self.F_X * 0.5 / 1.9, self.F_X * 0.5 / 1.9, H + 6, 1 / 1.9))
         for (i, x1, w1, y1, _p1), (_i2, x2, w2, y2, _p2) in reversed(list(zip(rows, rows[1:]))):
@@ -6943,7 +7237,7 @@ class KartGame:
                 continue
             y1, y2 = math.ceil(y1), math.floor(y2)
             band = (i // 3) % 2
-            pygame.draw.polygon(surf, (178, 174, 162) if band else (160, 156, 144), [(x1 - w1 * 1.5, y1), (x1 + w1 * 1.5, y1), (x2 + w2 * 1.5, y2), (x2 - w2 * 1.5, y2)])
+            pygame.draw.polygon(surf, (158, 158, 158) if band else (146, 146, 148), [(x1 - w1 * 1.5, y1), (x1 + w1 * 1.5, y1), (x2 + w2 * 1.5, y2), (x2 - w2 * 1.5, y2)])
             pygame.draw.polygon(surf, (246, 246, 244) if band else (26, 26, 30), [(x1 - w1 * 1.09, y1), (x1 + w1 * 1.09, y1), (x2 + w2 * 1.09, y2), (x2 - w2 * 1.09, y2)])
             road = (90, 90, 98) if band else (84, 84, 92)
             if i % self.N < 2:
@@ -6981,14 +7275,19 @@ class KartGame:
         things = []
         for i, _x, _w, _y, _p in rows[1:]:
             for kind, k, side in self.props.get(i % self.N, ()):
-                off = {"house": 2.25, "lamp": 1.25, "tower": 2.6}.get(kind, 1.42)
-                size = {"house": 2.5, "lamp": 1.7, "tower": 3.2, "gille": 1.25}.get(kind, 1.15)
+                off = {"lamp": 1.25, "tower": 2.6}.get(kind, 1.42)
+                size = {"lamp": 1.7, "tower": 3.2, "gille": 1.25}.get(kind, 1.15)
                 if kind in ("gille", "fan", "thomas"):  # le public saute et danse
                     k = (self.t // 14 + i) % 2
                 things.append((i, art.props[(kind, k)], side * off, size, 0))
             for x in (-0.55, 0.0, 0.55):
                 if self.crates.get((i % self.N, x), 10 ** 9) <= self.t:
                     things.append((i, "crate", x, 1.0, 3 + math.sin(self.t * 0.12 + i) * 3))
+        for n in range(-6, 58):  # les maisons : un pan de facade par longueur de route
+            for side in (-1, 1):
+                things.append((base + n + 0.99, "wall", side, n, 0))
+                if (base + n) % self.N % 4 == 0:
+                    things.append((base + n + 0.01, "gable", side, n, 0))
         for s in self.shots:
             things.append((s["z"], art.cans[s["kind"]], s["x"], 0.9, 2))
         for s in self.slicks:
@@ -6999,8 +7298,66 @@ class KartGame:
                 if r["spin"]:
                     img = pygame.transform.rotate(img, r["spin"] * 24)
                 things.append((r["z"], img, r["x"], 1.0, 0))
+        def edge(n, u, side, off=1.62):
+            """Un point du pied des facades : x a l'ecran et inverse de la distance."""
+            dz = n + u - frac + self.ME
+            c0 = (rows[n + 1][1] - CX) / rows[n + 1][2] if n > 0 else -me["x"]
+            c1 = (rows[n + 2][1] - CX) / rows[n + 2][2] if n >= 0 and n + 2 < len(rows) else c0
+            p = 1.0 / dz
+            return CX + (c0 + (c1 - c0) * u + side * off) * self.F_X * 0.5 * p, p
+
+        def wall(n, side):
+            i = (base + n) % self.N
+            tex, high = self.houses[(i // 4 * 4, side)]
+            near = max(0.0, 0.14 - self.ME + frac - n)  # ce qui est deja derriere la camera ne se dessine pas
+            if near >= 1:
+                return
+            xa, pa = edge(n, near, side)
+            xb, pb = edge(n, 1.0, side)
+            if (xa - xb) * side <= 0:  # dans un virage, on ne voit que le dos de la maison
+                return
+            img = art.facades[tex][min(3, max(0, n) // 9)]
+            tw, th = img.get_size()
+            ua, ub = (i % 4 + near) / 4.0, (i % 4 + 1) / 4.0
+            lo, hi = max(0, int(min(xa, xb))), min(W, int(math.ceil(max(xa, xb))))
+            step = 1 if n > 14 else 2
+            for x in range(lo, hi, step):
+                v = clamp((x + step * 0.5 - xa) / (xb - xa), 0.0, 1.0)
+                p = pa + (pb - pa) * v
+                u = (ua * pa + (ub * pb - ua * pa) * v) / p
+                if side < 0:
+                    u = 1 - u  # les deux trottoirs se font face
+                h = int(high * p * self.ME)
+                y = int(self.HOR + self.F_Y * p) + 1
+                if h > 260:  # tout pres : on n'agrandit que le morceau visible a l'ecran
+                    a = int(max(0, h - y) * th / h)
+                    b = min(th, int((h - y + H) * th / h) + 1)
+                    if b > a:
+                        y0, y1 = y - h + a * h // th, y - h + b * h // th
+                        surf.blit(pygame.transform.scale(img.subsurface((min(tw - 1, int(u * tw)), a, 1, b - a)), (step, y1 - y0)), (x, y0))
+                elif h > 1:
+                    surf.blit(pygame.transform.scale(img.subsurface((min(tw - 1, int(u * tw)), 0, 1, th)), (step, h)), (x, y - h))
+
+        def gable(n, side):
+            """Le mur de cote, quand la maison depasse de sa voisine."""
+            if n - frac + self.ME < 0.75:
+                return
+            x, p = edge(n, 0.0, side)
+            x2, _p = edge(n, 0.0, side, 4.2)
+            _tex, high = self.houses[((base + n) % self.N, side)]
+            h, y = high * p * self.ME, self.HOR + self.F_Y * p + 1
+            f = 1 - min(1.0, max(0, n) / 40.0)
+            c = tuple(int(166 + (v - 166) * (0.35 + 0.65 * f)) for v in ((94, 92, 94) if (base + n) % 8 else (104, 90, 86)))
+            m = x + (x2 - x) * 0.3
+            pygame.draw.polygon(surf, c, [(x, y), (x, y - h * 0.81), (m, y - h), (x2, y - h), (x2, y)])
+            if n < 24:
+                pygame.draw.lines(surf, tuple(int(v * 0.75) for v in c), False, [(x, y), (x, y - h * 0.81), (m, y - h), (x2, y - h)])
         for z, img, lx, size, lift in sorted(things, key=lambda o: -o[0]):
-            if img == "crate" or img == "slick":
+            if img == "wall":
+                wall(size, lx)
+            elif img == "gable":
+                gable(size, lx)
+            elif img == "crate" or img == "slick":
                 q = place(z, lx)
                 if not q:
                     continue
@@ -7082,7 +7439,7 @@ class KartGame:
 class HockeyGame:
     """Un air hockey a la gloire du Sporting, de la Belgique et de la biere."""
     title = "CAROLO HOCKEY"
-    helps = ["La capsule glisse sur la table : premier à 3 buts !", "Flèches : bouger ta raquette, côté gauche",
+    helps = ["La capsule glisse sur la table : premier à 3 buts !", "Bouge ta raquette avec la SOURIS, côté gauche.",
              "Fonce dans la capsule pour frapper fort."]
     X0, Y0, X1, Y1 = 16, 32, 368, 206
     GOAL_H = 38
@@ -7101,6 +7458,7 @@ class HockeyGame:
         self.end = 0
         self.table = self.make_table()
         self.aim = 0.0
+        self.last, self.by_mouse = None, False
 
     def make_table(self):
         s = pygame.Surface((W, H))
@@ -7167,9 +7525,19 @@ class HockeyGame:
             self.end += 1
             return (500 + 100 * (self.WIN - self.score[1]) if self.score[0] >= self.WIN else 80 * self.score[0]) if self.end > 130 else None
         m, a, k = self.me, self.ai, self.puck
-        for i, w in ((2, int(inp.right) - int(inp.left)), (3, int(inp.down) - int(inp.up))):
-            m[i] += clamp(w * 3.6 - m[i], -0.55, 0.55)
+        if inp.mouse and self.last and math.hypot(inp.mouse[0] - self.last[0], inp.mouse[1] - self.last[1]) > 0.5:
+            self.by_mouse = True
+        self.last = inp.mouse
+        if inp.left or inp.right or inp.up or inp.down:  # les fleches depannent, s'il n'y a pas de souris
+            self.by_mouse = False
         ox, oy = m[0], m[1]
+        if self.by_mouse and inp.mouse:  # la raquette suit le pointeur, sans se teleporter
+            dx, dy = clamp(inp.mouse[0], self.X0 + 14, CX - 16) - m[0], clamp(inp.mouse[1], self.Y0 + 14, self.Y1 - 14) - m[1]
+            k2 = min(1.0, 9.0 / max(0.01, math.hypot(dx, dy)))
+            m[2], m[3] = dx * k2, dy * k2
+        else:
+            for i, w in ((2, int(inp.right) - int(inp.left)), (3, int(inp.down) - int(inp.up))):
+                m[i] += clamp(w * 3.6 - m[i], -0.55, 0.55)
         m[0] = clamp(m[0] + m[2], self.X0 + 14, CX - 16)
         m[1] = clamp(m[1] + m[3], self.Y0 + 14, self.Y1 - 14)
         m[2], m[3] = m[0] - ox, m[1] - oy
@@ -7528,6 +7896,26 @@ def make_junk(kind):
     return s
 
 
+def make_fish_basket(kinds):
+    """Le panier d'osier (48x50) avec les poissons vraiment peches qui depassent."""
+    s = pygame.Surface((48, 50), pygame.SRCALPHA)
+    order = sorted(range(len(kinds)), key=lambda i: -FISHES[kinds[i]][2])
+    for r, i in enumerate(order):
+        x = 24 + (0 if r == 0 else (-1) ** r * (4 + (r * 5) % 13))
+        f = pygame.transform.rotate(make_fish(kinds[i]), 90 + (24 - x) * 2.4 + (r % 3 - 1) * 8)
+        y = 34 - f.get_height() // 2 + r * 2
+        s.blit(f, f.get_rect(center=(x, max(f.get_height() // 2, y))))
+    k, straw, light = (64, 40, 22), (176, 124, 66), (214, 164, 96)
+    pygame.draw.polygon(s, k, [(1, 31), (47, 31), (42, 50), (6, 50)])
+    for r in range(4):  # l'osier tresse
+        for c in range(7):
+            x = 5 + r + c * (39 - r * 2) // 7
+            s.fill(light if (r + c) % 2 else straw, (x, 34 + r * 4, 5, 3))
+    pygame.draw.rect(s, k, (0, 29, 48, 5), border_radius=2)
+    pygame.draw.rect(s, light, (1, 30, 46, 3), border_radius=1)
+    return s
+
+
 class FishStage(StageBase):
     name = "Niveau 12 - La pêche dans la Sambre"
     tips = ["Après une nuit pareille, rien ne vaut un peu de pêche !",
@@ -7535,6 +7923,8 @@ class FishStage(StageBase):
             "Évite les brols ! Il faut 10 kg, et les poissons sont comptés."]
     GOAL = 10.0
     BOTTOM = 640
+    BX = 25  # le panier, a cote du pecheur
+    CAR = 236  # la voiture garee, a la fin
     TOP = 96  # surface de l'eau quand la camera est en haut
 
     def __init__(self, game):
@@ -7546,6 +7936,9 @@ class FishStage(StageBase):
         self.catch = None
         self.cam = 0.0
         self.end = 0
+        self.fly_fish = []  # les poissons en l'air, de l'hamecon au panier
+        self.inbox = []
+        self.basket = make_fish_basket([])
         self.rnd = random.Random()
         self.fishes, self.junk = [], []
         for kind in ["gardon"] * 4 + ["perche"] * 4 + ["brème"] * 3 + ["carpe"] * 2 + ["silure"]:  # 19,5 kg en tout, et rien ne revient
@@ -7570,12 +7963,28 @@ class FishStage(StageBase):
             if f["x"] < 24 or f["x"] > W - 6:
                 f["d"] = -f["d"]
                 f["x"] = clamp(f["x"], 24, W - 6)
+        for q in self.fly_fish:
+            q[3] += 1
+            if q[3] >= 34:  # plouf, dans le panier !
+                self.inbox.append(q[0])
+                self.basket = make_fish_basket(self.inbox)
+                g.audio.play("block")
+                self.spray(self.BX, self.TOP - self.cam - 44, (200, 226, 236), 8, 1.6)
+        self.fly_fish = [q for q in self.fly_fish if q[3] < 34]
         if self.over:
             self.over -= 1
             return "dead" if self.over == 0 else None
         if self.end:
             self.end += 1
-            return "clear" if self.end > 150 else None
+            self.cam *= 0.85
+            if self.end == 80:
+                g.fish_basket = list(self.inbox)  # c'est ce panier-la qui voyagera au niveau suivant
+            elif self.end == 218:
+                g.audio.play("block")
+                self.spray(self.CAR - 13, 128, (214, 164, 96), 12, 2)
+            elif self.end == 262:
+                g.audio.play("horn")
+            return "clear" if self.end > 330 else None
         if self.phase == "aim":
             self.gauge += 0.022
             self.cam += (0 - self.cam) * 0.2
@@ -7631,6 +8040,7 @@ class FishStage(StageBase):
                     self.kg += kg
                     self.pop(("%s : +%.1f kg !" % (c["kind"].capitalize(), kg)).replace(".", ","), 150, 60, (150, 255, 160), 80)
                     g.add_beer(1)
+                    self.fly_fish.append([c["kind"], self.hx, self.hy + self.TOP - self.cam, 0])
                     if self.kg >= self.GOAL:
                         self.end = 1
                         g.audio.play("crowd")
@@ -7643,7 +8053,58 @@ class FishStage(StageBase):
         self.junk = [j for j in self.junk if j["y"] > -100]
         return None
 
+    def draw_load(self, surf):
+        """La peche est finie : le heros pose le panier sur le toit de la voiture."""
+        g, n = self.g, self.end - 80
+        surf.blit(g.art.sky, (0, 0))
+        for (layer, _f), dy in zip(g.art.layers, (-30, -24, -20)):
+            surf.blit(layer, (-150, dy))
+        surf.fill((158, 152, 136), (0, R_TOP - 5, W, 5))
+        surf.fill((92, 92, 98), (0, R_TOP, W, R_BOT - R_TOP))
+        surf.fill((215, 212, 200), (0, R_TOP + 1, W, 1))
+        surf.fill((118, 140, 76), (0, R_BOT, W, H - R_BOT))
+        for x in range(0, W, 36):
+            surf.fill((228, 224, 205), (x, (R_TOP + R_BOT) // 2 + 14, 18, 2))
+        cx, cy = self.CAR, 172
+        inside = n > 172
+        t = self.t if inside else 0
+        pygame.draw.ellipse(surf, (62, 62, 68), (cx - 46, cy - 4, 84, 8))
+        draw_old_car(surf, cx, cy, t, 0.4, g.art.torso, 0, 182 < n < 200, 0.6, inside)
+        roof = (cx - 13, cy - 45 + (int(math.sin(t * 0.5) * 0.8) if inside else 0))
+        hx = int(min(cx - 82, -30 + n * 1.9))  # il arrive avec le panier a bout de bras
+        walking = hx < cx - 82
+        fy = 178
+        if not inside:
+            key = ("walk", 1) if walking and n % 16 < 8 else ("stand", 1)
+            img = pygame.transform.scale(g.art.player[key], (32, 48))
+            pygame.draw.ellipse(surf, (62, 62, 68), (hx - 14, fy - 4, 28, 7))
+            draw_mullet(surf, hx - 8, fy - 37, -1, self.t, 0.9)
+            surf.blit(img, (hx - 16, fy - 48))
+        hold = (hx + 2, fy - 47 - (int(abs(math.sin(n * 0.2)) * 2) if walking else 0))
+        u = clamp((n - 104) / 34.0, 0.0, 1.0)
+        if u < 1:
+            bx = hold[0] + (roof[0] - hold[0]) * u
+            by = hold[1] + (roof[1] - hold[1]) * u - math.sin(math.pi * u) * 34
+            if not inside and u == 0:  # les deux bras leves
+                for sd in (-8, 8):
+                    pygame.draw.line(surf, (30, 22, 20), (hx + sd, fy - 28), (hx + sd * 2, int(by) - 6), 5)
+                    pygame.draw.line(surf, SKIN, (hx + sd, fy - 28), (hx + sd * 2, int(by) - 6), 3)
+        else:
+            bx, by = roof
+        surf.blit(self.basket, self.basket.get_rect(midbottom=(int(bx), int(by))))
+        if u >= 1:  # les ficelles
+            for dx in (-10, 10):
+                pygame.draw.line(surf, (240, 232, 210), (roof[0] + dx, roof[1] - 20), (roof[0] + dx, roof[1] + 1))
+        surf.fill((18, 24, 22), (0, 0, W, 22))
+        self.draw_hud(surf)
+        self.draw_fx(surf)
+        if self.live() and n > 140:
+            g.text(surf, "Le panier est sur le toit. Direction le marché !", g.font_m, W // 2, 40, (255, 225, 80), center=True)
+
     def draw(self, surf):
+        if self.end > 80:
+            self.draw_load(surf)
+            return
         g = self.g
         cam = int(self.cam)
         wy = self.TOP - cam  # la surface de l'eau
@@ -7712,17 +8173,15 @@ class FishStage(StageBase):
                 if k > 84:
                     surf.fill((150, 190, 170), (k + int(math.sin(self.t * 0.05 + k) * 3), wy, 8, 1))
             img = pygame.transform.scale(g.art.player[("stand", 1)], (32, 48))
-            draw_mullet(surf, 34, wy - 54, -1, self.t, 0.6)
-            surf.blit(img, (26, wy - 64))
-            pygame.draw.rect(surf, (90, 100, 116), (6, wy - 30, 16, 14), border_radius=2)  # le seau
-            for k in range(min(5, int(self.kg / 2) + (1 if self.kg else 0))):
-                pygame.draw.polygon(surf, (178, 190, 196), [(8 + k * 3, wy - 30), (10 + k * 3, wy - 37), (12 + k * 3, wy - 30)])
-        tip = (78, wy - 66)
+            draw_mullet(surf, 48, wy - 54, -1, self.t, 0.6)
+            surf.blit(img, (40, wy - 64))
+            surf.blit(self.basket, self.basket.get_rect(midbottom=(self.BX, wy - 13)))  # le panier, avec la vraie peche
+        tip = (90, wy - 66)
         back = self.phase == "aim"
         if back:
-            tip = (72, wy - 74)
+            tip = (85, wy - 74)
         if wy > -90:
-            pygame.draw.line(surf, (96, 60, 34), (52, wy - 36), tip, 2)
+            pygame.draw.line(surf, (96, 60, 34), (66, wy - 36), tip, 2)
         if self.phase in ("fly", "sink", "reel"):
             x, y = int(self.hx), int(self.hy + wy)
             pygame.draw.line(surf, (222, 228, 220), tip, (x, y - 4))
@@ -7739,6 +8198,10 @@ class FishStage(StageBase):
             pygame.draw.polygon(surf, (255, 235, 90), [(x - 6, wy - 14), (x + 6, wy - 14), (x, wy - 4)])
             if (self.t // 25) % 2:
                 g.text(surf, "ESPACE : lancer ici", g.font_s, W // 2 + 30, 44, (255, 255, 255), center=True)
+        for kind, x0, y0, n in self.fly_fish:  # hop, du bout de la ligne au panier
+            u = n / 34.0
+            im = pygame.transform.rotate(self.img[kind], 80 + u * 200)
+            surf.blit(im, im.get_rect(center=(int(x0 + (self.BX - x0) * u), int(y0 + (wy - 44 - y0) * u - math.sin(math.pi * u) * 26))))
         surf.fill((18, 24, 22), (0, 0, W, 22))
         self.draw_hud(surf)
         surf.fill((50, 60, 56), (170, 8, 100, 7))
@@ -7746,7 +8209,7 @@ class FishStage(StageBase):
         g.text(surf, ("%.1f / %d kg" % (self.kg, self.GOAL)).replace(".", ","), g.font_m, 278, 4, (170, 255, 180))
         self.draw_fx(surf)
         if self.end and self.live():
-            g.text(surf, "10 kg ! Direction le marché !", g.font_m, W // 2, 108, (255, 225, 80), center=True)
+            g.text(surf, "10 kg ! Le panier est plein !", g.font_m, W // 2, 108, (255, 225, 80), center=True)
         elif self.over:
             g.text(surf, "Plus d'hameçons..." if self.hearts <= 0 else "Plus assez de poissons...", g.font_b, W // 2, 104, (255, 110, 100), center=True)
 
@@ -7816,31 +8279,11 @@ class MarketRoadStage(DriveStage):
         if self.inv and (self.inv // 5) % 2 and not self.over:
             return
         if not hasattr(self, "basket"):
-            self.basket = self.make_basket()
+            self.basket = make_fish_basket(getattr(self.g, "fish_basket", None) or ["silure", "carpe", "brème", "perche", "gardon", "perche"])
         hop = int(self.bump) + (int(math.sin(self.t * 0.5) * 0.8) if self.speed > 0.2 else 0)
         sway = math.sin(self.t * 0.23) * min(1.5, self.speed * 0.4)
         img = pygame.transform.rotate(self.basket, sway)
         surf.blit(img, img.get_rect(midbottom=(CAR_X - 13, int(self.y) - 44 - hop)))
-
-    @staticmethod
-    def make_basket():
-        """Un grand panier d'osier plein de poissons, ficele sur le toit."""
-        s = pygame.Surface((76, 50), pygame.SRCALPHA)
-        for kind, x, y, a in (("silure", 40, 22, 14), ("carpe", 20, 24, 62), ("brème", 56, 24, 118), ("perche", 34, 18, 78), ("carpe", 46, 20, 100),
-                              ("gardon", 12, 26, 40), ("perche", 64, 27, 140), ("brème", 28, 26, 25), ("gardon", 52, 29, 160)):
-            f = pygame.transform.rotate(make_fish(kind), a)
-            s.blit(f, f.get_rect(center=(x, y)))
-        k, straw, light = (64, 40, 22), (176, 124, 66), (214, 164, 96)
-        pygame.draw.polygon(s, k, [(2, 29), (74, 29), (68, 49), (8, 49)])
-        for r in range(4):  # l'osier tresse
-            for c in range(12):
-                x = 6 + r * 2 + c * (64 - r * 4) // 12
-                s.fill(light if (r + c) % 2 else straw, (x, 32 + r * 4, 5, 3))
-        pygame.draw.rect(s, k, (0, 27, 76, 5), border_radius=2)
-        pygame.draw.rect(s, light, (1, 28, 74, 3), border_radius=1)
-        for x in (22, 52):  # les ficelles
-            pygame.draw.line(s, (240, 232, 210), (x, 28), (x, 49))
-        return s
 
     def draw_goal(self, surf, x):
         draw_market_gate(surf, x, 130, self.t, self.g.font_sign, self.g.font_s)
@@ -9846,7 +10289,8 @@ def make_futsal_player(team, look, frame, keeper):
 class FutsalStage(StageBase):
     name = "Niveau 19 - Le mini-foot en salle"
     tips = ["Match contre l'équipe de la police ! Gagne-le.", "Flèches : courir    ESPACE : passe    X : tir (ou tacle)",
-            "Le ballon rebondit sur les murs. Égalité : but en or !"]
+            "Tacler le gardien : CARTON ROUGE, et un joueur en moins !",
+            "Égalité à la fin : but en or !"]
     TIME = 100 * 60
 
     def __init__(self, game):
@@ -9859,12 +10303,14 @@ class FutsalStage(StageBase):
         self.goal_t = 0
         self.scorer = 0
         self.flash = ""
+        self.red, self.red_t = None, 0  # le joueur expulse qui quitte le terrain
+        self.reds = 0
         self.sprites = {}
         self.players = []
         for team in (0, 1):
             for i in range(5):
                 self.players.append({"team": team, "i": i, "look": 9 if team == 0 and i == 4 else i, "x": 0.0, "y": 0.0, "face": 1 - 2 * team,
-                                     "run": 0.0, "stun": 0, "slide": 0, "cool": 0, "dx": 1.0 - 2 * team, "dy": 0.0, "sx": 0.0, "sy": 0.0, "moved": False})
+                                     "run": 0.0, "stun": 0, "slide": 0, "cool": 0, "dx": 1.0 - 2 * team, "dy": 0.0, "sx": 0.0, "sy": 0.0, "moved": False, "out": False})
         self.crowd = [(x, self.rnd.randrange(4), self.rnd.randrange(60)) for x in range(-10, F_LEN + 60, 11)]
         self.kickoff(0)
         self.cam = self.cam_goal()
@@ -9880,20 +10326,36 @@ class FutsalStage(StageBase):
     def kickoff(self, team):
         for p in self.players:
             hx, hy = self.home(p)
-            if p["i"] == 4:
+            if p is self.mates(p["team"])[-1]:
                 hx = F_LEN / 2 + (-9 if p["team"] == 0 else 9) * (1 if p["team"] == team else 4)
             elif p["i"]:
                 hx = min(hx, F_LEN / 2 - 40) if p["team"] == 0 else max(hx, F_LEN / 2 + 40)
             p.update(x=hx, y=hy, stun=0, slide=0, cool=0, face=1 - 2 * p["team"], dx=1.0 - 2 * p["team"], dy=0.0)
         self.b = {"x": F_LEN / 2.0, "y": F_WID / 2.0, "z": 0.0, "vx": 0.0, "vy": 0.0, "vz": 0.0}
-        self.owner = self.players[4 + 5 * team]
-        self.me = self.players[4]
+        self.owner = self.mates(team)[-1]
+        self.me = self.mates(0)[-1]
         self.target = None
         self.count = 80
         self.hold = 0
 
     def mates(self, team):
-        return self.players[5 * team:5 * team + 5]
+        return [p for p in self.players[5 * team:5 * team + 5] if not p["out"]]
+
+    def on_field(self):
+        return [p for p in self.players if not p["out"]]
+
+    def red_card(self, p):
+        """Tacler le gardien : carton rouge direct, il ne rejouera plus du match."""
+        self.red, self.red_t = p, 170
+        self.foul = (p["x"], p["y"])
+        self.reds += 1
+        p["slide"] = p["stun"] = 0
+        k = self.players[5]
+        self.owner, self.hold, self.target = k, 0, None
+        k["cool"], k["stun"] = 60, 0
+        self.b.update(x=k["x"], y=k["y"], z=0.0, vx=0.0, vy=0.0, vz=0.0)
+        self.g.audio.play("bell")
+        self.g.audio.play("wrong")
 
     def cam_goal(self):
         return clamp(self.b["x"] + F_X0 - W / 2, 0, F_LEN + 2 * F_X0 - W)
@@ -9922,6 +10384,9 @@ class FutsalStage(StageBase):
                     v -= 0.6
             if v > bs:
                 best, bs = q, v
+        if best is None:  # plus personne a qui la donner
+            self.shoot(p, 0)
+            return
         lead = 10 * (1 - 2 * p["team"])
         ex, ey = best["x"] + lead - self.b["x"], best["y"] - self.b["y"]
         d = max(1.0, math.hypot(ex, ey))
@@ -9985,6 +10450,21 @@ class FutsalStage(StageBase):
                 else:
                     self.kickoff(1 - self.scorer)
             return None
+        if self.red_t:  # le jeu s'arrete : l'expulse sort par le bas
+            self.red_t -= 1
+            p = self.red
+            if self.red_t < 110:
+                p["y"] += 1.6
+                p["run"] += 0.2
+                p["moved"] = True
+            if self.red_t == 0:
+                p["out"] = True
+                self.red = None
+                if len(self.mates(0)) < 2:  # il ne reste que notre gardien
+                    self.finish(True)
+                    return None
+                self.me = self.near(0, self.b["x"], self.b["y"])
+            return None
         if self.count:
             self.count -= 1
             if self.count == 0:
@@ -10002,15 +10482,19 @@ class FutsalStage(StageBase):
             p["cool"] = max(0, p["cool"] - 1)
             p["stun"] = max(0, p["stun"] - 1)
         self.play_me(inp)
-        for p in self.players:
+        if self.red_t:
+            return None
+        for p in self.on_field():
             if p is not self.me and not p["stun"]:
                 self.play_ai(p)
         self.play_ball()
         self.fight()
         return None
 
-    def finish(self):
+    def finish(self, forfait=False):
         self.end = 1
+        if forfait:
+            self.score[1] = max(self.score[1], self.score[0] + 1)
         win = self.score[0] > self.score[1]
         self.g.audio.play("bell")
         self.g.audio.play("crowd" if win else "die")
@@ -10031,6 +10515,10 @@ class FutsalStage(StageBase):
         if me["slide"]:
             me["slide"] -= 1
             self.move(me, me["sx"], me["sy"], 3.0)
+            k = self.players[5]
+            if math.hypot(k["x"] - me["x"], k["y"] - me["y"]) < 11:
+                self.red_card(me)
+                return
             if me["slide"] == 0 and self.owner is not me:
                 me["stun"] = 14
             return
@@ -10157,7 +10645,7 @@ class FutsalStage(StageBase):
             b["x"] = clamp(b["x"], 0, F_LEN)
             b["vx"] *= -0.75
             g.audio.play("block")
-        for p in sorted(self.players, key=lambda q: math.hypot(q["x"] - b["x"], q["y"] - b["y"])):
+        for p in sorted(self.on_field(), key=lambda q: math.hypot(q["x"] - b["x"], q["y"] - b["y"])):
             d = math.hypot(p["x"] - b["x"], p["y"] - b["y"])
             if d > 9:
                 break
@@ -10258,7 +10746,7 @@ class FutsalStage(StageBase):
         self.draw_goal(surf, False)
         self.draw_goal(surf, True)
         b = self.b
-        items = [(p["y"], 0, p) for p in self.players] + [(b["y"] + 0.5, 1, None)]
+        items = [(p["y"], 0, p) for p in self.on_field()] + [(b["y"] + 0.5, 1, None)]
         for _y, kind, p in sorted(items, key=lambda i: (i[0], i[1])):
             if kind:
                 x, y = int(b["x"] + ox), int(b["y"] + F_Y0)
@@ -10293,6 +10781,9 @@ class FutsalStage(StageBase):
             surf.fill(col, (x, 3, w, 14))
             img = g.font_s.render(lab, False, (20, 20, 26) if x == 104 else (255, 255, 255))
             surf.blit(img, img.get_rect(center=(x + w // 2, 11)))
+        for q in range(self.reds):  # nos cartons rouges, sous le nom de l'equipe
+            pygame.draw.rect(surf, (24, 22, 26), (105 + q * 9, 19, 8, 11))
+            surf.fill((228, 40, 44), (106 + q * 9, 20, 6, 9))
         g.text(surf, "%d - %d" % tuple(self.score), g.font_m, 192, 10, (255, 230, 90), center=True)
         sec = max(0, self.left // 60)
         g.text(surf, "BUT EN OR" if self.gold else "%d:%02d" % (sec // 60, sec % 60), g.font_s, 292, 6, (255, 110, 90) if sec < 15 else (255, 255, 255))
@@ -10300,13 +10791,37 @@ class FutsalStage(StageBase):
         pygame.draw.rect(surf, (30, 60, 44), (rx, ry, 80, 16))
         pygame.draw.rect(surf, (220, 226, 220), (rx, ry, 80, 16), 1)
         surf.fill((220, 226, 220), (rx + 40, ry, 1, 16))
-        for p in self.players:
+        for p in self.on_field():
             surf.fill((255, 240, 90) if p is self.me else (250, 250, 250) if p["team"] == 0 else (110, 160, 255), (rx + 1 + int(p["x"] / F_LEN * 76), ry + 1 + int(p["y"] / F_WID * 12), 2, 2))
         surf.fill((255, 90, 60), (rx + 1 + int(clamp(b["x"] / F_LEN, 0, 1) * 76), ry + 1 + int(b["y"] / F_WID * 12), 2, 2))
         mine = self.owner is self.me
         g.text(surf, "ESPACE : passe" if mine else "ESPACE : changer", g.font_s, 8, H - 13, (255, 255, 255))
         g.text(surf, "X : tir" if mine else "X : tacle", g.font_s, W - 60, H - 13, (255, 255, 255))
         self.draw_fx(surf)
+        if self.red_t and self.live():  # l'arbitre brandit le carton
+            x, y = int(self.foul[0] + ox), int(self.foul[1] + F_Y0)
+            up = min(1.0, (170 - self.red_t) / 14.0)
+            ax, ay = int(clamp(x - 26, 20, W - 40)), min(H - 24, y)
+            if self.red_t > 60:
+                pygame.draw.ellipse(surf, (160, 114, 66), (ax - 8, ay - 3, 16, 6))
+                for dx in (-4, 2):
+                    surf.fill((24, 22, 26), (ax + dx, ay - 12, 4, 12))
+                pygame.draw.rect(surf, (24, 22, 26), (ax - 7, ay - 27, 14, 16), border_radius=3)
+                pygame.draw.rect(surf, (236, 220, 70), (ax - 6, ay - 26, 12, 14), border_radius=2)
+                pygame.draw.circle(surf, (24, 22, 26), (ax, ay - 32), 6)
+                pygame.draw.circle(surf, SKIN, (ax, ay - 32), 5)
+                surf.fill((60, 40, 26), (ax - 5, ay - 38, 10, 4))
+                hy = ay - 28 - int(20 * up)
+                pygame.draw.line(surf, (24, 22, 26), (ax + 5, ay - 23), (ax + 9, hy), 5)
+                pygame.draw.line(surf, SKIN, (ax + 5, ay - 23), (ax + 9, hy), 3)
+                pygame.draw.rect(surf, (24, 22, 26), (ax + 4, hy - 15, 12, 16))
+                surf.fill((228, 40, 44), (ax + 5, hy - 14, 10, 14))
+            surf.fill((18, 18, 24), (0, 21, W, 36))
+            surf.fill((228, 40, 44), (0, 21, W, 1))
+            surf.fill((228, 40, 44), (0, 56, W, 1))
+            g.text(surf, "CARTON ROUGE !", g.font_m, W // 2, 31, (255, 80, 70), center=True)
+            n = len(self.mates(0)) - 1
+            g.text(surf, "On ne tacle pas le gardien ! Vous n'êtes plus que %d." % n, g.font_s, W // 2, 47, (255, 255, 255), center=True)
         if self.goal_t:
             g.text(surf, self.flash, g.font_b, W // 2, 96, (255, 225, 80) if self.scorer == 0 else (150, 190, 255), center=True)
         elif self.count and self.live():
@@ -10333,7 +10848,7 @@ class FutsalStage(StageBase):
         elif self.target is not me:
             dx, dy = b["x"] - me["x"], b["y"] - me["y"]
             inp.left, inp.right, inp.up, inp.down = dx < -3, dx > 3, dy < -3, dy > 3
-            inp.attack_pressed = bool(self.owner) and math.hypot(dx, dy) < 28 and self.t % 30 == 0
+            inp.attack_pressed = bool(self.owner) and self.owner["i"] > 0 and math.hypot(dx, dy) < 28 and self.t % 30 == 0
 
 
 NEW_STAGES = {"bar": BarStage, "path": PathStage, "arcade": ArcadeStage, "fish": FishStage, "road2": MarketRoadStage, "market": MarketStage, "house": HouseStage,
@@ -10352,6 +10867,7 @@ class Input:
         self.digit = 0
         self.typed = []
         self.text = []  # saisie libre (niveau 17)
+        self.mouse = None  # le pointeur, en pixels du jeu
 
 
 LEVEL_KINDS = ["plat", "lanes", "race", "plat", "plat", "fries", "binche", "derby", "drive",
@@ -11285,6 +11801,10 @@ class Game:
             inp.up = inp.up or ay < -0.4 or hat[1] > 0
             inp.down = inp.down or ay > 0.4 or hat[1] < 0
             inp.jump_held = inp.jump_held or (self.joy.get_numbuttons() > 0 and self.joy.get_button(0))
+        ww, wh = self.window.get_size()
+        sc = min(ww / W, wh / H)
+        mx, my = pygame.mouse.get_pos()
+        inp.mouse = ((mx - (ww - W * sc) / 2) / sc, (my - (wh - H * sc) / 2) / sc)
         writing = self.writing()
         composed = writing and any(ev.type == pygame.TEXTINPUT for ev in events)
         self.composed = getattr(self, "composed", False) or composed
@@ -11467,6 +11987,13 @@ def bot_input(g, f):
     elif g.kind == "lanes":
         st = g.stage
         cur = int(round(st.lx))
+        zg = st.LENGTH - st.dist
+        if zg < 420:  # le gardien : on l'attire d'un cote, puis on change de voie
+            want = 0 if zg > 200 else 1 if st.kx > 0.6 else 2
+            if zg <= 200 and abs(want - st.kx) < 0.7:
+                want = max((0, 1, 2), key=lambda L: abs(L - st.kx) - 0.1 * abs(L - st.lane))
+            inp.left_pressed, inp.right_pressed = want < st.lane, want > st.lane
+            return inp
         bad = {0: 9e9, 1: 9e9, 2: 9e9}
         for o in st.objs:
             z = o["at"] - st.dist
@@ -11954,6 +12481,64 @@ def selftest_checks():
         g.update(inp)
     fast = g.stage.speed
     assert fast > 4 and g.stage.words >= 3 and g.stage.hearts == 3, (fast, g.stage.words)
+    # le stade : foncer sur le gardien coute un coeur et repousse, le contourner marque
+    for lane, scored in ((1, False), (0, True)):
+        g.load_level(1)
+        g.state = "play"
+        st = g.stage
+        st.next_row, st.dist, st.kx = 1e9, st.LENGTH - 90.0, 1.0
+        st.lane, st.lx = lane, float(lane)
+        for _ in range(20):
+            g.update(Input())
+        assert bool(st.goal) == scored and st.hearts == (3 if scored else 2) and bool(st.back) != scored, (lane, st.goal, st.hearts)
+    # le hockey : la raquette suit la souris, mais reste dans son camp
+    hk = HockeyGame(ArcadeStage(g))
+    for k in range(40):
+        inp = Input()
+        inp.mouse = (300.0, 60.0 + (k < 2) * 5)
+        hk.update(inp)
+    assert abs(hk.me[0] - (CX - 16)) < 1 and abs(hk.me[1] - 60) < 1, hk.me
+    # CVV 6 : une voiture de police percutee recule peu et nous ralentit
+    cg = CityGame(ArcadeStage(g))
+    cg.car["v"] = 3.0
+    cop = {"x": cg.car["x"] + math.cos(cg.car["a"]) * 15, "y": cg.car["y"] + math.sin(cg.car["a"]) * 15, "a": 0.0, "v": 0.0}
+    cg.ram_cop(cop)
+    assert cg.car["v"] < 2 and cop["hit"] < 60, (cg.car["v"], cop)
+    # la peche : le poisson remonte finit dans le panier, puis au niveau suivant
+    g.load_level(LEVEL_KINDS.index("fish"))
+    g.state = "play"
+    st = g.stage
+    st.catch, st.phase, st.hy, st.hx, st.kg = {"kind": "carpe"}, "reel", -18.0, 90.0, 9.0
+    for _ in range(90):
+        g.update(Input())
+    assert st.inbox == ["carpe"] and g.fish_basket == ["carpe"] and st.end, (st.inbox, st.end)
+    # le mini-foot : tacler le gardien = un joueur de moins jusqu'a la fin, meme apres un engagement
+    g.load_level(LEVEL_KINDS.index("futsal"))
+    g.state = "play"
+    st = g.stage
+    st.count = 0
+    for n in range(4):
+        st.count = st.goal_t = 0
+        kp = st.players[5]
+        st.owner, st.target, kp["cool"] = kp, None, 0
+        st.hold = 0
+        st.b.update(x=kp["x"], y=kp["y"], vx=0.0, vy=0.0)
+        q = st.me = st.mates(0)[-1]
+        q.update(x=kp["x"] - 22, y=kp["y"], stun=0, slide=0)
+        inp = Input()
+        inp.attack_pressed = True
+        g.update(inp)
+        for _ in range(12):
+            g.update(Input())
+        assert st.reds == n + 1 and st.red is q, (n, st.reds)
+        for _ in range(175):
+            g.update(Input())
+            g.draw()
+        assert q["out"] and len(st.mates(0)) == 4 - n, n
+        if n < 3:
+            st.kickoff(0)
+            assert len(st.mates(0)) == 4 - n and st.me in st.mates(0)
+    assert st.end and st.score[1] > st.score[0], st.score
     # le mini-foot : la passe change de joueur, un ballon au fond compte
     g.load_level(LEVEL_KINDS.index("futsal"))
     g.state = "play"
