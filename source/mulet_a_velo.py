@@ -283,6 +283,12 @@ class Audio:
             else:
                 for name, samples in generate_samples().items():
                     self.sounds[name] = self._make(samples)
+            voices = os.path.join(os.path.dirname(sons_dir or ""), "voix")  # les phrases enregistrees au dictaphone
+            if os.path.isdir(voices):
+                for fn in os.listdir(voices):
+                    if fn.endswith(".wav"):
+                        self.sounds["voix_" + fn[:-4]] = pygame.mixer.Sound(os.path.join(voices, fn))
+                        self.sounds["voix_" + fn[:-4]].set_volume(0.75)
             self.music = self.sounds.pop("music", None)
         except Exception as exc:  # pas de son = pas grave
             print("Audio desactive :", exc)
@@ -305,6 +311,15 @@ class Audio:
     def play(self, name):
         if self.ok and not self.muted and name in self.sounds:
             self.sounds[name].play()
+
+    def speak(self, name):
+        """Une phrase dite a voix haute ; renvoie sa duree en images (60 par seconde)."""
+        for k, snd in self.sounds.items():
+            if k.startswith("voix_"):
+                snd.stop()
+        self.play("voix_" + name)
+        snd = self.sounds.get("voix_" + name)
+        return int(snd.get_length() * FPS) if snd else 70
 
     def start_music(self):
         if self.ok and self.music:
@@ -5725,7 +5740,8 @@ class CityGame:
     """CVV 6 - Charleroi Vol de Voiture : vue du ciel, livraisons de frites, et la police aux fesses."""
     title = "CVV 6"
     helps = ["Livre les frites de Robert aux bonnes adresses : suis la flèche !",
-             "Flèches : la voiture va où tu pointes     ESPACE : monter / descendre",
+             "HAUT : gaz     BAS : frein     GAUCHE / DROITE : volant",
+             "X : klaxon (ils détalent !)     ESPACE : monter / descendre",
              "Plus de bière ? Va à pied cambrioler un magasin de nuit...",
              "Police ? Passe au garage peinture : nouvelle couleur, oublié !"]
     TIME = 170 * FPS
@@ -5761,6 +5777,7 @@ class CityGame:
         self.cars = []
         lines = [i for i, r in enumerate(CITY_ROADS) if r[1] >= 26]
         self.stains = []
+        self.steer, self.honk = 0.0, 0
         for k in range(8):
             i = lines[(k * 5 + 1) % len(lines)]
             self.cars.append({"road": i, "seg": 0, "u": self.rnd.random(), "dir": 1 if k % 2 else -1, "v": 0.6 + 0.06 * (k % 5), "wait": 0, "hit": 0, "kx": 0.0, "ky": 0.0,
@@ -5914,6 +5931,36 @@ class CityGame:
                         self.parts.append([px, py, math.cos(a) * 1.5, math.sin(a) * 1.5, 26, self.rnd.choice([(245, 245, 245), (30, 30, 34), (240, 140, 50)])])
         return None
 
+    def klaxon(self):
+        """TUUUT ! Les passants prennent peur et partent en courant."""
+        c = self.car
+        self.honk = 30
+        self.g.audio.play("horn")
+        near = [p for p in self.peds if p["st"] == "walk" and math.hypot(p["x"] - c["x"], p["y"] - c["y"]) < 135]
+        for p in near:
+            p["run"] = self.rnd.randint(130, 200)
+            p["a"] = math.atan2(p["y"] - c["y"], p["x"] - c["x"])
+        if near:
+            self.pop(self.rnd.choice(["Aaaah !", "Au secours !", "Il est fou, lui !", "Sauve qui peut !"]), (255, 220, 190), 45)
+
+    def flee(self, p):
+        """Il court sur le trottoir, le plus loin possible de la voiture."""
+        c = self.car
+        p["run"] -= 1
+        away = math.atan2(p["y"] - c["y"], p["x"] - c["x"])
+        best, top = None, -9.0
+        for k in range(16):
+            a = p["a"] + k * math.pi / 8
+            u, v = math.cos(a), math.sin(a)
+            if self.ground(p["x"] + u * 6, p["y"] + v * 6) == 200 and self.ground(p["x"] + u * 1.7, p["y"] + v * 1.7) == 200:
+                score = math.cos(a - away) + 0.9 * math.cos(a - p["a"])
+                if score > top:
+                    best, top = a, score
+        if best is not None:
+            p["a"] = best
+            p["x"] += math.cos(best) * 1.7
+            p["y"] += math.sin(best) * 1.7
+
     def road_axis(self, x, y, want):
         """L'axe de la rue la plus proche du cap voulu, parmi celles ou l'on roule (ou None)."""
         art = self.g.art
@@ -5967,21 +6014,33 @@ class CityGame:
 
     def update_car(self, inp):
         g, c = self.g, self.car
-        # la voiture va la ou pointe la fleche, et s'aligne toute seule sur la rue
-        dx, dy = int(inp.right) - int(inp.left), int(inp.down) - int(inp.up)
-        gas = (dx or dy) and self.fuel > 0
-        turn = 0.0
-        if dx or dy:
-            want = math.atan2(dy, dx)
-            if self.t % 3 == 0 or want != getattr(self, "want", None):
-                self.want, self.axis = want, self.road_axis(c["x"], c["y"], want)
-            da = ((want if self.axis is None else self.axis) - c["a"] + math.pi) % (2 * math.pi) - math.pi
-            turn = clamp(da, -0.085, 0.085) * (0.65 + 0.35 * min(1.0, abs(c["v"]) / 1.2))
-            limit = 2.7 if self.ground(c["x"], c["y"]) >= 200 else 1.6
-            goal = limit * max(0.22, math.cos(da)) if gas else 0.0
-            c["v"] += clamp(goal - c["v"], -0.13, 0.075)
+        # HAUT : gaz, BAS : frein et marche arriere, GAUCHE / DROITE : volant.
+        # Des qu'on lache le volant, la voiture se remet toute seule dans l'axe de la rue.
+        gas = inp.up and self.fuel > 0
+        side = int(inp.right) - int(inp.left)
+        self.steer += clamp(side - self.steer, -0.22, 0.22)
+        limit = 3.0 if self.ground(c["x"], c["y"]) >= 200 else 1.6
+        if side:
+            limit *= 0.78  # il ralentit un peu dans les virages
+        if gas:
+            c["v"] += clamp(limit - c["v"], -0.08, 0.075)
+        elif inp.down and self.fuel > 0:
+            c["v"] = max(-1.5, c["v"] - (0.16 if c["v"] > 0 else 0.07))
         else:
-            c["v"] *= 0.94
+            c["v"] *= 0.965
+        grip = clamp(c["v"] / 1.1, -1, 1)
+        if (gas or inp.down) and abs(grip) < 0.5:  # presque a l'arret : on braque quand meme
+            grip = 0.5 if gas else -0.5
+        turn = self.steer * 0.056 * grip
+        if not side and c["v"] > 0.5:
+            axis = self.road_axis(c["x"], c["y"], c["a"])
+            if axis is not None:
+                da = (axis - c["a"] + math.pi) % (2 * math.pi) - math.pi
+                turn += clamp(da * 0.12, -0.035, 0.035) * min(1.0, c["v"] / 1.5)
+        if self.honk:
+            self.honk -= 1
+        if inp.attack_pressed and self.honk < 12:  # TUUUT !
+            self.klaxon()
         c["a"] += turn
         ca, sa = math.cos(c["a"]), math.sin(c["a"])
         for d, e in ((11, 0), (-11, 0), (8, 5), (8, -5), (-8, 5), (-8, -5)):
@@ -6157,6 +6216,9 @@ class CityGame:
             if p["st"] == "flat":
                 p["n"] -= 1
                 continue
+            if p.get("run"):
+                self.flee(p)
+                continue
             for da in (0, 0.25, -0.25, 0.5, -0.5, 0.8, -0.8, 1.2, -1.2, 1.7, -1.7, 2.3, -2.3, math.pi):  # il suit le trottoir
                 a = p["a"] + da * p["side"]
                 c, s = math.cos(a), math.sin(a)
@@ -6276,13 +6338,23 @@ class CityGame:
                     p["img"] = make_flat_ped(p["look"], p["a"])
                 surf.blit(p["img"], p["img"].get_rect(center=(x, y)))
             else:
-                img = make_top_ped(p["look"] % len(PED_LOOKS), ((self.t + p["ph"]) // 8) % 4, int(round(p["a"] / (math.pi / 8))) % 16)
+                img = make_top_ped(p["look"] % len(PED_LOOKS), ((self.t + p["ph"]) // (3 if p.get("run") else 8)) % 4, int(round(p["a"] / (math.pi / 8))) % 16)
                 surf.blit(img, img.get_rect(center=(x, y)))
+                if p.get("run"):  # la frousse
+                    surf.fill((30, 26, 28), (x - 2, y - 19, 4, 10))
+                    surf.fill((255, 226, 80), (x - 1, y - 18, 2, 5))
+                    surf.fill((255, 226, 80), (x - 1, y - 12, 2, 2))
         for o in self.parked:
             top(o["kind"], o)
         for o in self.cars:
             top(o["kind"], o)
         top(self.car["kind"], self.car)
+        if self.honk > 8:  # les ondes du klaxon
+            c = self.car
+            for k in range(3):
+                r = 16 + k * 7 + (30 - self.honk) // 2
+                q = [(c["x"] - ox + math.cos(c["a"] + b * 0.14) * r, c["y"] - oy + math.sin(c["a"] + b * 0.14) * r) for b in range(-4, 5)]
+                pygame.draw.lines(surf, (255, 240, 170), False, q, 2)
         for c in self.cops:
             top("police", c)
             x, y = int(c["x"] - ox), int(c["y"] - oy)
@@ -6388,8 +6460,13 @@ class CityGame:
                 self.back, self.side, self.slow = 30, self.rnd.uniform(-2, 2), 0
             self.back -= 1
             a += self.side
-        inp.right, inp.left = math.cos(a) > 0.38, math.cos(a) < -0.38
-        inp.down, inp.up = math.sin(a) > 0.38, math.sin(a) < -0.38
+        d = (a - self.car["a"] + math.pi) % (2 * math.pi) - math.pi
+        v = self.car["v"]
+        inp.right, inp.left = d > 0.12, d < -0.12
+        inp.up, inp.down = v < (3.0 if abs(d) < 0.5 else 1.1), v > (3.6 if abs(d) < 0.5 else 1.7)
+        if getattr(self, "back", 0) > 0:
+            inp.up, inp.down = False, True
+        inp.attack_pressed = self.t % 90 == 0
 
 
 # ------------------------------------------------------------------ borne 2 : Carolo Kart
@@ -7794,9 +7871,10 @@ MARKET_FISH = [("Gardon", "gardon", 3), ("Perche", "perche", 5), ("Brème", "br�
 
 class MarketStage(StageBase):
     name = "Niveau 14 - Le marché"
-    tips = ["Au micro ! Crie : « Il est beau mon poisson ! » pour attirer",
-            "les clients, puis dis le prix : « 5 euros s'il vous plaît »,",
-            "et enfin : « Merci, au revoir ! »   (ou au clavier : ESPACE, 1 à 4)"]
+    tips = ["ESPACE : crier « Il est beau mon poisson ! » (3 fois)",
+            "1, 2, 3 ou 4 : annoncer le prix du poisson demandé",
+            "Puis ESPACE : dire merci !   (au micro, ça marche aussi)"]
+    PRICES = {3: "3 euros, s'il vous plaît !", 5: "C'est 5 euros !", 6: "6 euros pour les poissons !", 9: "9 euros, petit sac gratuit !"}
     GOAL = 6
 
     def __init__(self, game):
@@ -7823,15 +7901,16 @@ class MarketStage(StageBase):
             self.voice.stop()
             self.voice = None
 
-    def say(self, text):
-        self.hero_say, self.hero_t = text, 70
+    def say(self, text, voice):
+        """Le heros parle pour de vrai ; pendant ce temps, on n'ecoute pas le micro (il s'entendrait)."""
+        n = self.g.audio.speak(voice)
+        self.hero_say, self.hero_t = text, n + 10
+        self.deaf = n + 20
 
     # --------------------------------- ce que dit le joueur, au micro ou au clavier
     def do_cry(self, n=1):
         self.cry = min(3.0, self.cry + n)
-        self.say("Il est beau mon poisson !")
-        if self.voice is None or self.voice.state() != "ecoute":  # au micro, pas de bruit : il s'entendrait lui-meme
-            self.g.audio.play("horn" if self.t % 2 else "key")
+        self.say("Il est beau mon poisson !", "cri")
         if self.cry > 2.4:  # trois cris, meme espaces
             self.cry = 0.0
             self.phase = "come"
@@ -7841,17 +7920,16 @@ class MarketStage(StageBase):
     def do_price(self, euros):
         g = self.g
         name, _k, price = MARKET_FISH[self.client["fish"]]
-        self.say("%d euros, s'il vous plaît !" % euros)
+        self.say(self.PRICES.get(euros, "%d euros, s'il vous plaît !" % euros), "prix%d" % euros)
         if euros == price:
             self.phase = "bye"
-            self.wait = 9 * FPS
-            g.audio.play("bell")
+            self.wait = 9 * FPS + self.hero_t
         else:
             self.fail("%d euros pour %s ? Au revoir !" % (euros, "une " + name.lower() if name != "Gardon" else "un gardon"))
 
     def do_bye(self):
         g = self.g
-        self.say("Merci, au revoir !")
+        self.say("Merci et à bientôt, cher client !", "merci")
         self.sold += 1
         self.euros += MARKET_FISH[self.client["fish"]][2]
         g.add_beer(2)
@@ -7876,7 +7954,7 @@ class MarketStage(StageBase):
         said = self.voice.bursts()
         meter = self.voice.state() == "ecoute"
         if self.phase != self.was:  # la fin de la phrase precedente ne compte pas
-            self.was, self.deaf, self.wait_say, self.num = self.phase, 30, 0, None
+            self.was, self.deaf, self.wait_say, self.num = self.phase, max(30, self.deaf), 0, None
         if self.deaf:
             self.deaf -= 1
             said = 0
@@ -7924,6 +8002,8 @@ class MarketStage(StageBase):
             self.voice = Voice()
         if self.hero_t:
             self.hero_t -= 1
+        if g.audio.ok and g.audio.music and not g.audio.muted:  # la musique baisse quand il parle
+            g.audio.music.set_volume(g.audio.level * (0.3 if self.hero_t > 8 else 1.0))
         if self.last_t:
             self.last_t -= 1
         for c in self.crowd:
@@ -7942,11 +8022,8 @@ class MarketStage(StageBase):
         self.listen()
         c = self.client
         if self.phase == "cry":
-            if inp.space_pressed:
+            if inp.space_pressed and self.hero_t < 22:  # il finit sa phrase avant de crier encore
                 self.do_cry()
-            else:
-                if self.voice is None or self.voice.state() != "ecoute":  # au micro, chaque cri reste acquis
-                    self.cry = max(0.0, self.cry - 0.0022)
         elif self.phase == "come":
             c["x"] += clamp(c["to"] - c["x"], -2.2, 2.2)
             if abs(c["x"] - c["to"]) < 1:
@@ -7961,7 +8038,7 @@ class MarketStage(StageBase):
                 self.fail("Bon, j'ai pas toute la journée !")
         elif self.phase == "bye":
             self.wait -= 1
-            if inp.space_pressed:
+            if inp.space_pressed and self.hero_t < 22:
                 self.do_bye()
             elif self.wait <= 0:
                 self.fail("Même pas un merci ?!")
@@ -8087,7 +8164,7 @@ class MarketStage(StageBase):
         g.text(surf, "Vendus : %d/%d" % (self.sold, self.GOAL), g.font_m, 176, 4, (170, 255, 180))
         g.text(surf, "%d €" % self.euros, g.font_m, 318, 4, (255, 225, 90))
         if not self.end and not self.over:
-            todo = {"cry": "« Il est beau mon poisson ! »", "price": "« ... euros, s'il vous plaît »", "bye": "« Merci, au revoir ! »"}.get(self.phase)
+            todo = {"cry": "« Il est beau mon poisson ! »", "price": "« ... euros, s'il vous plaît »", "bye": "« Merci et à bientôt ! »"}.get(self.phase)
             mic = self.voice.state() if self.voice else "clavier"
             if todo:
                 panel = pygame.Surface((158, 52 if mic == "ecoute" else 40), pygame.SRCALPHA)
@@ -8096,8 +8173,8 @@ class MarketStage(StageBase):
                 surf.blit(panel, (px, 26))
                 key = {"cry": "ESPACE", "price": "1, 2, 3 ou 4", "bye": "ESPACE"}[self.phase]
                 g.text(surf, todo, g.font_s, px + 79, 34, (255, 235, 120), center=True)
-                note = {"ecoute": "Crie, je t'écoute !", "demande": "Autorise le micro !", "refuse": "Micro bloqué : "}.get(mic, "Clavier : ")
-                g.text(surf, note if mic in ("ecoute", "demande") else note + key, g.font_s, px + 79, 46, (150, 255, 160) if mic == "ecoute" else (200, 210, 225), center=True)
+                note = {"ecoute": "Crie, je t'écoute !", "demande": "Touche : "}.get(mic, "Touche : ")
+                g.text(surf, "Crie, ou touche : " + key if mic == "ecoute" else note + key, g.font_s, px + 79, 46, (150, 255, 160) if mic == "ecoute" else (200, 210, 225), center=True)
                 if mic == "ecoute":  # le niveau du micro, en direct
                     lv = self.voice.level()
                     for k in range(14):
@@ -8108,7 +8185,7 @@ class MarketStage(StageBase):
                         pygame.draw.circle(surf, (255, 200, 70) if self.cry >= k + 0.5 else (70, 70, 84), (px + 65 + k * 14, 58), 4)
                 else:
                     surf.fill((70, 70, 84), (px + 20, 56, 118, 4))
-                    surf.fill((255, 120, 80) if self.wait < 3 * FPS else (120, 220, 130), (px + 20, 56, int(118 * self.wait / ((13 if self.phase == "price" else 9) * FPS)), 4))
+                    surf.fill((255, 120, 80) if self.wait < 3 * FPS else (120, 220, 130), (px + 20, 56, int(118 * min(1.0, self.wait / ((13 if self.phase == "price" else 9) * FPS))), 4))
             if self.last_t and self.last:
                 g.text(surf, "Entendu : " + self.last, g.font_s, 4, H - 11, (220, 225, 235))
         self.draw_fx(surf)
@@ -8378,7 +8455,7 @@ LEVEL_KINDS = ["plat", "lanes", "race", "plat", "plat", "fries", "binche", "derb
 LEVEL_MENU = ["1. Ville-Basse", "2. Le Stade", "3. Les Terrils", "4. Bois du Cazier",
               "5. En route chez Robert", "5 bis. La friterie", "6. Carnaval de Binche", "7. La foire", "8. La route du café",
               "9. Le bar", "10. Le bon chemin", "11. Bd Tirou Arcade", "12. La pêche", "13. En route pour le marché",
-              "14. Le marché (au micro)", "15. La maison"]
+              "14. Le marché", "15. La maison"]
 MENU_ROWS = 8
 
 
@@ -9827,6 +9904,21 @@ def selftest():
         if mk.sold:
             break
     assert mk.sold == 1 and mk.hearts == 3, (mk.sold, mk.hearts, mk.phase)
+    # CVV 6 : le klaxon fait courir les passants, loin de la voiture et sans quitter le trottoir
+    g.load_level(LEVEL_KINDS.index("arcade"))
+    cg = CityGame(g.stage)
+    for f in range(30):
+        cg.update(Input())
+    inp = Input()
+    inp.attack_pressed = True
+    cg.update(inp)
+    runners = [(p, math.hypot(p["x"] - cg.car["x"], p["y"] - cg.car["y"])) for p in cg.peds if p.get("run")]
+    assert runners, "personne n'a peur du klaxon"
+    for f in range(100):
+        cg.update(Input())
+    far = [math.hypot(p["x"] - cg.car["x"], p["y"] - cg.car["y"]) - d for p, d in runners]
+    assert sum(far) / len(far) > 40 and all(cg.ground(p["x"], p["y"]) == 200 for p, _d in runners), far
+    assert not g.audio.ok or all("voix_" + n in g.audio.sounds for n in ("cri", "prix3", "prix5", "prix6", "prix9", "merci")), "voix absentes"
     # CVV 6 : cambrioler un magasin attire la police, repeindre la voiture l'efface
     g.load_level(LEVEL_KINDS.index("arcade"))
     city = CityGame(g.stage)

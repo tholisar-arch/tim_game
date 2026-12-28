@@ -2,6 +2,7 @@
 """Construit la version navigateur (WebAssembly via pygbag) dans web/mulet/build/web."""
 import os
 import shutil
+import time
 import subprocess
 import sys
 
@@ -106,7 +107,7 @@ MIC_JS = r"""
             var v = Math.sqrt(sum / d.length);
             floor = v < floor ? floor * 0.9 + v * 0.1 : Math.min(0.05, floor * 1.004 + 0.00001);
             mic.level = Math.min(1, v * 6);
-            if (v > Math.max(0.02, floor * 2.2)) { loud += 40; quiet = 0; }
+            if (v > Math.max(0.009, floor * 2)) { loud += 40; quiet = 0; }
             else {
                 quiet += 40;
                 if (quiet >= 280) { if (loud >= 320) mic.bursts++; loud = 0; }
@@ -178,13 +179,22 @@ def patch_index(path):
 
 
 if os.path.exists(APP):
-    shutil.rmtree(APP)
+    for k in range(20):  # OneDrive garde parfois un dossier ouvert un instant
+        for d, _s, _f in os.walk(APP):
+            os.chmod(d, 0o777)
+        shutil.rmtree(APP, ignore_errors=True)
+        if not os.path.exists(APP):
+            break
+        time.sleep(0.5)
 os.makedirs(APP)
 shutil.copy(os.path.join(HERE, "mulet_a_velo.py"), os.path.join(APP, "main.py"))
 shutil.copy(os.path.join(HERE, "autocollant.png"), os.path.join(APP, "autocollant.png"))
 shutil.copy(os.path.join(HERE, "icone.png"), os.path.join(APP, "icone.png"))
 print("Generation des sons...")
 mulet_a_velo.export_sounds(os.path.join(APP, "sons"))
+os.makedirs(os.path.join(APP, "voix"))
+for fn in os.listdir(os.path.join(HERE, "voix")):  # copyfile : sans les attributs OneDrive (lecture seule)
+    shutil.copyfile(os.path.join(HERE, "voix", fn), os.path.join(APP, "voix", fn))
 print("Construction pygbag...")
 subprocess.check_call([sys.executable, "-m", "pygbag", "--build", "--disable-sound-format-error",
                        "--title", "Mulet a Velo", APP])

@@ -374,7 +374,7 @@ function show_infobox() {
             var v = Math.sqrt(sum / d.length);
             floor = v < floor ? floor * 0.9 + v * 0.1 : Math.min(0.05, floor * 1.004 + 0.00001);
             mic.level = Math.min(1, v * 6);
-            if (v > Math.max(0.02, floor * 2.2)) { loud += 40; quiet = 0; }
+            if (v > Math.max(0.009, floor * 2)) { loud += 40; quiet = 0; }
             else {
                 quiet += 40;
                 if (quiet >= 280) { if (loud >= 320) mic.bursts++; loud = 0; }
