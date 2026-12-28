@@ -320,6 +320,50 @@ function show_infobox() {
         <small id="splash_msg">Chargement...</small>
     </div>
 
+    <script>
+    (function () {
+        var Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+        var rec = null, wanted = false, queue = [], session = 0, fails = 0;
+        var mic = window.muletMic = {
+            state: Rec ? "pret" : "clavier",
+            take: function () { var out = queue.join("\n"); queue = []; return out; },
+            start: function () {
+                wanted = true; fails = 0; queue = [];
+                if (Rec && mic.state !== "refuse" && !rec) listen();
+            },
+            stop: function () {
+                wanted = false; queue = [];
+                if (rec) { try { rec.abort(); } catch (e) {} }
+            }
+        };
+        function listen() {
+            var id = ++session, r = new Rec();
+            r.lang = "fr-FR"; r.continuous = true; r.interimResults = true;
+            r.onstart = function () { mic.state = "ecoute"; };
+            r.onresult = function (ev) {
+                fails = 0;
+                for (var i = ev.resultIndex; i < ev.results.length; i++)
+                    queue.push(id + "-" + i + "\t" + ev.results[i][0].transcript.replace(/[\t\n]/g, " "));
+            };
+            r.onerror = function (ev) {
+                if (ev.error === "not-allowed" || ev.error === "service-not-allowed") mic.state = "refuse";
+                else if (ev.error !== "no-speech" && ev.error !== "aborted") fails++;
+            };
+            r.onend = function () {
+                rec = null;
+                if (mic.state === "ecoute") mic.state = "pret";
+                if (wanted && mic.state !== "refuse" && fails < 6) setTimeout(function () { if (wanted && !rec) listen(); }, 150 + 500 * fails);
+            };
+            rec = r;
+            try { r.start(); } catch (e) { rec = null; }
+        }
+        if (Rec && navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
+            navigator.mediaDevices.getUserMedia({ audio: true }).then(
+                function (s) { s.getTracks().forEach(function (t) { t.stop(); }); },
+                function (e) { if (e && e.name === "NotAllowedError") mic.state = "refuse"; });
+    })();
+    </script>
+
     <div id="transfer" align=center>
 <!--        <div class="spinner" id='spinner'></div> -->
         <div class="emscripten" id="status">Downloading...</div>
