@@ -4367,7 +4367,7 @@ class DriveStage:
 
 # ================================================================== LA SUITE : outils communs
 class StageBase:
-    """Ce que partagent les niveaux 9 a 15 : textes qui montent, eclats, bandeau du haut."""
+    """Ce que partagent les niveaux 9 a 19 : textes qui montent, eclats, bandeau du haut."""
     name = ""
     tips = []
 
@@ -8434,7 +8434,1699 @@ class HouseStage(StageBase):
             inp.space_pressed = True
 
 
-NEW_STAGES = {"bar": BarStage, "path": PathStage, "arcade": ArcadeStage, "fish": FishStage, "road2": MarketRoadStage, "market": MarketStage, "house": HouseStage}
+# ================================================================== NIVEAU 16 : LA PENDAISON DE CREMAILLERE
+def make_finished_house():
+    """La maison du niveau 15, terminee, de nuit (fenetres dessinees a part)."""
+    s = pygame.Surface((128, 124), pygame.SRCALPHA)
+    for i, (x, y, _w, h) in enumerate(HOUSE):
+        s.blit(make_block(i), (4 + x, 122 - y - h))
+    veil = pygame.Surface(s.get_size(), pygame.SRCALPHA)
+    veil.fill((150, 150, 190, 255))
+    s.blit(veil, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+    s.fill((84, 58, 48), (50, 60, 28, 62))
+    return s
+
+
+GUEST_ITEMS = {"chope": True, "cara": True, "bac": True, "bouteille": False, "verre": False, "pack": False}
+
+
+def make_guest_item(kind):
+    """Ce que l'invite apporte : de la biere (chope, CARA, bac) ou de l'eau (bouteille, verre, pack)."""
+    s = pygame.Surface((26, 26), pygame.SRCALPHA)
+    k, blue, light = (24, 28, 40), (90, 180, 240), (200, 236, 255)
+    if kind == "chope":
+        pygame.draw.rect(s, k, (4, 5, 14, 19), border_radius=2)
+        s.fill((240, 176, 44), (5, 9, 12, 14))
+        s.fill((255, 214, 100), (6, 10, 3, 12))
+        s.fill((255, 252, 240), (4, 3, 14, 7))
+        pygame.draw.rect(s, (235, 238, 245), (17, 9, 6, 10), 2, border_radius=3)
+    elif kind == "cara":
+        s.blit(make_can((205, 45, 45)), (4, 1))
+    elif kind == "bac":
+        for q in range(4):
+            s.fill((70, 40, 20), (3 + q * 6, 3, 3, 8))
+            s.fill((250, 214, 70), (3 + q * 6, 2, 3, 2))
+        pygame.draw.rect(s, k, (0, 9, 26, 15))
+        s.fill((214, 50, 44), (1, 10, 24, 13))
+        s.fill((250, 214, 70), (5, 14, 16, 5))
+    elif kind == "bouteille":
+        pygame.draw.rect(s, k, (6, 6, 13, 19), border_radius=3)
+        pygame.draw.rect(s, blue, (7, 7, 11, 17), border_radius=2)
+        s.fill(light, (9, 8, 2, 15))
+        s.fill((250, 250, 255), (7, 13, 11, 6))
+        s.fill((40, 90, 200), (9, 15, 7, 2))
+        s.fill((40, 90, 200), (9, 1, 7, 4))
+        s.fill(blue, (10, 5, 5, 2))
+    elif kind == "verre":
+        pygame.draw.polygon(s, k, [(4, 4), (20, 4), (17, 24), (7, 24)])
+        pygame.draw.polygon(s, (226, 240, 250), [(6, 5), (18, 5), (16, 22), (8, 22)])
+        pygame.draw.polygon(s, blue, [(6, 10), (18, 10), (16, 22), (8, 22)])
+        s.fill(light, (9, 12, 2, 8))
+    else:
+        for q in range(3):
+            pygame.draw.rect(s, k, (q * 8, 5, 9, 19), border_radius=3)
+            pygame.draw.rect(s, blue, (1 + q * 8, 6, 7, 17), border_radius=2)
+            s.fill((40, 90, 200), (3 + q * 8, 2, 4, 4))
+        s.fill((236, 246, 255), (0, 12, 26, 5))
+    return s
+
+
+class PartyStage(StageBase):
+    name = "Niveau 16 - La crémaillère"
+    tips = ["Ta maison est finie : on fait la fête ! Tu gardes l'entrée.",
+            "De la bière ? ENTRÉE : il peut entrer.",
+            "De l'eau ?!   ESPACE : dehors !      Et vite, ça pousse !"]
+    GOAL = 22
+    DOOR, SPOT = 262, 196
+
+    def __init__(self, game):
+        super().__init__(game)
+        self.rnd = random.Random()
+        self.house = make_finished_house()
+        self.items = {k: make_guest_item(k) for k in GUEST_ITEMS}
+        self.inside = 0
+        self.wait = self.pause = 0
+        self.serie = 0
+        self.gone = []
+        self.end = 0
+        self.fun = 0.0
+        self.last = []
+        self.queue = [self.new_guest(self.SPOT - 60 - k * 34) for k in range(5)]
+        self.stars = [(self.rnd.randrange(W), self.rnd.randrange(24, 90), self.rnd.randrange(60)) for _ in range(40)]
+        game.audio.set_music(0.1)
+
+    def new_guest(self, x):
+        beer = self.rnd.random() < 0.58
+        if self.last[-3:] == [beer] * 3:
+            beer = not beer
+        self.last = self.last[-3:] + [beer]
+        kind = self.rnd.choice([k for k, v in GUEST_ITEMS.items() if v == beer])
+        # plus tard dans la soiree, certains cachent leur boisson dans un sac jusqu'au dernier moment
+        return {"x": float(x), "kind": kind, "look": self.rnd.randrange(12), "bag": self.inside >= 8 and self.rnd.random() < 0.4, "ph": self.rnd.randrange(40)}
+
+    def patience(self):
+        return int(max(58, 150 - self.inside * 4.4))
+
+    def answer(self, ok):
+        """ok : on laisse entrer. Sinon, on degage."""
+        g = self.g
+        p = self.queue.pop(0)
+        beer = GUEST_ITEMS[p["kind"]]
+        self.pops = []
+        self.queue.append(self.new_guest(min(self.queue[-1]["x"] - 34, -20)))
+        p["out"] = "in" if ok else "off"
+        p["y"], p["vx"], p["vy"], p["r"] = 0.0, -4.6, -4.2, 0.0
+        self.gone.append(p)
+        self.pause = 9
+        self.wait = 0
+        if ok == beer:
+            self.serie += 1
+            if ok:
+                self.inside += 1
+                g.add_beer(1)
+                self.pop(self.rnd.choice(["Santé !", "Entre, m'fi !", "Bienvenue !", "Ça c'est un ami !"]), 220, 100, (255, 226, 120), 40)
+                if self.inside >= self.GOAL:
+                    self.end = 1
+                    g.audio.play("crowd")
+            else:
+                g.audio.play("hit")
+                self.pop(self.rnd.choice(["De l'eau ?! Dehors !", "Va boire à la Sambre !", "Pas d'eau ici !", "Allez, ouste !"]), 150, 100, (150, 214, 255), 40)
+        else:
+            self.serie = 0
+            self.hearts -= 1
+            g.audio.play("wrong")
+            if ok:
+                self.fun = max(0.0, self.fun - 0.2)
+                self.inside = max(0, self.inside - 1)
+                self.pop("Il a mis de l'eau dans la bière !", 190, 96, (255, 140, 120), 70)
+            else:
+                self.pop("Mais... il avait de la bière !", 170, 96, (255, 140, 120), 70)
+            if self.hearts <= 0:
+                self.over = 130
+                g.audio.play("die")
+
+    def update(self, inp):
+        g = self.g
+        self.tick()
+        for p in self.gone:
+            if p["out"] == "in":
+                p["x"] += 2.6
+            else:
+                p["x"] += p["vx"]
+                p["y"] += p["vy"]
+                p["vy"] += 0.24
+                p["r"] += 11
+        self.gone = [p for p in self.gone if (p["x"] < self.DOOR + 6 if p["out"] == "in" else p["y"] < 90)]
+        self.fun += clamp(self.inside / float(self.GOAL) - self.fun, -0.01, 0.004)
+        if self.t % 15 == 0:  # la musique monte avec la fete
+            g.audio.set_music(0.1 + 0.9 * (self.fun if not self.over else 0))
+        if self.over:
+            self.over -= 1
+            return "dead" if self.over == 0 else None
+        if self.end:
+            self.end += 1
+            if self.end == 100:
+                g.audio.play("horn")
+            if self.end == 200:
+                g.audio.play("bell")
+            return "clear" if self.end > 330 else None
+        for i, p in enumerate(self.queue):
+            goal = self.SPOT - i * 34
+            p["go"] = p["x"] < goal - 1
+            p["x"] = min(goal, p["x"] + 3.4)
+        if self.pause:
+            self.pause -= 1
+            return None
+        if self.queue[0]["x"] < self.SPOT - 14:
+            return None
+        self.wait += 1
+        if inp.start_pressed:
+            self.answer(True)
+        elif inp.space_pressed:
+            self.answer(False)
+        elif self.wait > self.patience():  # trop lent : il se debrouille tout seul
+            beer = GUEST_ITEMS[self.queue[0]["kind"]]
+            self.answer(not beer)
+            self.pop("Trop lent !", 200, 78, (255, 200, 110), 60)
+        return None
+
+    def draw_guest(self, surf, p, y):
+        x = p["x"]
+        hop = abs(math.sin((self.t + p["ph"]) * 0.3)) * 3 if p.get("go") else math.sin((self.t + p["ph"]) * 0.12) * 1
+        if p.get("out") == "off":
+            s = pygame.Surface((60, 70), pygame.SRCALPHA)
+            MarketStage.person(MarketStage, s, 30, 66, p["look"], 0.95, 0)
+            s = pygame.transform.rotate(s, p["r"])
+            surf.blit(s, s.get_rect(center=(int(x), int(y - 28 + p["y"]))))
+            img = pygame.transform.rotate(self.items[p["kind"]], -p["r"] * 2)
+            surf.blit(img, img.get_rect(center=(int(x + 24), int(y - 40 + p["y"] * 1.3))))
+            return
+        pygame.draw.ellipse(surf, (34, 40, 40), (int(x) - 13, y - 3, 26, 6))
+        MarketStage.person(MarketStage, surf, x, y - hop, p["look"], 0.95, self.t + p["ph"])
+        first = self.queue and p is self.queue[0] and x > self.SPOT - 22
+        if p["bag"] and not first and not p.get("out"):
+            pygame.draw.polygon(surf, (60, 40, 26), [(x + 1, y - 31 - hop), (x + 19, y - 31 - hop), (x + 21, y - 9 - hop), (x - 1, y - 9 - hop)])
+            pygame.draw.polygon(surf, (176, 134, 84), [(x + 2, y - 30 - hop), (x + 18, y - 30 - hop), (x + 20, y - 10 - hop), (x, y - 10 - hop)])
+            self.g.text(surf, "?", self.g.font_m, int(x) + 10, int(y - 20 - hop), (60, 40, 26), center=True)
+        else:
+            surf.blit(self.items[p["kind"]], (int(x) - 2, int(y - 34 - hop)))
+
+    def draw(self, surf):
+        g = self.g
+        beat = abs(math.sin(self.t * math.pi / 28))
+        fun = self.fun
+        for y in range(0, 176, 4):
+            k = y / 176.0
+            surf.fill((int(14 + 34 * k), int(16 + 26 * k), int(44 + 40 * k)), (0, y, W, 4))
+        for x, y, q in self.stars:
+            if (self.t + q) % 90 > 8:
+                surf.fill((220, 224, 255), (x, y, 1, 1))
+        pygame.draw.circle(surf, (244, 240, 214), (44, 48), 11)
+        pygame.draw.circle(surf, (24, 24, 60), (49, 45), 10)
+        for x, h in ((-20, 46), (70, 60), (150, 38)):  # les terrils dans la nuit
+            pygame.draw.polygon(surf, (26, 28, 50), [(x - 50, 176), (x + 40, 176 - h), (x + 130, 176)])
+        if fun > 0.3 and not self.over:  # les projecteurs de la fete
+            beam = pygame.Surface((W, 176), pygame.SRCALPHA)
+            for k in range(3):
+                a = -1.57 + math.sin(self.t * 0.025 + k * 2.1) * 0.8
+                c = [(255, 80, 120), (90, 200, 255), (255, 220, 80)][k]
+                x0 = 300 + k * 18
+                pygame.draw.polygon(beam, c + (int(60 * fun),), [(x0, 80), (x0 + math.cos(a - 0.09) * 260, 80 + math.sin(a - 0.09) * 260), (x0 + math.cos(a + 0.09) * 260, 80 + math.sin(a + 0.09) * 260)])
+            surf.blit(beam, (0, 0))
+        surf.fill((40, 58, 44), (0, 168, W, H))
+        surf.fill((104, 98, 92), (0, 178, 300, 20))
+        for x in range(0, 300, 20):
+            surf.fill((84, 80, 76), (x, 178, 1, 20))
+        # la maison danse : elle s'ecrase et s'etire en rythme
+        k = fun * beat
+        hw, hh = int(128 * (1 + 0.09 * k)), int(124 * (1 - 0.10 * k + 0.05 * fun))
+        ox = int(306 + math.sin(self.t * math.pi / 56) * 5 * fun) - hw // 2
+        oy = 178 - hh
+        surf.blit(pygame.transform.scale(self.house, (hw, hh)), (ox, oy))
+        fx, fy = hw / 128.0, hh / 124.0
+        party = [(255, 90, 130), (100, 210, 255), (255, 224, 90), (140, 255, 140), (210, 130, 255)]
+        for i, (wx, wy, ww, wh) in enumerate(((36, 36, 12, 24), (80, 36, 12, 24), (14, 80, 26, 22), (90, 80, 26, 22))):
+            col = party[(self.t // 28 + i) % 5] if fun > 0.12 else (250, 226, 140)
+            r = pygame.Rect(int(ox + wx * fx), int(oy + wy * fy), int(ww * fx), int(wh * fy))
+            surf.fill(col, r)
+            for q in range(min(4, int(self.inside / 4.0 + 0.8 - i * 0.3)) if self.inside else 0):  # les silhouettes qui dansent
+                sx = r.left + 3 + q * 7
+                if sx < r.right - 3:
+                    j = int(abs(math.sin(self.t * math.pi / 28 + q + i)) * 4)
+                    pygame.draw.circle(surf, (40, 26, 50), (sx, r.bottom - 9 - j), 3)
+                    surf.fill((40, 26, 50), (sx - 3, r.bottom - 6 - j, 6, 6 + j))
+            pygame.draw.rect(surf, (236, 232, 220), r.inflate(2, 2), 1)
+        d = pygame.Rect(int(ox + 50 * fx), int(oy + 74 * fy), int(28 * fx), 178 - int(oy + 74 * fy))
+        surf.fill((70, 44, 32), d)
+        surf.fill(party[(self.t // 28) % 5] if fun > 0.12 else (250, 214, 120), d.inflate(-6, -4).move(0, 2))
+        for k in range(int(fun * 7)):  # les notes de musique
+            a = (self.t * 0.011 + k * 0.37) % 1.0
+            x, y = 306 + math.sin(a * 6 + k * 2) * 40 + (k - 3) * 12, oy + 20 - a * 70
+            c = party[k % 5]
+            pygame.draw.circle(surf, c, (int(x), int(y)), 3)
+            pygame.draw.line(surf, c, (x + 2, y), (x + 2, y - 9), 2)
+            pygame.draw.line(surf, c, (x + 2, y - 9), (x + 7, y - 7), 2)
+        for p in reversed(self.queue):
+            if p["x"] > -30:
+                self.draw_guest(surf, p, 194)
+        # le heros, videur : bras croises devant la porte
+        x, y = 240, 196
+        pygame.draw.ellipse(surf, (34, 40, 40), (x - 15, y - 4, 32, 7))
+        draw_mullet(surf, x + 8, 158, 1, self.t, 0.7)
+        surf.blit(pygame.transform.scale(g.art.player[("stand", -1)], (32, 48)), (x - 14, y - 48))
+        for p in self.gone:
+            self.draw_guest(surf, p, 194)
+        # la sono et le sonometre
+        surf.fill((18, 18, 24), (0, 0, W, 22))
+        self.draw_hud(surf)
+        db = int(48 + 72 * fun + beat * 6 * fun)
+        g.text(surf, "%d dB" % db, g.font_s, 146, 6, (255, 120, 100) if db > 100 else (255, 255, 255))
+        for k in range(20):
+            on = (db - 40) / 86.0 * 20 > k
+            surf.fill((((110, 230, 120) if k < 10 else (255, 210, 70) if k < 15 else (255, 80, 70)) if on else (54, 56, 68)), (184 + k * 6, 7, 5, 8))
+        g.text(surf, "Fête : %d/%d" % (self.inside, self.GOAL), g.font_s, W - 74, 6, (255, 225, 110))
+        if not self.end and not self.over:
+            if self.queue[0]["x"] >= self.SPOT - 14 and not self.pause:
+                left = 1 - self.wait / float(self.patience())
+                surf.fill((30, 30, 40), (self.SPOT - 20, 130, 40, 5))
+                surf.fill((120, 230, 130) if left > 0.4 else (255, 110, 80), (self.SPOT - 19, 131, int(38 * left), 3))
+            g.text(surf, "ENTRÉE : laisser entrer", g.font_s, 12, 203, (255, 226, 120))
+            g.text(surf, "ESPACE : dégager", g.font_s, 160, 203, (150, 214, 255))
+        if self.end > 90:  # la police !
+            blue = (self.t // 8) % 2
+            glow = pygame.Surface((W, H), pygame.SRCALPHA)
+            glow.fill((60, 100, 255, 60) if blue else (255, 60, 60, 40))
+            surf.blit(glow, (0, 0))
+            x = int(max(20, 400 - (self.end - 90) * 5))
+            pygame.draw.rect(surf, (20, 24, 40), (x, 170, 92, 28), border_radius=5)
+            pygame.draw.rect(surf, (240, 242, 248), (x + 2, 172, 88, 22), border_radius=4)
+            pygame.draw.polygon(surf, (20, 24, 40), [(x + 16, 172), (x + 28, 156), (x + 62, 156), (x + 74, 172)])
+            pygame.draw.polygon(surf, (120, 170, 200), [(x + 20, 171), (x + 30, 158), (x + 43, 158), (x + 43, 171)])
+            pygame.draw.polygon(surf, (120, 170, 200), [(x + 46, 171), (x + 46, 158), (x + 60, 158), (x + 69, 171)])
+            surf.fill((40, 90, 210), (x + 2, 180, 88, 7))
+            g.text(surf, "POLICE", g.font_s, x + 46, 184, (255, 255, 255), center=True)
+            surf.fill((90, 140, 255) if blue else (40, 50, 90), (x + 34, 151, 10, 5))
+            surf.fill((255, 80, 80) if not blue else (90, 40, 40), (x + 46, 151, 10, 5))
+            for q in (20, 72):
+                pygame.draw.circle(surf, (24, 24, 28), (x + q, 198), 8)
+                pygame.draw.circle(surf, (150, 152, 160), (x + q, 198), 4)
+        self.draw_fx(surf)
+        if self.over:
+            g.text(surf, "Fête ratée...", g.font_b, W // 2, 70, (255, 110, 100), center=True)
+        elif self.end and self.live():
+            g.text(surf, "TAPAGE NOCTURNE !" if self.end > 150 else "QUELLE FÊTE !", g.font_b, W // 2, 62, (255, 225, 80), center=True)
+            if self.end > 190:
+                g.text(surf, "Tout le monde au poste !", g.font_m, W // 2, 90, (255, 255, 255), center=True)
+
+    def bot(self, inp):
+        if self.wait == 24:
+            beer = GUEST_ITEMS[self.queue[0]["kind"]]
+            inp.start_pressed, inp.space_pressed = beer, not beer
+
+
+# ================================================================== NIVEAU 17 : AU POSTE
+class Dico:
+    """Le correcteur : un vrai dictionnaire francais (Dicollecte, licence libre) et quelques regles de grammaire.
+    Tout se passe dans le jeu, rien n'est envoye sur internet."""
+    ELISIONS = {"l", "d", "j", "m", "t", "s", "c", "n", "qu", "lorsqu", "puisqu", "jusqu", "quoiqu", "presqu"}
+    LETTERS = "aeiouyéèêàâçîïôûùëbcdfghjklmnpqrstvwxz"
+    FLAT = str.maketrans("éèêëàâäîïôöùûüç", "eeeeaaaiioouuuc")
+    COMMON = set("""c'est ça à mais est été était être et police policier fête musique bruit voisin voisins maison monsieur madame désolé désolée
+        excuse excusez pardon promis parce que pourquoi alors avec sans pour dans chez beaucoup trop très bien crémaillère pendaison bière bières invité invités
+        ami amis dansé danser chanté chanter dormir dormais dormi réveillé réveiller dérangé déranger nuit soir hier minuit heure heures fort volume
+        jamais toujours encore plus moins fait faire faisait dit dire voulais voulait savais savait pouvais avais avait avons avez avaient étions étaient
+        appelé appeler arrivé arriver arrêté arrêter commencé nouvelle construit construite terminé chien chat vélo gens monde juste aussi même après avant
+        qu'il qu'on qu'elle j'ai j'étais j'avais n'ai n'est s'est d'accord aujourd'hui anniversaire oreille oreilles sourd cassé bloqué bouton faute""".split())
+    USUAL = {"fesait": "faisait", "fesais": "faisais", "fesaient": "faisaient", "pourkoi": "pourquoi", "polisse": "police", "musike": "musique",
+             "desoler": "désolé", "etai": "était", "étai": "était", "etais": "étais", "deja": "déjà", "voila": "voilà", "tres": "très", "kelkun": "quelqu'un", "quelquun": "quelqu'un", "aujourdhui": "aujourd'hui", "ke": "que", "ki": "qui", "biere": "bière", "bieres": "bières"}
+    NOT_VERB = {"dernier", "premier", "hier", "cher", "léger", "fier", "amer", "hiver", "mer", "fer"}
+    NOT_PART = {"marché", "passé", "pavé", "employé", "invité", "blessé", "accusé", "résumé", "côté", "été", "café", "pré", "thé", "pâté", "gré", "santé"}
+
+    def __init__(self):
+        base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+        self.pages = {}
+        try:
+            with open(os.path.join(base, "mots", "mots_fr.txt"), encoding="utf-8") as fh:
+                for page in fh.read().split("\n\n"):
+                    self.pages[page[:2].lower()] = "\n" + page + "\n"
+        except OSError as exc:
+            print("Dictionnaire absent :", exc)
+
+    def has(self, w):
+        return ("\n" + w + "\n") in self.pages.get(w[:2].lower(), "")
+
+    def known(self, w, first=False):
+        """Ce mot existe-t-il ? (les noms propres : majuscule obligatoire)"""
+        if not self.pages or len(w) == 1 and w.lower() in "aàyôo":
+            return True
+        low = w.lower()
+        if self.has(w) or self.has(low) or w[0].isupper() and self.has(low.capitalize()) or w.isupper():
+            return True
+        if w[0].isupper() and not first:  # un nom de famille, sans doute
+            return True
+        if "-" in w:
+            return all(self.known(p) for p in w.split("-") if p)
+        return False
+
+    def suggest(self, w):
+        """La correction la plus probable d'un mot inconnu."""
+        low = w.lower()
+        if low in self.USUAL:
+            return self.USUAL[low]
+        if self.has(low.capitalize()):
+            return low.capitalize()
+        for n in (2, 1):  # l'apostrophe oubliee : jai, cest, quil
+            if low[:n] in self.ELISIONS and len(low) > n + 1 and low[n] in "aeiouyéèêàâîôûh":
+                rest = low[n:]
+                flat = [c for c in ("était", "étais", "étaient", "est", "ai", "avais", "avait") if c.translate(self.FLAT) == rest.translate(self.FLAT)]
+                if flat or self.known(rest):
+                    return low[:n] + "'" + (flat[0] if flat else rest)
+        cand = {}
+        n = len(low)
+
+        def offer(c, cost):
+            if c != low and cost < cand.get(c, 9) and self.has(c):
+                cand[c] = cost - (0.6 if c in self.COMMON else 0)
+        flat = low.translate(self.FLAT)
+        for c in self.COMMON:
+            if c.translate(self.FLAT) == flat:
+                return c
+        for key, page in self.pages.items():  # le meme mot, aux accents pres
+            if key.translate(self.FLAT) == flat[:2]:
+                for c in page.split("\n"):
+                    if len(c) == n and c.translate(self.FLAT) == flat and c != low:
+                        cand[c] = min(cand.get(c, 9), 0.2)
+        for i in range(n + 1):
+            for ch in self.LETTERS:
+                offer(low[:i] + ch + low[i:], 0.9 if i and ch == low[i - 1] else 1.1)
+                if i < n:
+                    same = ch.translate(self.FLAT) == low[i].translate(self.FLAT)
+                    offer(low[:i] + ch + low[i + 1:], 0.3 if same else 1.0 + (0.4 if i == 0 else 0))
+            if i < n:
+                offer(low[:i] + low[i + 1:], 0.8 if i and low[i] == low[i - 1] else 1.0)
+            if i < n - 1:
+                offer(low[:i] + low[i + 1] + low[i] + low[i + 2:], 0.9)
+        for a, b in (("ph", "f"), ("f", "ph"), ("k", "qu"), ("qu", "c"), ("c", "qu"), ("s", "ss"), ("ss", "c"), ("c", "ss"), ("o", "au"), ("o", "eau"), ("au", "eau"), ("é", "er"), ("er", "é"), ("é", "ait"), ("è", "ait"), ("è", "ai"), ("an", "en"), ("en", "an"), ("in", "ain"), ("z", "s"), ("ille", "ye")):
+            i = low.find(a)
+            while i >= 0:
+                offer(low[:i] + b + low[i + len(a):], 0.7)
+                i = low.find(a, i + 1)
+        return min(cand, key=lambda c: (cand[c], c)) if cand else None
+
+    def check(self, text):
+        """Les fautes du texte : liste de (debut, fin, correction ou None)."""
+        import re
+        text = text.replace("’", "'")
+        out, toks = [], []
+        for m in re.finditer(r"[^\W\d_]+(?:['-][^\W\d_]+)*", text):
+            w, at = m.group(), m.start()
+            first = not text[:at].strip() or text[:at].rstrip()[-1] in ".!?"
+            if w.lower().startswith("parce-que"):
+                out.append((at, m.end(), "parce que"))
+                continue
+            if "'" in w and not self.has(w.lower()):
+                parts = w.split("'")
+                pos = at
+                for k, p in enumerate(parts):
+                    if p:
+                        toks.append((p, pos, pos + len(p), k > 0, first and k == 0))
+                        if k < len(parts) - 1 and p.lower() not in self.ELISIONS:
+                            out.append((pos, pos + len(p), None))
+                    pos += len(p) + 1
+            else:
+                toks.append((w, at, m.end(), False, first))
+        for k, (w, a, b, el, first) in enumerate(toks):
+            nxt = text[b:b + 1] == "'"
+            if not nxt and not self.known(w, first):
+                out.append((a, b, self.suggest(w)))
+        out += self.grammar(toks, text)
+        s = text.strip()
+        if s:
+            a = text.index(s[0])
+            if s[0].islower():
+                out.append((a, a + 1, "une majuscule au début"))
+            if s[-1] not in ".!?…":
+                e = len(text.rstrip())
+                out.append((e - 1, e, "un point à la fin"))
+        done, res = set(), []
+        for f in sorted(out, key=lambda f: (f[0], -f[1])):
+            if f[0] not in done:
+                done.add(f[0])
+                fix = f[2]
+                if fix and not fix.startswith("un") and (text[f[0]].isupper() or not text[:f[0]].strip()):
+                    f = (f[0], f[1], fix[0].upper() + fix[1:])
+                res.append(f)
+        return res
+
+    AVOIR = set("ai as a avons avez ont avais avait avions aviez avaient aura aurait".split())
+    ETRE = set("suis es est sommes êtes sont étais était étions étiez étaient sera serait".split())
+    BETWEEN = set("pas jamais trop bien tout tous toutes juste seulement vraiment déjà encore beaucoup un peu toujours même été plus".split())
+    PLURAL = set("des mes tes ses nos vos leurs ces plusieurs quelques deux trois quatre cinq sept huit dix vingt trente quarante".split())
+    SMALL = set("que qui de du et ou mais très trop plus pour par en à au on il elle je tu nous vous leur dans avec sans a ont est sont y ne se me te le la les un une des ce ça si fois".split())
+
+    def grammar(self, toks, text):
+        """Les pieges classiques : é/er, a/à, est/et, ça/sa, les pluriels, les accords avec le sujet."""
+        out = []
+        low = [t[0].lower() for t in toks]
+        n = len(low)
+
+        def same(i, j):  # pas de ponctuation entre les deux mots
+            return not any(c in ".,;:!?()\n" for c in text[toks[i][2]:toks[j][1]])
+
+        def bad(i, fix):
+            out.append((toks[i][1], toks[i][2], fix))
+        for i, w in enumerate(low):
+            if w == "polisse" and (i == 0 or low[i - 1] not in ("il", "elle", "on", "je", "que")):
+                bad(i, "police")
+            if w == "étai":
+                bad(i, "était")
+            if w in ("jetais", "jetait") and (i == 0 or low[i - 1] not in ("je", "tu", "il", "elle", "on", "qui", "ne", "les", "la", "le", "l", "me", "se")):
+                bad(i, "j'étais")
+            if w == "son" and i and low[i - 1] in ("il", "ils", "elles", "elle") and same(i - 1, i):
+                bad(i, "sont" if low[i - 1][-1] == "s" else "est")
+            if w == "il" and i + 1 < n and low[i + 1] in ("sont", "ont", "étaient", "avaient") and same(i, i + 1):
+                bad(i, "ils")
+        verb = lambda stem: self.has(stem + "ons") or self.has(stem + "eons") or (stem.endswith("c") and self.has(stem[:-1] + "çons"))
+        for i, w in enumerate(low):
+            p = low[i - 1] if i and same(i - 1, i) else ""
+            q = low[i + 1] if i + 1 < n and same(i, i + 1) else ""
+            j = i - 1  # l'auxiliaire, en sautant « pas », « trop »...
+            while j >= 0 and low[j] in self.BETWEEN and same(j, i):
+                j -= 1
+            aux = low[j] if j >= 0 and same(j, i) else ""
+            if aux in self.AVOIR | self.ETRE | {"jai"} and w not in self.NOT_VERB:
+                if w.endswith("er") and w != "desoler" and self.has(w[:-2] + "é") and verb(w[:-2]):
+                    bad(i, w[:-2] + "é")
+                elif aux in self.AVOIR | {"jai"} and w in ("fais", "dis", "mit", "met", "vus", "bus"):
+                    bad(i, {"fais": "fait", "dis": "dit", "mit": "mis", "met": "mis", "vus": "vu", "bus": "bu"}[w])
+            if p in ("pour", "sans", "à", "vais", "va", "allais", "allait", "voulais", "voulait", "voulu", "veux", "peux", "pouvais", "pouvait", "devais", "dois", "faut", "fallait", "laisser", "faire") \
+                    and w.endswith("é") and w not in self.NOT_PART and self.has(w[:-1] + "er") and verb(w[:-1]):
+                bad(i, w[:-1] + "er")
+            if w == "a" and (q in ("cause", "minuit", "partir", "côté", "charleroi", "fond", "nouveau", "propos") or p in ("jusqu", "grâce", "commencé", "chanté", "dansé")):
+                bad(i, "à")
+            if w == "à" and p in ("il", "elle", "on", "qui", "ça", "n", "y", "tout"):
+                bad(i, "a")
+            if w == "et" and p in ("il", "elle", "on", "qui", "c", "s", "ça", "n"):
+                bad(i, "est")
+            if w == "est" and q in ("je", "il", "elle", "on", "les", "nous", "tout", "j") and p not in ("", "c", "s", "n", "il", "elle", "on", "qui", "ça", "où", "y", "tout", "ce", "pas", "l", "qu", "que"):
+                if q in ("je", "j", "on", "il"):
+                    bad(i, "et")
+            if w in ("ces", "ses") and q in ("la", "le", "un", "une", "pas", "moi", "lui", "mon", "ma", "à", "l", "parce", "vrai"):
+                bad(i, "c'est")
+            if w == "sa" and q in ("fait", "faisait", "va", "allait", "était", "a", "ne", "m", "n", "y", "marche", "marchait", "c", "arrive", "suffit", "me", "ira"):
+                bad(i, "ça")
+            if w == "ça" and p in ("dans", "avec", "pour", "de") and q in ("maison", "voiture", "femme", "fête", "musique", "mère"):
+                bad(i, "sa")
+            det = p in self.PLURAL or p == "les" and (i < 2 or low[i - 2] in ("tous", "toutes", "et", "que", "avec", "dans", "sur", "chez", "mais", "pour", "de", "par", "a", "ai", "avait", "ont", "invité", "réveillé", "dérangé"))
+            if det and w not in self.SMALL and len(w) > 2 and w[-1] not in "sxz" and not toks[i][0][0].isupper():
+                if w.endswith(("eau", "eu", "au")) and self.has(w + "x"):
+                    bad(i, w + "x")
+                elif w.endswith("al") and self.has(w[:-1] + "ux"):
+                    bad(i, w[:-1] + "ux")
+                elif self.has(w + "s"):
+                    bad(i, w + "s")
+            if p and p[-1] in "sx" and i > 1 and (low[i - 2] in self.PLURAL or low[i - 2] == "les") and same(i - 2, i - 1) and (i < 3 or low[i - 3] not in ("de", "un", "une", "avec", "chez", "pour")):
+                fix = {"a": "ont", "est": "sont", "était": "étaient", "avait": "avaient", "va": "vont", "fait": "font", "faisait": "faisaient", "dormait": "dormaient", "voulait": "voulaient"}.get(w)
+                if fix:
+                    bad(i, fix)
+            if p in ("il", "elle", "on", "ça"):
+                fix = {} if p == "il" and w in ("sont", "ont", "étaient", "avaient") else {"étaient": "était", "étais": "était", "avaient": "avait", "avais": "avait", "ont": "a", "sont": "est", "sommes": "est", "avons": "a", "ai": "a", "faisaient": "faisait", "faisais": "faisait", "fais": "fait", "dis": "dit", "savais": "savait", "voulais": "voulait"}.get(w)
+                if fix:
+                    bad(i, fix)
+            if p in ("je", "j"):
+                fix = {"a": "ai", "as": "ai", "est": "suis" if p == "je" else "ai", "et": "ai" if p == "j" else "suis", "es": "suis" if p == "je" else "ai", "était": "étais", "avait": "avais", "étaient": "étais", "avaient": "avais",
+                       "fait": "fais", "dit": "dis", "savait": "savais", "voulait": "voulais", "dormait": "dormais", "faisait": "faisais", "pensait": "pensais", "pouvait": "pouvais", "croyait": "croyais"}.get(w)
+                if fix:
+                    bad(i, fix)
+            if p == "nous" and w in ("sont", "somme", "avon", "étaient", "avaient") and (i < 2 or low[i - 2] in ("et", "que", "car", "mais")):
+                bad(i, {"sont": "sommes", "somme": "sommes", "avon": "avons", "étaient": "étions", "avaient": "avions"}[w])
+            if p in ("si", "s") and w in ("j", "je", "on", "il") and q in ("aurais", "aurait", "serais", "serait"):
+                bad(i + 1, {"aurais": "avais", "aurait": "avait", "serais": "étais", "serait": "était"}[q])
+            if w == "malgré" and q == "que":
+                bad(i + 1, "bien que")
+        return out
+
+
+class PoliceStage(StageBase):
+    name = "Niveau 17 - Au poste"
+    tips = ["Tapage nocturne ! Au clavier : écris ce qui t'est arrivé,", "avec une excuse valable... et sans fautes d'orthographe !",
+            "ENTRÉE : donner ta feuille au policier."]
+    MAXI = 230
+    PASS = 60
+    FACTS = {"la fête": "fete cremailler soiree anniversaire guindail danse danser dansait dansaient invite", "la musique": "musique bruit sono volume chanson chantait chante chanter tapage dj",
+             "la bière": "biere chope cara bu buvait boire verre", "la maison": "maison baraque chez demenag construi", "les voisins": "voisin dormir dormait reveill plaint quartier rue",
+             "la nuit": "nuit minuit soir heure tard matin"}
+    EXCUSES = [("sourd oreille entend appareil bouchon", "Sourd d'oreille ? Mon beau-père aussi..."),
+               ("bloque casse coince panne bouton telecommande marchait", "Un bouton cassé ? Du matériel de brol, ça."),
+               ("cremailler demenag construi neuve nouvelle", "Une crémaillère, ça n'arrive qu'une fois !"),
+               ("anniversaire naissance mariage", "Un anniversaire ? Fallait le dire !"),
+               ("zebre sporting match gagne victoire champion football", "Le Sporting a gagné ? Alors là, je comprends !"),
+               ("voisin kiki dj singe pigeon rat chien chat robert dede cousin copain copains amis belle-mere gille gilles", "C'est toujours la faute des autres, hein !"),
+               ("montre horloge pendule savais dormais endormi oublie heure", "Pas vu l'heure ? Ça m'arrive aussi."),
+               ("triste malade docteur medecin peur coeur reve", "Oh, pauvre petit père..."),
+               ("frite friterie fricadelle boulet", "Des frites ? Vous m'en gardez, j'espère !")]
+    CAUSE = "parce car cause puisque comme grace faute expres raison pensais croyais voulais"
+    POLITE = "desole pardon excuse excusez promets promis regrette merci monsieur madame svp plait agent commissaire"
+
+    def __init__(self, game):
+        super().__init__(game)
+        self.text = ""
+        self.cur = 0  # le curseur : on peut revenir corriger
+        self.phase = "write"  # write, read, note, ok
+        self.pt = 0
+        self.idle = 0
+        self.faults = []
+        self.score = 0
+        self.notes = []
+        self.reply = ""
+        self.tries = 0
+        art = game.art
+        if not hasattr(art, "dico"):
+            art.dico = Dico()
+        self.dico = art.dico
+        self.font = pygame.font.Font(None, 18)  # plus lisible : le f et les accents bien nets
+        game.audio.set_music(0.12)
+
+    # ------------------------------------------ l'analyse de l'excuse
+    def judge(self):
+        import re
+        text = self.text.strip()
+        flat = text.lower().replace("’", "'").translate(Dico.FLAT)
+        words = re.findall(r"[a-zœ]+", flat)
+        n = len(words)
+
+        def found(stems):
+            return any(w == s or len(s) > 4 and w.startswith(s) for s in stems.split() for w in words)
+        self.faults = self.dico.check(text)
+        facts = [k for k, v in self.FACTS.items() if found(v)]
+        excuse = next((r for s, r in self.EXCUSES if found(s)), "")
+        cause = found(self.CAUSE)
+        real = sum(1 for w in re.findall(r"[^\W\d_]+", text) if self.dico.known(w, True)) / float(max(1, n))
+        parts = [("Ce qui s'est passé", min(30, 15 * len(facts)), 30), ("L'excuse", (25 if excuse else 0) + (15 if cause else 0), 40),
+                 ("Politesse", 10 if found(self.POLITE) else 0, 10), ("Assez long", min(20, n * 3 // 2), 20)]
+        if n < 4 or real < 0.55 or len(set(words)) < n * 0.45:  # n'importe quoi
+            parts = [(a, 0, c) for a, _b, c in parts]
+            excuse = ""
+            self.reply = "C'est du charabia, ça !" if n >= 4 else "C'est un peu court, jeune homme !"
+        elif not facts:
+            self.reply = "Oui mais... il s'est passé quoi ?"
+        elif not excuse and not cause:
+            self.reply = "Et votre excuse, elle est où ?"
+        elif not excuse:
+            self.reply = "Mouais... si vous le dites."
+        else:
+            self.reply = excuse
+        self.minus = 6 * len(self.faults)
+        self.score = max(0, sum(p[1] for p in parts) - self.minus)
+        self.notes = parts
+        if self.score < self.PASS and self.minus >= 18 and sum(p[1] for p in parts) >= self.PASS:
+            self.reply = "Et l'orthographe, c'est pour les chiens ?"
+
+    def update(self, inp):
+        g = self.g
+        self.tick()
+        self.pt += 1
+        if self.over:
+            self.over -= 1
+            return "dead" if self.over == 0 else None
+        if self.phase == "write":
+            self.idle += 1
+            for ch in inp.text:
+                self.idle = 0
+                self.type_char(ch)
+            if inp.start_pressed and self.pt > 20:
+                if len(self.text.strip()) < 3:
+                    self.pop("Il faut écrire quelque chose !", 245, 150, (255, 160, 130), 70)
+                else:
+                    self.text = self.text.rstrip()
+                    self.cur = len(self.text)
+                    self.phase, self.pt = "read", 0
+                    self.judge()
+        elif self.phase == "read" and self.pt > 110:
+            self.phase, self.pt = "note", 0
+            self.tries += 1
+            if self.score >= self.PASS:
+                g.audio.play("bell")
+                g.add_beer(max(1, self.score // 10))
+            else:
+                g.audio.play("wrong")
+                self.hearts -= 1
+                if self.hearts <= 0:
+                    self.over = 260
+        elif self.phase == "note" and self.pt > 30 and inp.start_pressed:
+            if self.score >= self.PASS:
+                self.phase, self.pt = "ok", 0
+                g.audio.play("crowd")
+            else:
+                self.phase, self.pt = "write", 0
+        elif self.phase == "ok" and self.pt > 150:
+            return "clear"
+        return None
+
+    def type_char(self, ch):
+        """Une touche : une lettre, un effacement ou un deplacement du curseur."""
+        c, n = self.cur, len(self.text)
+        if ch == "\x01":
+            self.cur = max(0, c - 1)
+        elif ch == "\x02":
+            self.cur = min(n, c + 1)
+        elif ch in "\x03\x04":
+            rows = self.lines()
+            i = max(k for k, (at, _ln) in enumerate(rows) if at <= c)
+            j = i + (1 if ch == "\x04" else -1)
+            if 0 <= j < len(rows):
+                at, ln = rows[j]
+                self.cur = min(at + c - rows[i][0], at + len(ln) - (1 if j < len(rows) - 1 else 0))
+        elif ch in "\x05\x06":
+            self.cur = 0 if ch == "\x05" else n
+        elif ch == "\b":
+            if c:
+                self.edit(c - 1, c, "")
+        elif ch == "\x7f":
+            if c < n:
+                self.edit(c, c + 1, "")
+        elif c and self.text[c - 1] in "^¨" and ch.lower() in "aeiou":  # accent tape en deux fois
+            self.edit(c - 1, c, dict(zip("aeiouAEIOU", "âêîôûÂÊÎÔÛ" if self.text[c - 1] == "^" else "äëïöüÄËÏÖÜ"))[ch])
+        elif n < self.MAXI and ch.isprintable() and not (ch == " " and (c == 0 or self.text[c - 1] == " ")):
+            self.edit(c, c, ch)
+            if len(self.lines()) > 8:
+                self.edit(c, c + len(ch), "")
+        self.g.audio.play("key")
+
+    def edit(self, a, b, new):
+        """Remplace text[a:b] ; les fautes soulignees suivent le mouvement, celles qu'on touche disparaissent."""
+        self.text = self.text[:a] + new + self.text[b:]
+        self.cur = a + len(new)
+        d = len(new) - (b - a)
+        self.faults = [(x + d, y + d, f) if x >= b else (x, y, f) for x, y, f in self.faults if y < a or x > b or (x >= b and new == " ") or (y <= a and new == " ")]
+
+    def lines(self, width=238):
+        """Decoupe le texte en lignes : liste de (debut, texte)."""
+        f = self.font
+        out, start, last = [], 0, -1
+        for i, ch in enumerate(self.text):
+            if f.size(self.text[start:i + 1])[0] > width:
+                cut = last + 1 if last >= start else i
+                out.append((start, self.text[start:cut]))
+                start = cut
+            if ch == " ":
+                last = i
+        out.append((start, self.text[start:]))
+        return out
+
+    def draw_officer(self, surf):
+        """Le brigadier derriere son bureau, moustache et kepi."""
+        k = (24, 22, 28)
+        t = self.t
+        x, y = 56, 104 + int(math.sin(t * 0.05) * 1)
+        reading = self.phase == "read"
+        pygame.draw.rect(surf, k, (x - 29, y + 22, 58, 60), border_radius=12)
+        pygame.draw.rect(surf, (44, 66, 122), (x - 27, y + 24, 54, 58), border_radius=11)
+        pygame.draw.polygon(surf, (226, 232, 244), [(x - 9, y + 23), (x + 9, y + 23), (x, y + 42)])
+        pygame.draw.polygon(surf, (24, 30, 54), [(x - 3, y + 26), (x + 3, y + 26), (x + 2, y + 44), (x - 2, y + 44)])
+        pygame.draw.polygon(surf, (250, 212, 70), [(x + 15, y + 34), (x + 22, y + 34), (x + 18, y + 42)])
+        pygame.draw.circle(surf, k, (x, y), 23)
+        pygame.draw.circle(surf, (236, 178, 142), (x, y), 21)
+        for s in (-1, 1):
+            pygame.draw.circle(surf, k, (x + s * 22, y + 2), 5)
+            pygame.draw.circle(surf, (226, 160, 126), (x + s * 22, y + 2), 4)
+            blink = t % 170 < 6
+            surf.fill((250, 250, 250) if not blink else (226, 160, 126), (x + s * 8 - 4, y - 3, 8, 6))
+            if not blink:
+                look = 2 if reading else 1
+                surf.fill(k, (x + s * 8 - 1 + (int(math.sin(t * 0.15) * 2) if reading else 1), y - 3 + look, 3, 4))
+            pygame.draw.line(surf, k, (x + s * 13, y - 8 + (2 if self.phase == "note" and self.score < self.PASS else -1)), (x + s * 4, y - 6), 3)
+        pygame.draw.circle(surf, (232, 130, 110), (x, y + 5), 5)
+        pygame.draw.polygon(surf, (80, 50, 32), [(x - 16, y + 14), (x - 6, y + 8), (x, y + 10), (x + 6, y + 8), (x + 16, y + 14), (x + 6, y + 15), (x, y + 13), (x - 6, y + 15)])
+        if self.phase == "note" and self.pt < 70 and (t // 5) % 2:
+            surf.fill((110, 40, 40), (x - 4, y + 15, 8, 4))
+        pygame.draw.ellipse(surf, k, (x - 27, y - 34, 54, 20))
+        pygame.draw.ellipse(surf, (36, 54, 104), (x - 25, y - 32, 50, 16))
+        pygame.draw.rect(surf, (28, 40, 80), (x - 21, y - 22, 42, 8))
+        pygame.draw.rect(surf, (16, 16, 22), (x - 23, y - 15, 46, 4), border_radius=2)
+        pygame.draw.circle(surf, (250, 212, 70), (x, y - 21), 4)
+        if reading:  # il lit la feuille
+            pygame.draw.rect(surf, k, (x - 19, y + 36, 38, 28))
+            surf.fill((250, 248, 238), (x - 18, y + 37, 36, 26))
+            for q in range(4):
+                surf.fill((150, 150, 160), (x - 14, y + 42 + q * 5, 26 - q % 2 * 8, 1))
+            for s in (-1, 1):
+                pygame.draw.circle(surf, (236, 178, 142), (x + s * 19, y + 52), 5)
+
+    def draw(self, surf):
+        g = self.g
+        surf.fill((178, 186, 170), (0, 22, W, H))
+        surf.fill((120, 140, 130), (0, 120, W, H))
+        for x in range(0, W, 48):
+            surf.fill((168, 176, 160), (x, 22, 1, 98))
+        surf.fill((60, 70, 70), (0, 118, W, 3))
+        # au mur : une horloge, un avis de recherche, la carte de Charleroi
+        pygame.draw.circle(surf, (40, 40, 46), (18, 42), 12)
+        pygame.draw.circle(surf, (248, 248, 240), (18, 42), 10)
+        pygame.draw.line(surf, (30, 30, 36), (18, 42), (18 + math.sin(self.t * 0.002) * 7, 42 - math.cos(self.t * 0.002) * 7), 1)
+        pygame.draw.line(surf, (30, 30, 36), (18, 42), (22, 39), 2)
+        surf.fill((240, 226, 190), (80, 26, 31, 33))
+        lab = g.font_s.render("AVIS", False, (120, 40, 30))
+        surf.blit(lab, lab.get_rect(center=(96, 34)))
+        surf.blit(g.art.pigeon[0], (88, 43))
+        self.draw_officer(surf)
+        # le bureau
+        surf.fill((70, 44, 28), (0, 176, W, H))
+        surf.fill((134, 88, 54), (0, 176, W, 5))
+        for x in range(0, W, 26):
+            surf.fill((82, 52, 34), (x, 183, 1, 30))
+        # la feuille
+        paper = pygame.Rect(114, 28, 264, 160)
+        pygame.draw.rect(surf, (60, 50, 44), paper.move(3, 3))
+        pygame.draw.rect(surf, (252, 250, 240), paper)
+        pygame.draw.rect(surf, (90, 84, 76), paper, 1)
+        ink = (40, 44, 90)
+        surf.blit(g.font_m.render("PROCÈS-VERBAL", False, (40, 60, 120)), (122, 33))
+        surf.blit(g.font_s.render("Que s'est-il passé ? Quelle est ton excuse ?", False, (110, 100, 96)), (122, 49))
+        surf.fill((180, 60, 60), (122, 62, 248, 1))
+        marks = self.phase in ("note", "ok") or self.phase == "write" and self.tries > 0
+        rows = self.lines()
+        for i in range(8):
+            surf.fill((214, 220, 236), (122, 78 + i * 13, 248, 1))
+        for i, (at, ln) in enumerate(rows[:8]):
+            y = 67 + i * 13
+            surf.blit(self.font.render(ln, False, ink), (126, y))
+            if marks:
+                for a, b, _f in self.faults:
+                    a2, b2 = max(a, at), min(b, at + len(ln))
+                    if a2 < b2:
+                        x1, x2 = 126 + self.font.size(self.text[at:a2])[0], 126 + self.font.size(self.text[at:b2])[0]
+                        for x in range(x1, x2, 2):
+                            surf.fill((226, 40, 40), (x, y + 11 + (x // 2) % 2, 2, 1))
+        if self.phase == "write" and (self.t // 20) % 2:
+            i = max(k for k, (at, _ln) in enumerate(rows) if at <= self.cur)
+            surf.fill((200, 40, 40), (125 + self.font.size(self.text[rows[i][0]:self.cur])[0], 67 + i * 13, 2, 11))
+        surf.fill((18, 18, 24), (0, 0, W, 22))
+        self.draw_hud(surf)
+        if self.phase == "write":
+            surf.blit(g.font_s.render("%d" % (self.MAXI - len(self.text)), False, (150, 140, 130)), (354, 174))
+            surf.fill((18, 18, 24), (0, H - 20, W, 20))
+            hint = "Écris au clavier    ENTRÉE : donner la feuille au policier"
+            if self.tries:
+                hint = "Flèches : revenir sur une faute soulignée    ENTRÉE : rendre"
+            g.text(surf, hint, g.font_s, W // 2, H - 10, (255, 235, 120), center=True)
+            if not self.text and not self.tries:
+                draw_bubble(surf, g.font_s, ["Alors, on fait du", "bruit la nuit ?"], 56, 64, 58, 72)
+            elif self.idle > 600 and (self.idle // 200) % 2:
+                draw_bubble(surf, g.font_s, [["J'attends...", "La fête ? Le bruit ?"], ["Et l'excuse ?", "« Parce que... »"]][(self.idle // 400) % 2], 56, 64, 58, 72)
+        elif self.phase == "read":
+            draw_bubble(surf, g.font_s, ["Hmm" + "." * (1 + self.pt // 25 % 3)], 56, 62, 58, 70)
+        elif self.phase == "note":
+            self.draw_note(surf)
+        self.draw_fx(surf)
+        if self.phase == "ok":
+            s = min(1.0, self.pt / 8.0)
+            stamp = pygame.Surface((210, 44), pygame.SRCALPHA)
+            pygame.draw.rect(stamp, (200, 36, 40), (0, 0, 210, 44), 4, border_radius=6)
+            lab = g.font_m.render("EXCUSE ACCEPTÉE", False, (200, 36, 40))
+            stamp.blit(lab, lab.get_rect(center=(105, 23)))
+            stamp = pygame.transform.rotozoom(stamp, 12, 2.2 - 1.2 * s)
+            surf.blit(stamp, stamp.get_rect(center=(246, 116)))
+            draw_bubble(surf, g.font_s, ["Allez, filez !", "Mais la voiture,", "on la garde."], 56, 64, 58, 72)
+
+    def draw_note(self, surf):
+        g = self.g
+        ok = self.score >= self.PASS
+        box = pygame.Rect(4, 122, W - 8, 91)
+        pygame.draw.rect(surf, (18, 20, 34), box, border_radius=5)
+        pygame.draw.rect(surf, (120, 220, 130) if ok else (240, 100, 80), box, 2, border_radius=5)
+        draw_bubble(surf, g.font_s, self.wrap(self.reply, 92), 56, 64, 58, 72)
+        for i, (name, pts, top) in enumerate(self.notes):
+            y = 128 + i * 12
+            g.text(surf, name, g.font_s, 12, y, (220, 224, 236))
+            g.text(surf, "%d/%d" % (pts, top), g.font_s, 118, y, (130, 230, 140) if pts >= top * 0.7 else (255, 200, 110) if pts else (255, 110, 100))
+        g.text(surf, "Fautes : %d" % len(self.faults), g.font_s, 12, 176, (220, 224, 236))
+        g.text(surf, "-%d" % self.minus if self.minus else "0", g.font_s, 118, 176, (255, 110, 100) if self.minus else (130, 230, 140))
+        g.text(surf, "%d / 100" % self.score, g.font_m, 12, 192, (130, 230, 140) if ok else (255, 110, 100))
+        surf.fill((70, 76, 100), (156, 128, 1, 78))
+        if not self.faults:
+            g.text(surf, "Zéro faute ! Impressionnant.", self.font, 164, 130, (150, 255, 160))
+        for i, (a, b, fix) in enumerate(self.faults[:5]):
+            w = self.text[a:b]
+            lab = ("il manque " + fix) if fix and fix.startswith("un") and " " in fix else ("« %s »  →  %s" % (w, fix) if fix else "« %s » : ce mot n'existe pas" % w)
+            g.text(surf, lab.replace("→", ">"), self.font, 164, 127 + i * 13, (255, 214, 190))
+        if len(self.faults) > 5:
+            g.text(surf, "... et %d de plus" % (len(self.faults) - 5), g.font_s, 290, 182, (200, 170, 160))
+        if self.over:
+            msg = "Au cachot ! Tu recommences."
+        else:
+            msg = "ENTRÉE : signer" if ok else "Il faut 60. ENTRÉE : corriger"
+        if self.pt > 30 and (self.t // 22) % 3 or self.over:
+            g.text(surf, msg, g.font_s, 164, 197, (255, 240, 130))
+
+    def wrap(self, text, width):
+        out, cur = [], ""
+        for w in text.split():
+            if self.g.font_s.size(cur + " " + w)[0] > width and cur and w not in "?!:":
+                out.append(cur)
+                cur = w
+            else:
+                cur = (cur + " " + w).strip()
+        return out + [cur]
+
+    BOT = "Bonsoir monsieur. On a fait la fête dans ma nouvelle maison et la musique était trop forte, parce que le bouton du volume était cassé. Je suis désolé pour les voisins."
+
+    def bot(self, inp):
+        if self.phase == "write":
+            if len(self.text) < len(self.BOT) and not self.tries:
+                inp.text = [self.BOT[len(self.text)]]
+            else:
+                inp.start_pressed = self.pt > 40
+        elif self.phase == "note":
+            inp.start_pressed = self.pt > 60
+
+
+# ================================================================== NIVEAU 18 : LA DESCENTE EN TAPANT « FOOT »
+def draw_faute(surf, x, y, font):
+    """Le panneau « FAUTE » plante sur la route."""
+    k = (24, 22, 28)
+    pygame.draw.ellipse(surf, (66, 66, 72), (x - 15, y - 3, 30, 6))
+    for q in (-9, 7):
+        surf.fill(k, (x + q, y - 14, 3, 13))
+    pygame.draw.rect(surf, k, (x - 23, y - 29, 46, 18), border_radius=2)
+    pygame.draw.rect(surf, (224, 40, 44), (x - 22, y - 28, 44, 16), border_radius=2)
+    lab = font.render("FAUTE", False, (255, 255, 255))
+    surf.blit(lab, lab.get_rect(center=(x, y - 19)))
+
+
+def draw_sport_hall(surf, x, base, t, font, small):
+    """La salle des sports, au bas de la descente."""
+    k = (30, 24, 28)
+    pygame.draw.rect(surf, k, (x - 92, base - 84, 184, 84))
+    surf.fill((158, 78, 56), (x - 90, base - 82, 180, 82))
+    for y in range(base - 82, base, 5):
+        surf.fill((136, 64, 46), (x - 90, y, 180, 1))
+    pygame.draw.polygon(surf, k, [(x - 98, base - 82), (x - 70, base - 104), (x + 70, base - 104), (x + 98, base - 82)])
+    pygame.draw.polygon(surf, (96, 104, 120), [(x - 94, base - 84), (x - 68, base - 102), (x + 68, base - 102), (x + 94, base - 84)])
+    for q in range(6):
+        surf.fill((250, 226, 140), (x - 82 + q * 29, base - 50, 18, 10))
+    surf.fill((24, 60, 120), (x - 74, base - 77, 148, 20))
+    lab = font.render("SALLE DES SPORTS", False, (255, 255, 255))
+    surf.blit(lab, lab.get_rect(center=(x, base - 67)))
+    surf.fill(k, (x - 18, base - 34, 36, 34))
+    surf.fill((250, 226, 140), (x - 16, base - 32, 15, 32))
+    surf.fill((250, 226, 140), (x + 1, base - 32, 15, 32))
+    lab = small.render("Mini-foot ce soir", False, (255, 230, 110) if (t // 20) % 2 else (255, 255, 255))
+    surf.blit(lab, lab.get_rect(center=(x, base - 93)))
+
+
+class FootRideStage(StageBase):
+    name = "Niveau 18 - La descente"
+    tips = ["La police garde la voiture : on y va à vélo ! Tape F-O-O-T", "pour pédaler. Flèches HAUT / BAS : changer de côté.",
+            "Prends les bières, évite les FAUTES et les trous !"]
+    WORD = "FOOT"
+    LENGTH = 13500
+    LIMIT = 80 * 60
+    BIKE_X = 96
+    SLOPE = 0.11
+
+    def __init__(self, game):
+        super().__init__(game)
+        self.rnd = random.Random(18)
+        self.dist = 0.0
+        self.speed = 2.0
+        self.energy = 0.0
+        self.idx = self.words = 0
+        self.lane = 1
+        self.y = float(R_SLOTS[1])
+        self.wheel = 0.0
+        self.inv = self.arrive = self.shake = 0
+        self.good = self.bad = 0
+        self.scene = pygame.Surface((W, H + 60))
+        self.things = []
+        x = 620
+        last = 1
+        while x < self.LENGTH - 380:
+            prog = x / float(self.LENGTH)
+            slots = [0, 1, 2, 3]
+            self.rnd.shuffle(slots)
+            n = 2 if self.rnd.random() < 0.15 + 0.45 * prog else 1
+            if last not in slots[:n] and self.rnd.random() < 0.6:  # on oblige a bouger
+                slots.remove(last)
+                slots.insert(0, last)
+            for q in range(n):
+                self.things.append({"kind": self.rnd.choice(["faute", "faute", "hole", "bin"]), "x": x + q * 8, "lane": slots[q]})
+            near = min(slots[n:], key=lambda s: abs(s - last))
+            for q in range(self.rnd.choice([0, 2, 3])):
+                self.things.append({"kind": "beer", "x": x + 60 + q * 26, "lane": near})
+            last = near
+            x += self.rnd.randint(290, 370)
+
+    def update(self, inp):
+        g = self.g
+        self.tick()
+        self.good, self.bad = max(0, self.good - 1), max(0, self.bad - 1)
+        self.shake = max(0, self.shake - 1)
+        self.wheel += self.speed * 0.17
+        if self.over:
+            self.over -= 1
+            self.speed *= 0.93
+            self.dist += self.speed
+            return "dead" if self.over == 0 else None
+        if self.arrive:
+            self.arrive += 1
+            self.speed = max(0.0, min(self.speed, (self.LENGTH + 60 - self.dist) * 0.05))
+            self.dist += self.speed
+            self.lane = 0
+            self.y += clamp(R_SLOTS[0] - self.y, -1.2, 1.2)
+            if self.arrive == 70:
+                self.pop("Juste à temps pour le match !", 200, 110, (255, 235, 120), 110)
+                g.audio.play("crowd")
+            return "clear" if self.arrive > 190 else None
+        for ch in inp.typed:
+            if ch.upper() == self.WORD[self.idx]:
+                self.idx += 1
+                self.energy = min(4.2, self.energy + 0.42)
+                self.good = 8
+                g.audio.play("key")
+                if self.idx == 4:
+                    self.idx = 0
+                    self.words += 1
+                    if self.words % 5 == 0:
+                        self.pop(self.rnd.choice(["FOOT ! FOOT ! FOOT !", "Allez l'Zèbre !", "Ça roule, m'fi !"]), self.BIKE_X + 60, self.y - 50, (255, 230, 110), 50)
+            else:
+                self.energy *= 0.7
+                self.bad = 14
+                g.audio.play("wrong")
+        self.energy *= 0.988
+        self.speed += clamp(2.0 + self.energy - self.speed, -0.12, 0.09)
+        if inp.up_pressed:
+            self.lane = max(0, self.lane - 1)
+        if inp.down_pressed:
+            self.lane = min(3, self.lane + 1)
+        self.y += clamp(R_SLOTS[self.lane] - self.y, -2.4, 2.4)
+        self.dist += self.speed
+        self.inv = max(0, self.inv - 1)
+        if self.speed > 4.6 and self.t % 3 == 0:
+            self.parts.append([self.BIKE_X - 20, self.y - random.uniform(2, 34), -4.0, -0.4, 10, (230, 236, 245)])
+        for o in self.things:
+            dx = o["x"] - self.dist
+            if o.get("done") or abs(dx) > 15 + self.speed / 2 or abs(self.y - R_SLOTS[o["lane"]]) > 9:
+                continue
+            if o["kind"] == "beer":
+                o["done"] = True
+                g.add_beer(1)
+            elif not self.inv:
+                self.inv, self.shake = 90, 14
+                self.hearts -= 1
+                self.energy *= 0.3
+                self.speed *= 0.5
+                g.audio.play("hit")
+                g.audio.play("hurt")
+                self.pop({"faute": "FAUTE !", "hole": "Ouille, le trou !", "bin": "Les poubelles !"}[o["kind"]], self.BIKE_X + 40, self.y - 50, (255, 160, 120), 55)
+                self.spray(self.BIKE_X + 12, self.y - 8, (200, 190, 170), 14)
+                if o["kind"] != "hole":
+                    o["fly"] = 1
+                if self.hearts <= 0:
+                    self.over = 120
+                    g.audio.play("die")
+        for o in self.things:
+            if o.get("fly"):
+                o["fly"] += 1
+        self.things = [o for o in self.things if not o.get("done") and o["x"] - self.dist > -160 and o.get("fly", 0) < 50]
+        if self.t >= self.LIMIT and not self.over:
+            self.over = 140
+            self.pop("Trop tard, le match a commencé...", 192, 100, (255, 140, 120), 130)
+            g.audio.play("die")
+        elif self.dist >= self.LENGTH - 130 and not self.over:
+            self.arrive = 1
+            g.audio.play("clear")
+        return None
+
+    def dy(self, x):
+        """La pente : ce qui est a droite est plus bas."""
+        return int((x - W / 2) * self.SLOPE)
+
+    def draw(self, surf):
+        g = self.g
+        s = self.scene
+        off = 30  # la scene est dessinee a plat, puis penchee
+        s.fill((150, 196, 226))
+        s.blit(g.art.sky, (0, off - 14))
+        for (layer, _f), sp, dy in zip(g.art.layers, (0.06, 0.25, 0.8), (-30, -24, -20)):
+            x = -int(self.dist * sp) % 640
+            s.blit(layer, (x - 640, dy + off))
+            s.blit(layer, (x, dy + off))
+        hall = self.LENGTH + 130 - self.dist + self.BIKE_X
+        if hall < W + 110:
+            draw_sport_hall(s, int(hall), 130 + off, self.t, g.font_s, g.font_t)
+        for mark in range(1, 4):
+            x = int(self.LENGTH * (1 - mark * 0.26) - self.dist + self.BIKE_X)
+            if -60 < x < W + 60:
+                s.fill((110, 112, 120), (x - 1, 96 + off, 3, 34))
+                lab = g.font_s.render("Mini-foot ! %d km" % mark, False, (250, 250, 250))
+                r = lab.get_rect(center=(x, 92 + off)).inflate(10, 6)
+                pygame.draw.rect(s, (30, 80, 170), r, border_radius=3)
+                pygame.draw.rect(s, (245, 245, 245), r, 1, border_radius=3)
+                s.blit(lab, lab.get_rect(center=r.center))
+        top, bot = R_TOP + off, R_BOT + off
+        s.fill((158, 152, 136), (0, top - 5, W, 5))
+        s.fill((92, 92, 98), (0, top, W, bot - top))
+        s.fill((118, 140, 76), (0, bot, W, 60))
+        for q in range(26):
+            x = (q * 71 - int(self.dist)) % (W + 40) - 20
+            s.fill((80, 80, 86) if q % 3 else (106, 106, 112), (x, top + 4 + (q * 29) % 70, 5 + q % 7, 1))
+        s.fill((215, 212, 200), (0, top + 1, W, 1))
+        for x in range(-36, W + 36, 36):
+            s.fill((228, 224, 205), (x - int(self.dist) % 36, (top + bot) // 2, 18, 2))
+        # la meme image, colonne par colonne, un peu plus bas a chaque fois : ca descend
+        sh = random.randint(-2, 2) if self.shake else 0
+        for x in range(0, W, 6):
+            surf.blit(s, (x, 0), (x, off - self.dy(x) + sh, 6, H))
+        done = False
+        for o in sorted(self.things, key=lambda o: (o["lane"], -o["x"])):
+            x = int(o["x"] - self.dist + self.BIKE_X)
+            if not -40 < x < W + 40:
+                continue
+            if not done and o["kind"] != "hole" and R_SLOTS[o["lane"]] > self.y:
+                self.draw_bike(surf)
+                done = True
+            y = R_SLOTS[o["lane"]] + self.dy(x)
+            if o["kind"] == "hole":
+                pygame.draw.ellipse(surf, (126, 124, 124), (x - 18, y - 7, 36, 14))
+                pygame.draw.ellipse(surf, (30, 28, 32), (x - 16, y - 6, 32, 12))
+                pygame.draw.ellipse(surf, (56, 52, 54), (x - 12, y - 1, 24, 6))
+            elif o["kind"] == "beer":
+                pygame.draw.ellipse(surf, (66, 66, 72), (x - 5, y - 1, 10, 4))
+                surf.blit(g.art.beer, (x - 5, y - 12 + int(math.sin(self.t * 0.12 + o["x"]) * 2)))
+            else:
+                f = o.get("fly", 0)
+                x, y = x + f * 5, y - int(f * 4 - f * f * 0.1)
+                if o["kind"] == "faute":
+                    draw_faute(surf, x, y, g.font_s)
+                else:
+                    pygame.draw.rect(surf, (24, 26, 28), (x - 10, y - 25, 20, 25), border_radius=3)
+                    pygame.draw.rect(surf, (60, 130, 70), (x - 9, y - 21, 18, 20), border_radius=2)
+                    surf.fill((90, 165, 95), (x - 11, y - 24, 22, 5))
+                    surf.fill((44, 100, 54), (x - 5, y - 16, 2, 12))
+                    surf.fill((44, 100, 54), (x + 3, y - 16, 2, 12))
+        if not done:
+            self.draw_bike(surf)
+        surf.fill((18, 18, 24), (0, 0, W, 21))
+        self.draw_hud(surf)
+        pygame.draw.rect(surf, (60, 60, 72), (146, 8, 62, 6))
+        pygame.draw.rect(surf, (250, 190, 60), (147, 9, int(60 * min(1, self.dist / self.LENGTH)), 4))
+        left = max(0, (self.LIMIT - self.t) // 60)
+        g.text(surf, "Coup d'envoi : %d s" % left, g.font_s, 218, 6, (255, 110, 90) if left < 15 and (self.t // 10) % 2 else (255, 235, 120))
+        km = "%d km/h" % int(self.speed * 11)
+        g.text(surf, km, g.font_s, W - 4 - g.font_s.size(km)[0], 6, (255, 255, 255))
+        if not self.arrive and not self.over:  # le mot a taper
+            box = pygame.Rect(W // 2 - 59, 25, 118, 34)
+            pygame.draw.rect(surf, (20, 22, 34), box, border_radius=5)
+            pygame.draw.rect(surf, (255, 90, 80) if self.bad else (255, 214, 80), box, 2, border_radius=5)
+            for i, ch in enumerate(self.WORD):
+                r = pygame.Rect(W // 2 - 53 + i * 27, 30, 24, 24)
+                on = i == self.idx
+                pygame.draw.rect(surf, (90, 200, 110) if i < self.idx else (255, 235, 130) if on else (70, 74, 96), r, border_radius=4)
+                g_img = g.font_m.render(ch, False, (20, 24, 30) if i < self.idx or on else (200, 205, 220))
+                surf.blit(g_img, g_img.get_rect(center=(r.centerx, r.centery + 1)))
+            if self.t < 420:
+                g.text(surf, "Tape FOOT, encore et encore !", g.font_s, W // 2, 68, (255, 255, 255), center=True)
+        self.draw_fx(surf)
+        if self.over:
+            g.text(surf, "Carton rouge !", g.font_b, W // 2, 70, (255, 110, 100), center=True)
+
+    def draw_bike(self, surf):
+        if self.inv and (self.inv // 5) % 2 and not self.over:
+            return
+        g = self.g
+        y = int(self.y)
+        s = pygame.Surface((64, 64), pygame.SRCALPHA)
+        draw_mullet(s, 22, 24, -1, self.t, 0.6 + self.speed * 0.4)
+        draw_rider_on_bike(s, 20, 40, self.wheel, g.art.torso)
+        s = pygame.transform.rotozoom(s, -math.degrees(math.atan(self.SLOPE)) - (60 if self.over else 0), 1.25)
+        pygame.draw.ellipse(surf, (62, 62, 68), (self.BIKE_X - 17, y - 3 + self.dy(self.BIKE_X), 34, 6))
+        surf.blit(s, s.get_rect(center=(self.BIKE_X, y - 27 + self.dy(self.BIKE_X))))
+
+    def bot(self, inp):
+        if self.t % 9 == 0:
+            inp.typed.append("foot"[self.idx])
+        cost = []
+        for L in range(4):
+            c = abs(L - self.lane) * 0.3
+            for o in self.things:
+                d = o["x"] - self.dist
+                if o["kind"] != "beer" and -20 < d < 300 and not o.get("fly"):
+                    if o["lane"] == L:
+                        c += 6
+                    elif d < 40 + 30 * abs(L - self.lane) and min(L, self.lane) < o["lane"] < max(L, self.lane):
+                        c += 6
+                elif o["kind"] == "beer" and 0 < d < 160 and o["lane"] == L:
+                    c -= 0.4
+            cost.append(c)
+        best = cost.index(min(cost))
+        if abs(self.y - R_SLOTS[self.lane]) < 3:
+            inp.up_pressed, inp.down_pressed = best < self.lane, best > self.lane
+
+
+# ================================================================== NIVEAU 19 : LE MINI-FOOT EN SALLE
+F_LEN, F_WID = 600, 128          # le terrain, en unites du jeu
+F_X0, F_Y0 = 24, 70              # ou commence le terrain a l'ecran
+F_GOAL = 23                      # demi-largeur du but
+F_FORM = [(0.03, 0.5), (0.24, 0.5), (0.42, 0.16), (0.42, 0.84), (0.62, 0.5)]  # gardien, defenseur, ailiers, pivot
+
+
+def make_futsal_player(team, look, frame, keeper):
+    """Un joueur de profil, tourne vers la droite (20x30). team 0 : nous (rayures), 1 : la police."""
+    s = pygame.Surface((22, 32), pygame.SRCALPHA)
+    k = (26, 22, 26)
+    skin = [SKIN, (150, 100, 70), (222, 170, 130)][look % 3]
+    short = (30, 30, 36) if team == 0 else (240, 240, 245)
+    sock = (240, 240, 240) if team == 0 else (40, 70, 160)
+    step = [0, 5, 0, -5][frame]
+    for q, d in ((0, -step), (1, step)):
+        foot = (11 + d, 29 - (2 if d < 0 else 0))
+        pygame.draw.line(s, k, (10 + q, 20), foot, 5)
+        pygame.draw.line(s, skin, (10 + q, 20), foot, 3)
+        pygame.draw.line(s, sock, (10 + q + d * 0.6, 25), foot, 3)
+        s.fill(k, (foot[0] - 2, foot[1], 6, 2))
+    s.fill(k, (5, 9, 12, 12))
+    if keeper:
+        s.fill((250, 200, 50) if team == 0 else (90, 210, 120), (6, 10, 10, 8))
+    elif team == 0:  # la rayure zebree
+        s.fill((245, 245, 245), (6, 10, 10, 8))
+        for q in (7, 10, 13):
+            s.fill((24, 24, 28), (q, 10, 2, 8))
+    else:
+        s.fill((44, 84, 190), (6, 10, 10, 8))
+        s.fill((250, 214, 70), (12, 11, 2, 2))
+    s.fill(short, (6, 18, 10, 4))
+    pygame.draw.line(s, skin, (8, 12), (8 - step * 0.8, 18), 3)
+    pygame.draw.circle(s, k, (12, 6), 6)
+    pygame.draw.circle(s, skin, (12, 6), 5)
+    if look == 9:  # le heros : la nuque longue et la moustache
+        s.fill(HAIR, (7, 1, 9, 3))
+        pygame.draw.polygon(s, HAIR, [(7, 2), (9, 6), (6, 13), (2, 14), (4, 8)])
+        s.fill(HAIR_DK, (13, 8, 5, 2))
+    elif team == 1 and not keeper:  # la casquette de policier
+        s.fill((26, 40, 90), (6, 0, 11, 4))
+        s.fill(k, (14, 3, 6, 2))
+    else:
+        s.fill([(60, 40, 30), (30, 26, 28), (200, 160, 80)][look % 3], (7, 1, 9, 3))
+    s.fill(k, (14, 5, 2, 2))
+    return s
+
+
+class FutsalStage(StageBase):
+    name = "Niveau 19 - Le mini-foot en salle"
+    tips = ["Match contre l'équipe de la police ! Gagne-le.", "Flèches : courir    ESPACE : passe    X : tir (ou tacle)",
+            "Le ballon rebondit sur les murs. Égalité : but en or !"]
+    TIME = 100 * 60
+
+    def __init__(self, game):
+        super().__init__(game)
+        self.rnd = random.Random()
+        self.score = [0, 0]
+        self.left = self.TIME
+        self.gold = False
+        self.end = 0
+        self.goal_t = 0
+        self.scorer = 0
+        self.flash = ""
+        self.sprites = {}
+        self.players = []
+        for team in (0, 1):
+            for i in range(5):
+                self.players.append({"team": team, "i": i, "look": 9 if team == 0 and i == 4 else i, "x": 0.0, "y": 0.0, "face": 1 - 2 * team,
+                                     "run": 0.0, "stun": 0, "slide": 0, "cool": 0, "dx": 1.0 - 2 * team, "dy": 0.0, "sx": 0.0, "sy": 0.0, "moved": False})
+        self.crowd = [(x, self.rnd.randrange(4), self.rnd.randrange(60)) for x in range(-10, F_LEN + 60, 11)]
+        self.kickoff(0)
+        self.cam = self.cam_goal()
+
+    # ------------------------------------------ mise en place
+    def home(self, p, bx=0.5):
+        """La place d'un joueur, qui suit le ballon."""
+        fx, fy = F_FORM[p["i"]]
+        if p["i"]:
+            fx = clamp(fx + ((bx if p["team"] == 0 else 1 - bx) - 0.5) * 0.62, 0.1, 0.9)
+        return (fx if p["team"] == 0 else 1 - fx) * F_LEN, fy * F_WID
+
+    def kickoff(self, team):
+        for p in self.players:
+            hx, hy = self.home(p)
+            if p["i"] == 4:
+                hx = F_LEN / 2 + (-9 if p["team"] == 0 else 9) * (1 if p["team"] == team else 4)
+            elif p["i"]:
+                hx = min(hx, F_LEN / 2 - 40) if p["team"] == 0 else max(hx, F_LEN / 2 + 40)
+            p.update(x=hx, y=hy, stun=0, slide=0, cool=0, face=1 - 2 * p["team"], dx=1.0 - 2 * p["team"], dy=0.0)
+        self.b = {"x": F_LEN / 2.0, "y": F_WID / 2.0, "z": 0.0, "vx": 0.0, "vy": 0.0, "vz": 0.0}
+        self.owner = self.players[4 + 5 * team]
+        self.me = self.players[4]
+        self.target = None
+        self.count = 80
+        self.hold = 0
+
+    def mates(self, team):
+        return self.players[5 * team:5 * team + 5]
+
+    def cam_goal(self):
+        return clamp(self.b["x"] + F_X0 - W / 2, 0, F_LEN + 2 * F_X0 - W)
+
+    # ------------------------------------------ gestes
+    def kick(self, p, vx, vy, vz):
+        b = self.b
+        self.owner = None
+        self.hold = 0
+        p["cool"] = 16
+        b["vx"], b["vy"], b["vz"] = vx, vy, vz
+        self.g.audio.play("jump" if vz > 1 else "key")
+
+    def pass_ball(self, p, dx=None, dy=None):
+        best, bs = None, -9e9
+        d0x, d0y = (p["dx"], p["dy"]) if dx is None else (dx, dy)
+        for q in self.mates(p["team"]):
+            if q is p or q["i"] == 0:
+                continue
+            ex, ey = q["x"] - p["x"], q["y"] - p["y"]
+            d = max(1.0, math.hypot(ex, ey))
+            v = (ex * d0x + ey * d0y) / d * 1.6 - abs(d - 90) / 160.0
+            for o in self.mates(1 - p["team"]):  # un adversaire sur le chemin ?
+                k = clamp(((o["x"] - p["x"]) * ex + (o["y"] - p["y"]) * ey) / (d * d), 0, 1)
+                if 0.1 < k and math.hypot(p["x"] + ex * k - o["x"], p["y"] + ey * k - o["y"]) < 13:
+                    v -= 0.6
+            if v > bs:
+                best, bs = q, v
+        lead = 10 * (1 - 2 * p["team"])
+        ex, ey = best["x"] + lead - self.b["x"], best["y"] - self.b["y"]
+        d = max(1.0, math.hypot(ex, ey))
+        v = min(6.4, 1.7 + d / 50.0)
+        self.kick(p, ex / d * v, ey / d * v, 0.4)
+        self.target = best
+        if p["team"] == 0:
+            self.me = best
+
+    def shoot(self, p, aim):
+        """aim : -1 en haut du but, 0 au milieu, 1 en bas."""
+        team = p["team"]
+        gx = F_LEN if team == 0 else 0
+        wild = 5 if team == 0 else 13
+        gy = F_WID / 2 + aim * (F_GOAL - 7) + self.rnd.uniform(-wild, wild)
+        ex, ey = gx - self.b["x"], gy - self.b["y"]
+        d = max(1.0, math.hypot(ex, ey))
+        v = 6.6 if p["team"] == 0 else 5.7
+        self.target = None
+        self.kick(p, ex / d * v, ey / d * v, 1.2 + min(1.0, d / 200.0))
+        self.g.audio.play("swing")
+
+    def run_to(self, p, x, y, sp):
+        dx, dy = x - p["x"], y - p["y"]
+        d = math.hypot(dx, dy)
+        if d > 2:
+            self.move(p, dx / d, dy / d, min(sp, d))
+
+    def move(self, p, dx, dy, sp):
+        p["x"] = clamp(p["x"] + dx * sp, 3, F_LEN - 3)
+        p["y"] = clamp(p["y"] + dy * sp, 2, F_WID - 2)
+        p["dx"], p["dy"] = dx, dy
+        p["run"] += sp * 0.13
+        p["moved"] = True
+        if abs(dx) > 0.25:
+            p["face"] = 1 if dx > 0 else -1
+
+    def near(self, team, x, y, keeper=False):
+        return min((q for q in self.mates(team) if keeper or q["i"]), key=lambda q: math.hypot(q["x"] - x, q["y"] - y) + (60 if q["stun"] else 0))
+
+    # ------------------------------------------ le jeu
+    def update(self, inp):
+        g = self.g
+        self.tick()
+        self.cam += (self.cam_goal() - self.cam) * 0.09
+        for p in self.players:
+            p["moved"] = False
+        if self.end:
+            self.end += 1
+            win = self.score[0] > self.score[1]
+            if win and self.end % 24 == 0:
+                self.spray(random.randint(40, W - 40), 60, random.choice([(255, 90, 90), (255, 220, 90), (120, 210, 255)]), 16, 3)
+            if self.end > 200:
+                return "clear" if win else "dead"
+            return None
+        if self.goal_t:
+            self.goal_t -= 1
+            if self.goal_t == 0:
+                if self.gold:
+                    self.finish()
+                else:
+                    self.kickoff(1 - self.scorer)
+            return None
+        if self.count:
+            self.count -= 1
+            if self.count == 0:
+                g.audio.play("go")
+            return None
+        self.left -= 1
+        if self.left <= 0 and not self.gold:
+            if self.score[0] != self.score[1]:
+                self.finish()
+                return None
+            self.gold = True
+            self.pop("BUT EN OR !", 192, 110, (255, 225, 80), 90)
+            g.audio.play("bell")
+        for p in self.players:
+            p["cool"] = max(0, p["cool"] - 1)
+            p["stun"] = max(0, p["stun"] - 1)
+        self.play_me(inp)
+        for p in self.players:
+            if p is not self.me and not p["stun"]:
+                self.play_ai(p)
+        self.play_ball()
+        self.fight()
+        return None
+
+    def finish(self):
+        self.end = 1
+        win = self.score[0] > self.score[1]
+        self.g.audio.play("bell")
+        self.g.audio.play("crowd" if win else "die")
+        if win:
+            self.g.add_beer(5)
+
+    def play_me(self, inp):
+        b, me = self.b, self.me
+        if self.owner and self.owner["team"] == 0 and self.owner["i"]:
+            me = self.me = self.owner
+        elif self.target is None or self.target["team"] == 1:  # on dirige le joueur le plus proche du ballon
+            q = self.near(0, b["x"] + b["vx"] * 8, b["y"] + b["vy"] * 8)
+            dist = lambda p: math.hypot(p["x"] - b["x"], p["y"] - b["y"])
+            if (inp.space_pressed or dist(q) + 26 < dist(me)) and not me["slide"]:
+                me = self.me = q
+        if me["stun"]:
+            return
+        if me["slide"]:
+            me["slide"] -= 1
+            self.move(me, me["sx"], me["sy"], 3.0)
+            if me["slide"] == 0 and self.owner is not me:
+                me["stun"] = 14
+            return
+        dx, dy = int(bool(inp.right)) - int(bool(inp.left)), int(bool(inp.down)) - int(bool(inp.up))
+        if dx or dy:
+            d = math.hypot(dx, dy)
+            self.move(me, dx / d, dy / d, 1.62 if self.owner is me else 1.8)
+        elif self.target is me and self.owner is None:  # il va tout seul vers la passe
+            self.run_to(me, b["x"] + b["vx"] * 5, b["y"] + b["vy"] * 5, 1.7)
+        if self.owner is me:
+            if inp.space_pressed:
+                self.pass_ball(me, *((dx, dy) if dx or dy else (None, None)))
+            elif inp.attack_pressed:
+                self.shoot(me, dy)
+        elif inp.attack_pressed and self.owner is not None and self.owner["team"] == 1:
+            ex, ey = b["x"] - me["x"], b["y"] - me["y"]
+            d = max(1.0, math.hypot(ex, ey))
+            me.update(slide=13, sx=ex / d, sy=ey / d)
+            self.g.audio.play("swing")
+
+    def play_ai(self, p):
+        b = self.b
+        team, side = p["team"], 1 - 2 * p["team"]
+        sp = 1.4 if team == 0 else 1.16 + 0.07 * clamp(self.score[0] - self.score[1], -1, 4)
+        if p["i"] == 0:  # les gardiens
+            if self.owner is p:
+                self.hold += 1
+                if self.hold > 45:
+                    self.pass_ball(p, side, self.rnd.uniform(-0.7, 0.7))
+                return
+            gx = 10 if team == 0 else F_LEN - 10
+            close = math.hypot(b["x"] - gx, b["y"] - F_WID / 2) < 46 and self.owner is None and math.hypot(b["vx"], b["vy"]) < 3
+            if close:
+                self.run_to(p, b["x"], b["y"], 1.5)
+            else:
+                self.run_to(p, gx, clamp(b["y"], F_WID / 2 - F_GOAL + 3, F_WID / 2 + F_GOAL - 3), 1.25 if team == 1 else 1.3)
+                p["face"] = side
+            return
+        if self.owner is p:  # seule la police passe par ici
+            goal = abs((F_LEN if team == 0 else 0) - p["x"])
+            foe = self.near(1 - team, p["x"], p["y"])
+            press = math.hypot(foe["x"] - p["x"], foe["y"] - p["y"])
+            self.hold += 1
+            if goal < 105 and self.rnd.random() < (0.01 if goal > 60 else 0.04):
+                self.shoot(p, self.rnd.choice([-1, 0, 1]))
+            elif press < 26 and self.hold > 25 and self.rnd.random() < 0.05:
+                self.pass_ball(p, side, self.rnd.uniform(-0.6, 0.6))
+            else:
+                away = 0.0 if press > 40 else (0.8 if p["y"] > foe["y"] else -0.8)
+                ty = (F_WID / 2 - p["y"]) / 60.0 + away
+                d = math.hypot(1, ty)
+                self.move(p, side / d, ty / d, sp * 0.94)
+            return
+        mine = self.owner is not None and self.owner["team"] == team
+        first = self.near(team, b["x"], b["y"])
+        second = None if team else min((q for q in self.mates(0)[1:] if q is not self.me and not q["stun"]), key=lambda q: math.hypot(q["x"] - b["x"], q["y"] - b["y"]), default=None)
+        if self.target is p and self.owner is None:
+            self.run_to(p, b["x"] + b["vx"] * 6, b["y"] + b["vy"] * 6, sp + 0.2)
+        elif not mine and (p is first and team == 1 or team == 0 and p is second and b["x"] < F_LEN * 0.55):
+            self.run_to(p, b["x"] + b["vx"] * 4, b["y"] + b["vy"] * 4, sp)
+        else:
+            hx, hy = self.home(p, b["x"] / F_LEN)
+            if mine:  # on se demarque
+                hx += side * 30
+                hy += math.sin(self.t * 0.02 + p["i"] * 2) * 16
+            else:
+                hy += (b["y"] - hy) * 0.35
+            self.run_to(p, clamp(hx, 20, F_LEN - 20), clamp(hy, 6, F_WID - 6), sp * 0.92)
+
+    def play_ball(self):
+        b, g = self.b, self.g
+        if self.owner:
+            p = self.owner
+            tx, ty = p["x"] + p["dx"] * 8, p["y"] + p["dy"] * 5 + 1
+            if p["i"] == 0:
+                b["z"] = 9.0
+                tx = p["x"] + p["face"] * 5
+            else:
+                b["z"] = 0.0
+            b["x"] += (clamp(tx, 2, F_LEN - 2) - b["x"]) * 0.5
+            b["y"] += (clamp(ty, 2, F_WID - 2) - b["y"]) * 0.5
+            b["vx"] = b["vy"] = b["vz"] = 0.0
+            return
+        b["x"] += b["vx"]
+        b["y"] += b["vy"]
+        b["z"] += b["vz"]
+        b["vz"] -= 0.13
+        if b["z"] <= 0:
+            b["z"] = 0.0
+            b["vz"] = -b["vz"] * 0.5 if b["vz"] < -0.5 else 0.0
+        fr = 0.98 if b["z"] == 0 else 0.994
+        b["vx"] *= fr
+        b["vy"] *= fr
+        if b["y"] < 2 or b["y"] > F_WID - 2:
+            b["y"] = clamp(b["y"], 2, F_WID - 2)
+            b["vy"] *= -0.8
+        speed = math.hypot(b["vx"], b["vy"])
+        for team in (0, 1):  # les arrets du gardien
+            k = self.players[5 * team]
+            if not k["cool"] and not k["stun"] and abs(k["x"] - b["x"]) < 7 and abs(k["y"] - b["y"]) < 10 and b["z"] < 26:
+                if speed < 3.4 or self.rnd.random() < ((0.5 + 0.09 * clamp(self.score[0] - self.score[1], -1, 4)) if team == 1 else 0.72):
+                    self.owner, self.hold, self.target = k, 0, None
+                    if speed > 4:
+                        self.pop("Arrêt !", k["x"] + F_X0 - self.cam, 90, (180, 230, 255), 40)
+                else:
+                    b["vx"] *= -0.45
+                    b["vy"] = self.rnd.choice([-1, 1]) * 2.2
+                    self.pop("Repoussé !", k["x"] + F_X0 - self.cam, 90, (220, 230, 255), 40)
+                k["cool"] = 30
+                g.audio.play("hit")
+                return
+        if b["x"] < 0 or b["x"] > F_LEN:
+            if abs(b["y"] - F_WID / 2) < F_GOAL and b["z"] < 27:
+                self.scorer = 1 if b["x"] < 0 else 0
+                self.score[self.scorer] += 1
+                self.goal_t = 130
+                self.target = None
+                g.audio.play("crowd" if self.scorer == 0 else "wrong")
+                self.flash = self.rnd.choice(["GOOOAL !", "BUUUT !", "DANS LE FILET !"]) if self.scorer == 0 else "But de la police..."
+                if self.scorer == 0:
+                    for q in range(3):
+                        self.spray(120 + q * 70, 80, [(255, 220, 90), (255, 90, 90), (250, 250, 250)][q], 20, 3.4)
+                return
+            b["x"] = clamp(b["x"], 0, F_LEN)
+            b["vx"] *= -0.75
+            g.audio.play("block")
+        for p in sorted(self.players, key=lambda q: math.hypot(q["x"] - b["x"], q["y"] - b["y"])):
+            d = math.hypot(p["x"] - b["x"], p["y"] - b["y"])
+            if d > 9:
+                break
+            if p["cool"] or p["stun"] or p["i"] == 0 or b["z"] > 14:
+                continue
+            if speed > 4.4 and p is not self.target and self.rnd.random() > 0.16:
+                continue
+            self.owner, self.hold, self.target = p, 0, None
+            break
+
+    def fight(self):
+        """Le duel pour le ballon."""
+        p = self.owner
+        if not p or p["i"] == 0 or p["cool"]:
+            return
+        for q in self.mates(1 - p["team"]):
+            if q["stun"] or q["i"] == 0 or q["cool"]:
+                continue
+            if math.hypot(q["x"] - self.b["x"], q["y"] - self.b["y"]) < (13 if q["slide"] else 9):
+                if q["slide"]:
+                    chance = 0.5
+                elif q is self.me:
+                    chance = 0.07
+                else:
+                    chance = 0.028 if q["team"] == 1 else 0.02
+                if self.rnd.random() < chance:
+                    p["stun"], p["cool"] = 26, 34
+                    q["slide"] = 0
+                    q["cool"] = 8
+                    self.owner, self.hold, self.target = q, 0, None
+                    self.g.audio.play("stomp")
+                    return
+
+    # ------------------------------------------ dessin
+    def sprite(self, p):
+        f = int(p["run"]) % 4 if p["moved"] else 0
+        key = (p["team"], p["look"], f, p["i"] == 0, p["face"])
+        if key not in self.sprites:
+            s = make_futsal_player(p["team"], p["look"], f, p["i"] == 0)
+            self.sprites[key] = s if p["face"] > 0 else pygame.transform.flip(s, True, False)
+        return self.sprites[key]
+
+    def draw_goal(self, surf, right):
+        """Le but en salle, rouge et blanc, avec son filet."""
+        x = int((F_LEN if right else 0) + F_X0 - self.cam)
+        if not -40 < x < W + 40:
+            return
+        s = 1 if right else -1
+        y1, y2 = F_Y0 + F_WID // 2 - F_GOAL, F_Y0 + F_WID // 2 + F_GOAL
+        for q in range(0, 19, 4):
+            pygame.draw.line(surf, (206, 212, 222), (x + s * q, y1 - 24 + q // 3), (x + s * q, y2 - 24 + q // 3))
+        for y in range(y1 - 24, y2 - 20, 5):
+            pygame.draw.line(surf, (206, 212, 222), (x, y), (x + s * 18, y + 5))
+        for y in range(y2 - 24, y2, 5):
+            pygame.draw.line(surf, (206, 212, 222), (x, y), (x + s * 18, y + 1))
+        for (ax, ay), (bx, by) in (((x, y1), (x, y1 - 24)), ((x, y1 - 24), (x, y2 - 24)), ((x, y2 - 24), (x, y2))):
+            pygame.draw.line(surf, (24, 22, 26), (ax - 1, ay), (bx - 1, by), 5)
+            pygame.draw.line(surf, (246, 246, 246), (ax, ay), (bx, by), 3)
+            n = max(abs(by - ay), abs(bx - ax)) // 6
+            for q in range(1, n, 2):
+                surf.fill((224, 44, 46), (ax - 1, min(ay, by) + q * 6, 3, 5))
+
+    def draw(self, surf):
+        g = self.g
+        cam = int(self.cam)
+        surf.fill((44, 48, 66))
+        for r in range(3):  # les gradins et leur public
+            y = 24 + r * 12
+            surf.fill((70 + r * 10, 74 + r * 10, 96 + r * 10), (0, y + 8, W, 5))
+            for x, c, ph in self.crowd:
+                sx = x + r * 5 - int(cam * (0.82 + r * 0.05))
+                if -8 < sx < W + 8:
+                    j = int(abs(math.sin((self.t + ph + r * 9) * (0.3 if self.goal_t and self.scorer == 0 or self.end else 0.07))) * 3)
+                    surf.fill([(240, 240, 240), (40, 40, 48), (214, 60, 56), (250, 204, 70)][(c + r) % 4], (sx - 3, y + 3 - j, 7, 6))
+                    pygame.draw.circle(surf, [SKIN, (150, 100, 70), (222, 170, 130)][(c + r) % 3], (sx, y - j), 3)
+        ox = F_X0 - cam
+        surf.fill((236, 236, 230), (0, F_Y0 - 11, W, 11))  # la balustrade
+        ads = ["FRITERIE ROBERT", "BRIQUES DE GILLY", "GARAGE DU MULET", "POISSONS DU MARCHÉ", "CAFÉ DE LA SAMBRE"]
+        for i in range(6):
+            lab = g.font_t.render(ads[i % 5], False, [(200, 40, 44), (36, 70, 150), (30, 120, 70)][i % 3])
+            surf.blit(lab, (ox + 10 + i * 112, F_Y0 - 9))
+        surf.fill((24, 24, 30), (0, F_Y0 - 1, W, 1))
+        surf.fill((120, 140, 150), (0, F_Y0, W, H))
+        field = pygame.Rect(ox, F_Y0, F_LEN, F_WID)
+        surf.fill((206, 154, 92), field)
+        for y in range(0, F_WID, 8):  # le parquet
+            surf.fill((196, 143, 82), (ox, F_Y0 + y, F_LEN, 1))
+            for x in range((y // 8 * 37) % 60, F_LEN, 60):
+                surf.fill((188, 134, 76), (ox + x, F_Y0 + y, 1, 8))
+        white = (250, 246, 232)
+        pygame.draw.rect(surf, white, field, 2)
+        cy = F_Y0 + F_WID // 2
+        surf.fill(white, (ox + F_LEN // 2 - 1, F_Y0, 2, F_WID))
+        pygame.draw.ellipse(surf, white, (ox + F_LEN // 2 - 40, cy - 28, 80, 56), 2)
+        for x, a, b2 in ((0, -math.pi / 2, math.pi / 2), (F_LEN, math.pi / 2, math.pi * 1.5)):
+            pygame.draw.arc(surf, white, (ox + x - 84, cy - 48, 168, 96), a, b2, 2)
+            surf.fill(white, (ox + (62 if x == 0 else x - 64), cy - 1, 3, 3))
+        self.draw_goal(surf, False)
+        self.draw_goal(surf, True)
+        b = self.b
+        items = [(p["y"], 0, p) for p in self.players] + [(b["y"] + 0.5, 1, None)]
+        for _y, kind, p in sorted(items, key=lambda i: (i[0], i[1])):
+            if kind:
+                x, y = int(b["x"] + ox), int(b["y"] + F_Y0)
+                pygame.draw.ellipse(surf, (150, 106, 62), (x - 4, y - 2, 8, 4))
+                y -= 3 + int(b["z"])
+                pygame.draw.circle(surf, (24, 22, 26), (x, y), 4)
+                pygame.draw.circle(surf, (250, 250, 250), (x, y), 3)
+                a = b["x"] * 0.2
+                surf.fill((30, 30, 36), (x + int(math.cos(a) * 1.6), y + int(math.sin(a) * 1.6), 2, 2))
+                continue
+            x, y = int(p["x"] + ox), int(p["y"] + F_Y0)
+            if not -20 < x < W + 20:
+                continue
+            pygame.draw.ellipse(surf, (160, 114, 66), (x - 8, y - 3, 16, 6))
+            if p is self.me:
+                pygame.draw.ellipse(surf, (255, 240, 90), (x - 10, y - 5, 20, 9), 2)
+            img = self.sprite(p)
+            if p["slide"] or p["stun"] > 6:
+                img = pygame.transform.rotate(img, 70 * p["face"])
+                surf.blit(img, img.get_rect(midbottom=(x, y + 3)))
+            else:
+                j = int(abs(math.sin(self.t * 0.25 + p["i"])) * 7) if (self.end and (self.score[0] > self.score[1]) == (p["team"] == 0)) or (self.goal_t and self.scorer == p["team"]) else 0
+                surf.blit(img, img.get_rect(midbottom=(x, y + 2 - j)))
+            if p is self.me:
+                pygame.draw.polygon(surf, (24, 22, 26), [(x - 6, y - 41), (x + 6, y - 41), (x, y - 33)])
+                pygame.draw.polygon(surf, (255, 240, 90), [(x - 4, y - 40), (x + 4, y - 40), (x, y - 35)])
+        # le tableau d'affichage
+        surf.fill((18, 18, 24), (0, 0, W, 20))
+        self.draw_hud(surf, hearts=False)
+        g.text(surf, "VIES %d" % g.lives, g.font_s, 50, 6, (255, 255, 255))
+        for x, w, col, lab in ((104, 62, (240, 240, 240), "MULETS"), (218, 62, (44, 84, 190), "POLICE")):
+            surf.fill(col, (x, 3, w, 14))
+            img = g.font_s.render(lab, False, (20, 20, 26) if x == 104 else (255, 255, 255))
+            surf.blit(img, img.get_rect(center=(x + w // 2, 11)))
+        g.text(surf, "%d - %d" % tuple(self.score), g.font_m, 192, 10, (255, 230, 90), center=True)
+        sec = max(0, self.left // 60)
+        g.text(surf, "BUT EN OR" if self.gold else "%d:%02d" % (sec // 60, sec % 60), g.font_s, 292, 6, (255, 110, 90) if sec < 15 else (255, 255, 255))
+        rx, ry = W // 2 - 40, H - 17  # le petit radar
+        pygame.draw.rect(surf, (30, 60, 44), (rx, ry, 80, 16))
+        pygame.draw.rect(surf, (220, 226, 220), (rx, ry, 80, 16), 1)
+        surf.fill((220, 226, 220), (rx + 40, ry, 1, 16))
+        for p in self.players:
+            surf.fill((255, 240, 90) if p is self.me else (250, 250, 250) if p["team"] == 0 else (110, 160, 255), (rx + 1 + int(p["x"] / F_LEN * 76), ry + 1 + int(p["y"] / F_WID * 12), 2, 2))
+        surf.fill((255, 90, 60), (rx + 1 + int(clamp(b["x"] / F_LEN, 0, 1) * 76), ry + 1 + int(b["y"] / F_WID * 12), 2, 2))
+        mine = self.owner is self.me
+        g.text(surf, "ESPACE : passe" if mine else "ESPACE : changer", g.font_s, 8, H - 13, (255, 255, 255))
+        g.text(surf, "X : tir" if mine else "X : tacle", g.font_s, W - 60, H - 13, (255, 255, 255))
+        self.draw_fx(surf)
+        if self.goal_t:
+            g.text(surf, self.flash, g.font_b, W // 2, 96, (255, 225, 80) if self.scorer == 0 else (150, 190, 255), center=True)
+        elif self.count and self.live():
+            g.text(surf, "Prêts ?" if self.count > 25 else "JOUEZ !", g.font_b, W // 2, 96, (255, 255, 255), center=True)
+        elif self.end and self.live():
+            win = self.score[0] > self.score[1]
+            g.text(surf, "VICTOIRE !" if win else "PERDU...", g.font_b, W // 2, 90, (255, 225, 80) if win else (255, 110, 100), center=True)
+            g.text(surf, "La police paie sa tournée !" if win else "La police a gagné. Revanche !", g.font_m, W // 2, 122, (255, 255, 255), center=True)
+
+    def bot(self, inp):
+        me, b = self.me, self.b
+        if self.owner is me:
+            foe = self.near(1, me["x"] + 8, me["y"])
+            d = math.hypot(foe["x"] - me["x"], foe["y"] - me["y"])
+            inp.right = True
+            if d < 34 and foe["x"] > me["x"] - 4:
+                inp.down, inp.up = me["y"] > foe["y"], me["y"] <= foe["y"]
+            if F_LEN - me["x"] < 105:
+                k = self.players[5]
+                inp.up, inp.down = k["y"] > F_WID / 2, k["y"] <= F_WID / 2
+                inp.attack_pressed = True
+            elif d < 20 and self.t % 20 == 0:
+                inp.space_pressed = True
+        elif self.target is not me:
+            dx, dy = b["x"] - me["x"], b["y"] - me["y"]
+            inp.left, inp.right, inp.up, inp.down = dx < -3, dx > 3, dy < -3, dy > 3
+            inp.attack_pressed = bool(self.owner) and math.hypot(dx, dy) < 28 and self.t % 30 == 0
+
+
+NEW_STAGES = {"bar": BarStage, "path": PathStage, "arcade": ArcadeStage, "fish": FishStage, "road2": MarketRoadStage, "market": MarketStage, "house": HouseStage,
+              "party": PartyStage, "police": PoliceStage, "ride": FootRideStage, "futsal": FutsalStage}
 
 
 # ================================================================== ENTREES
@@ -8448,15 +10140,18 @@ class Input:
         self.up = self.down = False  # touches maintenues (le volant)
         self.digit = 0
         self.typed = []
+        self.text = []  # saisie libre (niveau 17)
 
 
 LEVEL_KINDS = ["plat", "lanes", "race", "plat", "plat", "fries", "binche", "derby", "drive",
-               "bar", "path", "arcade", "fish", "road2", "market", "house"]
+               "bar", "path", "arcade", "fish", "road2", "market", "house",
+               "party", "police", "ride", "futsal"]
 LEVEL_MENU = ["1. Ville-Basse", "2. Le Stade", "3. Les Terrils", "4. Bois du Cazier",
               "5. En route chez Robert", "5 bis. La friterie", "6. Carnaval de Binche", "7. La foire", "8. La route du café",
               "9. Le bar", "10. Le bon chemin", "11. Bd Tirou Arcade", "12. La pêche", "13. En route pour le marché",
-              "14. Le marché", "15. La maison"]
-MENU_ROWS = 8
+              "14. Le marché", "15. La maison", "16. La crémaillère", "17. Au poste", "18. La descente",
+              "19. Mini-foot en salle"]
+MENU_ROWS = 10
 
 
 # ================================================================== JEU
@@ -9182,8 +10877,8 @@ class Game:
             else:
                 self.text(s, "CHAMPION !", self.font_b, W // 2, 48, (255, 220, 80), center=True)
                 self.text(s, "Des terrils aux frites de chez Robert,", self.font_m, W // 2, 84, (240, 240, 240), center=True)
-                self.text(s, "du bar à la Sambre, et du marché à la maison !", self.font_m, W // 2, 102, (240, 240, 240), center=True)
-                self.text(s, "Enfin chez toi. Santé !", self.font_m, W // 2, 120,
+                self.text(s, "de la maison au poste, et du poste au mini-foot !", self.font_m, W // 2, 102, (240, 240, 240), center=True)
+                self.text(s, "Même la police paie sa tournée. Santé !", self.font_m, W // 2, 120,
                           (240, 240, 240), center=True)
             self.text(s, "Bières : %d    Ennemis : %d" % (self.beers, self.score), self.font_m, W // 2, 150,
                       (255, 240, 180), center=True)
@@ -9293,7 +10988,7 @@ class Game:
         s.blit(e_img, (200 + int(math.sin(self.t * 0.03) * 20), gy - 12))
         s.blit(self.art.beer, (110, gy - 14 + int(math.sin(self.t * 0.1) * 2)))
         s.blit(self.art.beer, (126, gy - 16 + int(math.sin(self.t * 0.1 + 1) * 2)))
-        panel = pygame.Surface((W - 40, 152), pygame.SRCALPHA)
+        panel = pygame.Surface((W - 40, 174), pygame.SRCALPHA)
         panel.fill((10, 10, 20, 150))
         s.blit(panel, (20, 4))
         self.text(s, "MULET À VÉLO", self.font_b, W // 2, 22, (255, 210, 60), center=True)
@@ -9305,9 +11000,9 @@ class Game:
                 pygame.draw.rect(s, (200, 40, 45), (x - 8, y - 1, 166, 12), border_radius=3)
             self.text(s, label, self.font_s, x, y, (255, 235, 130) if sel else (210, 220, 230))
         keys = "Flèches : choisir le niveau    M : son    P : pause" + ("" if WEB else "    F11 : plein écran")
-        self.text(s, keys, self.font_s, W // 2, 148, (170, 180, 195), center=True)
+        self.text(s, keys, self.font_s, W // 2, 168, (170, 180, 195), center=True)
         if (self.t // 30) % 2:
-            self.text(s, "ENTRÉE pour jouer", self.font_m, W // 2, 167, (255, 255, 255), center=True)
+            self.text(s, "ENTRÉE pour jouer", self.font_m, W // 2, 183, (255, 255, 255), center=True)
 
     def draw_splash(self):
         """Ecran d'ouverture en pleine resolution : l'autocollant sur fond noir."""
@@ -9354,7 +11049,11 @@ class Game:
             self.window = pygame.display.set_mode(self.win_size)
 
     def typing_active(self):
-        return self.kind == "race" and self.state == "play"
+        return self.kind in ("race", "ride", "police") and self.state == "play"
+
+    def writing(self):
+        """Niveau 17 : on ecrit un vrai texte, toutes les touches comptent (P et M compris)."""
+        return self.kind == "police" and self.state == "play" and not self.paused
 
     # ---------------------------------------------------- boucle principale
     def read_input(self, events):
@@ -9364,8 +11063,8 @@ class Game:
         inp.left = keys[pygame.K_LEFT] or (not typing and (keys[pygame.K_q] or keys[pygame.K_a]))
         inp.right = keys[pygame.K_RIGHT] or (not typing and keys[pygame.K_d])
         inp.jump_held = keys[pygame.K_UP] or keys[pygame.K_SPACE] or (not typing and (keys[pygame.K_z] or keys[pygame.K_w]))
-        inp.up = keys[pygame.K_UP] or keys[pygame.K_z] or keys[pygame.K_w]
-        inp.down = keys[pygame.K_DOWN] or keys[pygame.K_s]
+        inp.up = keys[pygame.K_UP] or (not typing and (keys[pygame.K_z] or keys[pygame.K_w]))
+        inp.down = keys[pygame.K_DOWN] or (not typing and keys[pygame.K_s])
         if self.joy:
             ax = self.joy.get_axis(0) if self.joy.get_numaxes() else 0
             hat = self.joy.get_hat(0) if self.joy.get_numhats() else (0, 0)
@@ -9375,9 +11074,33 @@ class Game:
             inp.up = inp.up or ay < -0.4 or hat[1] > 0
             inp.down = inp.down or ay > 0.4 or hat[1] < 0
             inp.jump_held = inp.jump_held or (self.joy.get_numbuttons() > 0 and self.joy.get_button(0))
+        writing = self.writing()
+        composed = writing and any(ev.type == pygame.TEXTINPUT for ev in events)
+        self.composed = getattr(self, "composed", False) or composed
+        if writing:  # la touche « effacer » maintenue
+            held = [c for k, c in ((pygame.K_BACKSPACE, "\b"), (pygame.K_LEFT, "\x01"), (pygame.K_RIGHT, "\x02")) if keys[k]]
+            self.back_t = getattr(self, "back_t", 0) + 1 if held else 0
+            if self.back_t > 24 and self.back_t % 3 == 0:
+                inp.text += held
         for ev in events:
-            if ev.type == pygame.KEYDOWN:
+            if ev.type == pygame.TEXTINPUT and writing:
+                inp.text += list(ev.text)
+            elif ev.type == pygame.KEYDOWN:
+                if writing:
+                    moves = {pygame.K_BACKSPACE: "\b", pygame.K_LEFT: "\x01", pygame.K_RIGHT: "\x02", pygame.K_UP: "\x03",
+                             pygame.K_DOWN: "\x04", pygame.K_HOME: "\x05", pygame.K_END: "\x06", pygame.K_DELETE: "\x7f"}
+                    if ev.key in moves:
+                        inp.text.append(moves[ev.key])
+                    elif ev.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                        inp.start_pressed = True
+                    elif not self.composed and ev.unicode and ev.unicode.isprintable():
+                        inp.text.append(ev.unicode)
+                    continue
                 if typing:
+                    if ev.key == pygame.K_UP:
+                        inp.up_pressed = True
+                    if ev.key == pygame.K_DOWN:
+                        inp.down_pressed = True
                     if ev.unicode and ev.unicode.isalpha() and ev.key != pygame.K_p and not self.paused:
                         inp.typed.append(ev.unicode)
                     if ev.key == pygame.K_SPACE:
@@ -9447,7 +11170,7 @@ class Game:
                             self.t = 0
                     elif ev.key == pygame.K_F11 and not WEB:
                         self.toggle_fullscreen()
-                    elif ev.key == pygame.K_p and self.state == "play":
+                    elif ev.key == pygame.K_p and self.state == "play" and not self.writing():
                         self.paused = not self.paused  # P met en pause partout, meme pendant la course
                     elif self.typing_active():
                         pass  # pendant la course, les autres lettres servent a taper "biere"
@@ -9568,7 +11291,7 @@ def bot_input(g, f):
         bot_bar(g.stage, inp, f)
     elif g.kind == "path":
         bot_path(g.stage, inp, f)
-    elif g.kind in ("arcade", "fish", "market", "house"):
+    elif g.kind in ("arcade", "fish", "market", "house", "party", "police", "ride", "futsal"):
         g.stage.bot(inp)
     elif g.kind in ("drive", "road2"):
         st = g.stage
@@ -9638,6 +11361,18 @@ def bot_input(g, f):
 
 
 def selftest():
+    """--selftest : tout. --part=1, 2 ou 3 : la moitie des niveaux, l'autre moitie, ou les tests precis (en parallele, c'est plus rapide)."""
+    part = next((int(a[7:]) for a in sys.argv if a.startswith("--part=")), 0)
+    if part in (0, 1, 2):
+        selftest_play(part)
+    if part in (0, 3):
+        selftest_checks()
+    print("AUTO-TEST OK", "(partie %d)" % part if part else "")
+
+
+def selftest_play(part):
+    """Le robot joue tous les niveaux a la suite."""
+    half = 10
     random.seed(1)
     g = Game()
     out_dir = os.path.dirname(os.path.abspath(__file__))
@@ -9662,6 +11397,8 @@ def selftest():
     inp.start_pressed = True
     g.update(inp)
     assert g.state == "intro", g.state
+    if part == 2:
+        g.load_level(half)
     visited = set()
     saved = set()
     max_x = 0
@@ -9699,6 +11436,9 @@ def selftest():
         if key and key not in saved:
             saved.add(key)
             shot("%s_%s" % key)
+        if part == 1 and g.level_i == half:
+            print("partie 1 : niveaux 1 a 9 termines", sorted(visited))
+            return
         if g.state == "win":
             break
     for _ in range(70):
@@ -9711,6 +11451,11 @@ def selftest():
         print("course : place", g.stage.result, "mots", g.stage.words)
     print("bieres :", g.beers, "etat final :", g.state)
     assert g.state == "win", g.state
+
+
+def selftest_checks():
+    random.seed(1)
+    g = Game()
     # test du bonnet de nain et du game over
     g.load_level(0)
     g.state = "play"
@@ -9818,7 +11563,7 @@ def selftest():
         g.update(Input())
     assert g.lives == 2 and g.kind == "binche" and g.state == "intro", (g.lives, g.state)
     # menu du titre : fleche bas puis ENTREE lance le niveau 2 ; droite depuis le 1 lance la colonne 2
-    for key, expect in (("down_pressed", 1), ("right_pressed", 8), ("up_pressed", 15)):
+    for key, expect in (("down_pressed", 1), ("right_pressed", 10), ("up_pressed", 19)):
         g.state, g.menu_i = "title", 0
         inp = Input()
         setattr(inp, key, True)
@@ -9937,7 +11682,7 @@ def selftest():
         x, y = cw(p)
         assert min(math.hypot(c[0] * 16 + 8 - x, c[1] * 16 + 8 - y) for c in reach) < 18, p
     # la pause : le jeu s'arrete, puis reprend
-    for lvl in (0, 2, 5, 8, 9, 11, 14, 15):
+    for lvl in (0, 2, 5, 8, 9, 11, 14, 15, 16, 17, 18, 19):
         g.load_level(lvl)
         g.state, g.paused = "play", True
         t0 = g.stage.t if g.stage else g.player.t
@@ -9948,7 +11693,72 @@ def selftest():
         g.paused = False
         g.update(Input())
         assert (g.stage.t if g.stage else g.player.t) > t0, lvl
-    print("AUTO-TEST OK")
+    # la cremaillere : la biere entre, l'eau ressort ; se tromper coute un coeur
+    g.load_level(LEVEL_KINDS.index("party"))
+    st = g.stage
+    g.state = "play"
+    for k in range(6):
+        while st.wait < 5:
+            g.update(Input())
+        beer, n, h = GUEST_ITEMS[st.queue[0]["kind"]], st.inside, st.hearts
+        inp = Input()
+        good = k < 4
+        inp.start_pressed = beer == good
+        inp.space_pressed = not inp.start_pressed
+        g.update(inp)
+        assert st.hearts == h - (not good) and (not good or st.inside == n + beer), (k, st.hearts)
+    # le poste : le correcteur voit les fautes et laisse passer le francais correct
+    dico = Dico()
+    assert dico.pages, "dictionnaire absent"
+    for txt in ("Bonsoir monsieur l'agent. J'ai invité mes amis chez moi pour la crémaillère et on a dansé jusqu'à minuit.",
+                "Je suis désolé, je ne savais pas qu'il était si tard, parce que ma montre est cassée.",
+                "C'est la faute de Kiki : il a monté le son ! Les voisins dormaient, mais nous étions trop contents.",
+                "On fêtait l'anniversaire de ma belle-mère. Elle est sourde, c'est pour ça que la musique était forte.",
+                "Aujourd'hui j'ai été réveillé par la police. Qu'est-ce que j'ai fait ? Rien du tout, je vous le promets !"):
+        assert not dico.check(txt), (txt, [(txt[a:b], c) for a, b, c in dico.check(txt)])
+    for txt, want in (("Jai fait la fete.", ["J'ai", "fête"]), ("On a danser et chanté.", ["dansé"]), ("Les voisin sont faché.", ["voisins"]),
+                      ("Il a dit que la musique été forte, desolé.", ["désolé"]), ("sa fait du bruit", ["Ça", "un point à la fin"]), ("la fête était belle.", ["une majuscule au début"]),
+                      ("Il et tard et je veux dormir.", ["est"]), ("C'est a cause de la biere.", ["à", "bière"])):
+        got = [c for _a, _b, c in dico.check(txt)]
+        assert all(w in got for w in want), (txt, got)
+    g.load_level(LEVEL_KINDS.index("police"))
+    st = g.stage
+    scores = {}
+    for txt in ("blabla blabla blabla", "azerty qsdf wxcv poiu mlkj", "Bonjour.", "Il fait beau dans la forêt et les oiseaux chantent très bien ce matin.",
+                "jai fai la fete avec mes ami et la musike etai tro forte parce que le bouton etai casé desolé", PoliceStage.BOT,
+                "On a fait une fête pour ma nouvelle maison. Je pensais que les voisins étaient en vacances. Pardon !"):
+        st.text = txt
+        st.judge()
+        scores[txt[:20]] = st.score
+    print("excuses :", scores)
+    v = list(scores.values())
+    assert max(v[:5]) < PoliceStage.PASS <= min(v[5:]), scores
+    # la descente : taper FOOT accelere, se tromper ralentit
+    g.load_level(LEVEL_KINDS.index("ride"))
+    g.state = "play"
+    for f in range(110):  # avant le premier obstacle
+        inp = Input()
+        if f % 9 == 0:
+            inp.typed.append("foot"[g.stage.idx])
+        g.update(inp)
+    fast = g.stage.speed
+    assert fast > 4 and g.stage.words >= 3 and g.stage.hearts == 3, (fast, g.stage.words)
+    # le mini-foot : la passe change de joueur, un ballon au fond compte
+    g.load_level(LEVEL_KINDS.index("futsal"))
+    g.state = "play"
+    st = g.stage
+    for _ in range(82):
+        g.update(Input())
+    first = st.me
+    assert st.owner is first
+    inp = Input()
+    inp.space_pressed = True
+    g.update(inp)
+    assert st.me is not first and st.owner is None
+    st.b.update(x=F_LEN - 1.0, y=F_WID / 2.0 + 15, z=0.0, vx=6.0, vy=0.0, vz=0.0)
+    st.players[5]["y"] = 5.0
+    g.update(Input())
+    assert st.score == [1, 0] and st.goal_t, st.score
 
 
 if __name__ == "__main__":
