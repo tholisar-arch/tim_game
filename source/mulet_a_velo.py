@@ -4710,15 +4710,18 @@ def draw_fighter(surf, who, x, y, facing, pose, k, t, art):
     dark = (32, 24, 24)
     pants = (38, 44, 78) if hero else (74, 86, 122)
     skin = SKIN if hero else (232, 176, 142)
-    bob = math.sin(t * 0.14) * 1.4 if pose in ("idle", "walk") else 0
-    lean = {"punch": 6, "kick": -6, "hit": -7, "block": -3, "bike": 3}.get(pose, 0) * (math.sin(math.pi * min(1, k)) if pose != "block" else 1)
+    bob = math.sin(t * 0.14) * 1.4 if pose in ("idle", "walk") else math.sin(t * 0.05) * 0.7 if pose == "calm" else 0
+    lean = {"punch": 6, "kick": -6, "hit": -7, "block": -3, "bike": 3, "shove": 12}.get(pose, 0) * (math.sin(math.pi * min(1, k)) if pose != "block" else 1)
     hip = (ox, gy - 27 + (5 if pose == "block" else 0))
     sho = (ox + lean, gy - 48 + bob + (6 if pose == "block" else 0))
-    step = math.sin(t * 0.3) * 7 if pose == "walk" else 0
+    step = math.sin(t * 0.3) * 7 if pose == "walk" else math.sin(t * 0.16) * 8 if pose == "stroll" else 0
     # jambes
     back = [(hip[0] - 3, hip[1]), (ox - 7 - step * 0.5, gy - 15), (ox - 10 - step, gy - 2)]
     front = [(hip[0] + 3, hip[1]), (ox + 10 + step * 0.5, gy - 15), (ox + 8 + step, gy - 2)]
     ext = math.sin(math.pi * min(1.0, k))
+    if pose in ("calm", "stroll"):  # debout, tranquille : les jambes droites
+        back = [(hip[0] - 3, hip[1]), (ox - 4 - step * 0.4, gy - 15), (ox - 6 - step, gy - 2)]
+        front = [(hip[0] + 3, hip[1]), (ox + 5 + step * 0.6, gy - 15), (ox + 3 + step, gy - 2)]
     if pose == "kick":
         front = [(hip[0] + 3, hip[1]), (ox + 14, gy - 32 - 4 * ext), (ox + 16 + 28 * ext, gy - 32 - 10 * ext)]
     elif pose == "jump":
@@ -4734,6 +4737,10 @@ def draw_fighter(surf, who, x, y, facing, pose, k, t, art):
     guard = (sho[0] + 13, sho[1] + 4)
     if pose == "block":
         guard = (sho[0] + 12, sho[1] - 8)
+    elif pose in ("calm", "stroll"):
+        guard = (sho[0] - 6 + step * 0.7, sho[1] + 23)
+    elif pose == "shove":
+        guard = (sho[0] + 12 + 10 * ext, sho[1] + 6)
     limb(s, (sho[0] - 5, sho[1] + 3), (sho[0] + 1, sho[1] + 13), guard, skin, 5)
     # torse
     body = pygame.Rect(0, 0, 23, 27)
@@ -4789,6 +4796,10 @@ def draw_fighter(surf, who, x, y, facing, pose, k, t, art):
         fist = (sho[0] + 12, sho[1] + 15)
     elif pose == "block":
         fist = (sho[0] + 13, sho[1] - 3)
+    elif pose in ("calm", "stroll"):  # les bras le long du corps
+        fist = (sho[0] + 9 - step * 0.7, sho[1] + 22 + bob)
+    elif pose == "shove":
+        fist = (sho[0] + 14 + 14 * ext, sho[1] + 5)
     elif pose == "win":
         fist = (sho[0] + 12, sho[1] - 24)
     elif pose == "bike":
@@ -4842,6 +4853,96 @@ def draw_fry_man(surf, x, y, t, k, seed=3):
     surf.blit(s, s.get_rect(midbottom=(int(x), int(y))))
 
 
+def make_cup_empty():
+    """Une chope vide (12x13)."""
+    s = pygame.Surface((13, 13), pygame.SRCALPHA)
+    pygame.draw.rect(s, (28, 22, 24), (0, 0, 9, 13), border_radius=2)
+    s.fill((206, 224, 236), (1, 1, 7, 11))
+    s.fill((244, 250, 255), (2, 2, 1, 8))
+    pygame.draw.rect(s, (28, 22, 24), (8, 3, 5, 7), 1, border_radius=2)
+    return s
+
+
+class Cam3D:
+    """Une petite camera : transforme un point du bar (x a droite, y au fond, z en haut) en point de l'ecran."""
+
+    def __init__(self, eye, target, focal, center):
+        d = [target[i] - eye[i] for i in range(3)]
+        n = math.sqrt(sum(v * v for v in d))
+        self.f = [v / n for v in d]
+        h = math.hypot(self.f[0], self.f[1])
+        self.r = (self.f[1] / h, -self.f[0] / h, 0.0)
+        self.u = (-self.f[2] * self.f[0] / h, -self.f[2] * self.f[1] / h, h)
+        self.eye, self.focal, self.center = eye, focal, center
+        self.push = self.roll = 0.0  # la machine bousculee : glissee et penchee
+
+    def at(self, x, y, z):
+        x, z = x + self.push + z * self.roll, z - x * self.roll * 0.6
+        v = (x - self.eye[0], y - self.eye[1], z - self.eye[2])
+        depth = sum(a * b for a, b in zip(v, self.f))
+        k = self.focal / depth
+        return (self.center[0] + sum(a * b for a, b in zip(v, self.r)) * k, self.center[1] - sum(a * b for a, b in zip(v, self.u)) * k)
+
+
+def draw_hero_back(surf, x, feet, t, hurt=0.0, drink=1.0):
+    """Le heros vu de dos (92 px), tranquille, une biere a la main gauche. hurt : bouscule ; drink : ce qui reste dans la chope."""
+    k = (28, 22, 24)
+    lean = int(-9 * hurt)
+    for sx in (-10, 3):  # jambes, chaussettes, baskets
+        pygame.draw.rect(surf, k, (x + sx - 1, feet - 34, 10, 31))
+        pygame.draw.rect(surf, (232, 178, 138), (x + sx, feet - 34, 8, 22))
+        surf.fill((206, 150, 112), (x + sx + 5, feet - 32, 2, 18))
+        surf.fill((240, 240, 240), (x + sx, feet - 13, 8, 8))
+        pygame.draw.rect(surf, k, (x + sx - 2, feet - 6, 12, 7), border_radius=2)
+        surf.fill((226, 226, 230), (x + sx - 1, feet - 5, 10, 4))
+    pygame.draw.rect(surf, k, (x - 13 + lean // 3, feet - 46, 27, 20), border_radius=3)  # le short
+    pygame.draw.rect(surf, (35, 40, 72), (x - 12 + lean // 3, feet - 45, 25, 18), border_radius=2)
+    surf.fill((24, 28, 54), (x + lean // 3, feet - 36, 1, 9))
+    top = feet - 74
+    bx = x + lean
+    # le bras droit, pose sur le bord de la machine (ou en l'air quand on le bouscule)
+    hand = (bx + 27, top + 22) if hurt < 0.1 else (bx + 24, top + 2 - int(8 * hurt))
+    for w, c in ((9, k), (7, SKIN)):
+        pygame.draw.lines(surf, c, False, [(bx + 12, top + 6), (bx + 21, top + 17), hand], w)
+    pygame.draw.circle(surf, SKIN, hand, 4)
+    # la vareuse zebree, de dos
+    pygame.draw.polygon(surf, k, [(bx - 16, top + 1), (bx + 16, top + 1), (bx + 15 - lean // 3, top + 32), (bx - 14 - lean // 3, top + 32)])
+    for i in range(7):
+        c = (246, 246, 244) if i % 2 == 0 else (24, 24, 28)
+        a, b = bx - 15 + i * 30 // 7, bx - 15 + (i + 1) * 30 // 7
+        pygame.draw.polygon(surf, c, [(a, top + 2), (b, top + 2), (b - 1 - lean // 3, top + 31), (a + 1 - lean // 3, top + 31)])
+    # le bras gauche et la chope
+    sip = max(0.0, math.sin(t * 0.02) - 0.75) * 4 if hurt < 0.05 and drink > 0.9 else 0.0
+    mug = (bx - 27, top + 16 - int(sip * 10) - int(10 * hurt))
+    for w, c in ((9, k), (7, SKIN)):
+        pygame.draw.lines(surf, c, False, [(bx - 12, top + 6), (bx - 20, top + 21 - int(sip * 6)), mug], w)
+    m = pygame.Surface((22, 24), pygame.SRCALPHA)
+    pygame.draw.rect(m, k, (2, 3, 15, 19), border_radius=2)
+    pygame.draw.rect(m, (214, 230, 240), (3, 4, 13, 17))
+    n = int(15 * drink)
+    if n:
+        m.fill((240, 176, 40), (4, 20 - n, 11, n))
+        m.fill((255, 252, 240), (3, 18 - n, 13, 4))
+    pygame.draw.rect(m, k, (16, 8, 5, 9), 1, border_radius=2)
+    m = pygame.transform.rotate(m, 75 * hurt)
+    surf.blit(m, m.get_rect(center=(mug[0], mug[1] - 7)))
+    pygame.draw.circle(surf, SKIN, (mug[0] + 3, mug[1] - 4), 4)
+    # la tete de dos : la casquette, et le mulet qui tombe sur les epaules
+    hy = top - 9
+    pygame.draw.circle(surf, k, (bx, hy), 13)
+    pygame.draw.circle(surf, SKIN, (bx - 11, hy + 2), 3)
+    pygame.draw.circle(surf, SKIN, (bx + 11, hy + 2), 3)
+    pygame.draw.circle(surf, HAIR_DK, (bx, hy), 12)
+    for i in range(11):
+        sway = math.sin(t * 0.06 + i * 0.8) * 1.5 + hurt * 9
+        pygame.draw.line(surf, HAIR if i % 2 else HAIR_DK, (bx - 10 + i * 2, hy + 2), (bx - 12 + i * 2.4 + sway, top + 13 + (i * 5) % 6), 3)
+    pygame.draw.rect(surf, k, (bx - 14, hy - 15, 28, 15), border_top_left_radius=12, border_top_right_radius=12)
+    pygame.draw.rect(surf, (40, 90, 200), (bx - 13, hy - 14, 26, 13), border_top_left_radius=11, border_top_right_radius=11)
+    pygame.draw.line(surf, (30, 70, 165), (bx, hy - 13), (bx, hy - 5))
+    pygame.draw.ellipse(surf, HAIR_DK, (bx - 5, hy - 5, 10, 6))  # l'ouverture de la casquette
+    surf.fill((30, 70, 165), (bx - 13, hy - 2, 26, 2))
+
+
 BINGO_HOLES = [(149 + c * 20 + (r % 2) * 10, 62 + r * 23) for r in range(5) for c in range(5)]
 
 
@@ -4850,8 +4951,10 @@ class BarStage(StageBase):
     tips = ["Une petite partie de bingo ? ESPACE : lancer la bille.",
             "Bagarre : Gauche/Droite bouger, Haut sauter, Bas se protéger",
             "ESPACE : poing  X : pied  C : vélo. Étourdi ? Touche-le vite !"]
-    TALK = [("dede", "Oups... Tilt, m'fi !"), ("hero", "Hé ! T'as fait tilter m'bingo, té !"),
-            ("dede", "Et alors ? T'as un problème ?"), ("hero", "Nondédjeu ! Viens un peu ici !")]
+    TALK = [("dede", "Oups... Tilt, m'fi !"), ("hero", "Hé ! T'as renversé m'bière, té !"),
+            ("dede", "Et alors ? T'as un problème ?"), ("hero", "Nondédjeu ! On n'touche pas à m'bière !")]
+    TOUGH = 0.6   # Dede encaisse bien : nos coups lui font moins mal
+    WALK_IN = 78  # le temps que Dede met a arriver
     GROUND = 200
 
     def __init__(self, game):
@@ -4873,13 +4976,18 @@ class BarStage(StageBase):
         self.guard = 0
         self.frite = 0.0
         self.buffer, self.run, self.combo, self.angry = None, 0.0, 0, 0
+        self.views = {}
 
     # --------------------------------------------- le bingo
     def update_bingo(self, inp):
         g = self.g
         if self.tilt:
             self.tilt += 1
-            if self.tilt > 110:
+            if self.tilt == 9:  # la biere vole
+                g.audio.play("splash")
+                for c in ((240, 176, 40), (255, 236, 170), (255, 252, 240)):
+                    self.spray(56, 132, c, 14, 3.4)
+            if self.tilt > 170 or self.tilt > 70 and (inp.space_pressed or inp.start_pressed):
                 self.phase, self.pt = "talk", 0
             return
         if self.ball is None:
@@ -4910,7 +5018,7 @@ class BarStage(StageBase):
         if b["x"] < 142 or b["x"] > 248:
             b["x"] = clamp(b["x"], 142, 248)
             b["vx"] *= -0.7
-        if self.shots >= 2 and b["y"] > 92:  # le lascar arrive et bouscule la machine
+        if self.shots >= 2 and b["y"] > 92 and b["age"] >= self.WALK_IN:  # le lascar arrive et bouscule la machine
             self.tilt = 1
             self.shake = 40
             g.audio.play("tilt")
@@ -4922,7 +5030,7 @@ class BarStage(StageBase):
         for i, (hx, hy) in enumerate(BINGO_HOLES):
             dx, dy = b["x"] - hx, b["y"] - hy
             d = math.hypot(dx, dy)
-            if d < 4.5 and (abs(b["vy"]) < 1.0 or hy > 140):
+            if self.shots < 2 and d < 4.5 and (abs(b["vy"]) < 1.0 or hy > 140):
                 self.lit.add(i)
                 self.ball = None
                 g.add_beer(3)
@@ -4938,6 +5046,8 @@ class BarStage(StageBase):
                     b["vx"] += random.uniform(-0.35, 0.35)
                     if b["age"] % 4 == 0:
                         g.audio.play("key")
+        if self.shots >= 2 and b["y"] > 150:  # Dede arrive : la bille danse encore un peu
+            b["vy"] = -1.6
         if b["y"] > 176:  # perdue en bas : on la rejoue
             self.ball = None
             self.shots = max(1, self.shots)
@@ -4980,7 +5090,7 @@ class BarStage(StageBase):
             else:
                 near = True
             if near or f["k"] * dur < when - 1:
-                f["k"] += 1.0 / (dur if hero else dur * 1.8)  # Dede est plus lent : on voit venir ses coups
+                f["k"] += 1.0 / (dur if hero else dur * 1.55)  # Dede est plus lent : on voit venir ses coups
             if not f["hit"] and near and f["k"] * dur >= when:
                 f["hit"] = True
                 d = (o["x"] - f["x"]) * f["f"]
@@ -5015,15 +5125,15 @@ class BarStage(StageBase):
             g.audio.play("block")
             self.spray(x, y, (220, 220, 230), 6)
         else:
-            o["hp"] -= dmg * (1.0 if f["who"] == "hero" else 1.6)
+            o["hp"] -= dmg * (self.TOUGH if f["who"] == "hero" else 1.7)
             if o["who"] == "dede":
                 self.combo += 1
             if self.angry and o["who"] == "dede":  # fache, il encaisse sans broncher
                 pass
             else:
                 o["pose"], o["k"] = "hit", 0.0
-            if self.combo >= 5 and o["who"] == "dede":  # trop de coups a la suite : il se fache et riposte
-                self.combo, self.angry, self.think = 0, 70, 8
+            if self.combo >= 4 and o["who"] == "dede":  # trop de coups a la suite : il se fache et riposte
+                self.combo, self.angry, self.think = 0, 80, 6
                 self.pop("Grrr !", o["x"], 118, (255, 120, 90), 40)
             o["push"] = f["f"] * (1.8 if dmg < 10 else 5.0)
             g.audio.play("hit" if dmg < 10 else "stomp")
@@ -5104,7 +5214,7 @@ class BarStage(StageBase):
         d = abs(a["x"] - b["x"])
         if self.think <= 0:
             tired = b["hp"] < 35
-            self.think = self.rnd.randint(24, 46) - (6 if tired else 0)
+            self.think = self.rnd.randint(18, 34) - (6 if tired else 0)
             r = self.rnd.random()
             self.want, self.guard = 0, 0
             if d > 48:
@@ -5113,9 +5223,12 @@ class BarStage(StageBase):
                 self.attack(b, "punch")
             elif r < 0.74:
                 self.attack(b, "kick")
-            elif r < 0.86:
+            elif r < 0.88:  # il se protege
+                self.guard = 1
+                self.think = 26
+            elif r < 0.94:
                 self.want = -1
-        walk = self.want * 1.7 * (1 if a["x"] > b["x"] else -1)
+        walk = self.want * 1.95 * (1 if a["x"] > b["x"] else -1)
         if self.want > 0 and d < 38:
             walk = 0
         self.step_fighter(b, a, walk, bool(self.guard))
@@ -5133,7 +5246,7 @@ class BarStage(StageBase):
         if self.phase == "bingo":
             self.update_bingo(inp)
         elif self.phase == "talk":
-            if self.pt > 15 and (inp.space_pressed or inp.start_pressed) or self.pt > 170:
+            if self.pt > 15 and (inp.space_pressed or inp.start_pressed):  # on lit a son rythme
                 self.talk += 1
                 self.pt = 0
                 g.audio.play("key")
@@ -5194,13 +5307,20 @@ class BarStage(StageBase):
         sx = random.randint(-3, 3) if self.shake else 0
         surf.blit(g.art.bar, (sx, 0))
         a, b, gy = self.a, self.b, self.GROUND
+        if self.phase in ("talk", "ready", "fight", "dizzy"):  # la biere renversee, par terre
+            pygame.draw.ellipse(surf, (206, 150, 48), (52 + sx, gy + 3, 54, 8))
+            pygame.draw.ellipse(surf, (255, 244, 210), (60 + sx, gy + 5, 28, 3))
         for f in (a, b):
             pygame.draw.ellipse(surf, (60, 34, 30), (int(f["x"]) - 18 + sx, gy - 3, 36, 7))
+        calm = self.phase == "talk"  # on discute d'abord, on se bat apres
         if self.phase == "barak" and self.pt >= 82:
             draw_fry_man(surf, b["x"], gy, self.t, self.frite)
         else:
-            draw_fighter(surf, "dede", b["x"] + sx, gy - b["y"], b["f"], b["pose"], b["k"], self.t, g.art)
-        draw_fighter(surf, "hero", a["x"] + sx, gy - a["y"], a["f"], a["pose"], a["k"], self.t, g.art)
+            draw_fighter(surf, "dede", b["x"] + sx, gy - b["y"], b["f"], "calm" if calm else b["pose"], b["k"], self.t, g.art)
+        draw_fighter(surf, "hero", a["x"] + sx, gy - a["y"], a["f"], "calm" if calm else a["pose"], a["k"], self.t, g.art)
+        if calm:  # sa chope vide, a l'envers
+            mug = pygame.transform.flip(make_cup_empty(), False, True)
+            surf.blit(mug, (int(a["x"]) + 6, gy - 28))
         if self.phase == "dizzy":  # les etoiles tournent autour de sa tete
             for k in range(5):
                 q = self.t * 0.12 + k * 1.257
@@ -5221,7 +5341,7 @@ class BarStage(StageBase):
             who, line = self.TALK[self.talk]
             f = a if who == "hero" else b
             draw_bubble(surf, g.font_m, [line], f["x"], 108, f["x"], 122)
-            g.text(surf, "ESPACE", g.font_s, W // 2, 208, (255, 255, 255), center=True)
+            g.text(surf, "ENTRÉE : continuer", g.font_s, W // 2, 208, (255, 255, 255), center=True)
         elif self.phase == "ready":
             g.text(surf, "BAGARRE !" if self.pt > 40 else "En garde...", g.font_b, W // 2, 84, (255, 220, 80), center=True)
         elif self.phase == "barak" and self.pt > 100 and self.live():
@@ -5239,61 +5359,148 @@ class BarStage(StageBase):
         elif self.phase == "lost":
             g.text(surf, "K.O...", g.font_b, W // 2, 84, (255, 110, 100), center=True)
 
-    def draw_bingo(self, surf):
-        g = self.g
+    def draw_machine(self, cam, top, field, X, D, dead, t):
+        """Le bar et la machine a bingo, sur une image a part."""
+        g, P, k = self.g, cam.at, (24, 16, 18)
         if not hasattr(g.art, "bar"):
             g.art.bar = make_bar_room()
+        surf = pygame.Surface((W, H))
         surf.blit(g.art.bar, (0, 0))
         veil = pygame.Surface((W, H), pygame.SRCALPHA)
-        veil.fill((10, 6, 10, 150))
+        veil.fill((10, 6, 10, 90))
         surf.blit(veil, (0, 0))
-        sx = random.randint(-5, 5) if self.shake else 0
-        dead = self.tilt > 0
-        # le fronton lumineux, avec la grille de numeros
-        pygame.draw.rect(surf, (120, 34, 40), (18 + sx, 26, 104, 164), border_radius=6)
-        pygame.draw.rect(surf, (236, 190, 70), (18 + sx, 26, 104, 164), 2, border_radius=6)
-        g.text(surf, "BINGO", g.font_sign, 70 + sx, 42, (110, 90, 80) if dead else (255, 230, 90), center=True)
+
+        def quad(col, *pts, line=k):
+            pts = [P(*p) for p in pts]
+            pygame.draw.polygon(surf, col, pts)
+            if line:
+                pygame.draw.polygon(surf, line, pts, 1)
+
+        # l'ombre et les pieds
+        shadow = pygame.Surface((W, H), pygame.SRCALPHA)
+        pygame.draw.polygon(shadow, (0, 0, 0, 90), [P(-X - 6, -4, 0), P(X + 16, -4, 0), P(X + 16, D + 8, 0), P(-X, D + 8, 0)])
+        surf.blit(shadow, (0, 0))
+        for x, y in ((-X + 5, D - 6), (X - 5, D - 6), (-X + 5, 5), (X - 5, 5)):
+            a, b = P(x, y, 40), P(x, y, 0)
+            pygame.draw.line(surf, k, a, b, 6)
+            pygame.draw.line(surf, (196, 200, 210), a, b, 3)
+        # le flanc droit, la face avant
+        quad((112, 26, 36), (X, 0, 38), (X, D, 46), (X, D, top(D)), (X, 0, top(0)))
+        quad((214, 172, 66), (X, 12, 50), (X, D - 14, 58), (X, D - 14, 64), (X, 12, 56), line=None)
+        quad((152, 36, 46), (-X, 0, 38), (X, 0, 38), (X, 0, top(0)), (-X, 0, top(0)))
+        quad((60, 22, 30), (-14, 0, 44), (14, 0, 44), (14, 0, 60), (-14, 0, 60))  # le monnayeur
+        for q in (-6, 6):
+            a = P(q, 0, 53)
+            surf.fill((236, 200, 90), (int(a[0]) - 1, int(a[1]) - 3, 2, 6))
+        # le fronton lumineux, au fond
+        z0, z1 = top(D) - 4, 178
+        quad((86, 20, 30), (X - 2, D - 6, z0), (X - 2, D + 16, z0), (X - 2, D + 16, z1), (X - 2, D - 6, z1))
+        quad((176, 60, 60), (-X + 2, D - 6, z1), (X - 2, D - 6, z1), (X - 2, D + 16, z1), (-X + 2, D + 16, z1))
+        quad((236, 190, 70), (-X + 2, D - 6, z0), (X - 2, D - 6, z0), (X - 2, D - 6, z1), (-X + 2, D - 6, z1))
+        quad((58, 18, 34) if dead else (120, 30, 44), (-X + 5, D - 7, z0 + 3), (X - 5, D - 7, z0 + 3), (X - 5, D - 7, z1 - 3), (-X + 5, D - 7, z1 - 3))
+        c = P(0, D - 7, z1 - 13)
+        g.text(surf, "BINGO", g.font_big, int(c[0]), int(c[1]), (110, 90, 80) if dead else (255, 230, 90), center=True)
         for i in range(len(BINGO_HOLES)):
-            x, y = 32 + (i % 5) * 19 + sx, 60 + (i // 5) * 19
+            zx, zz = -36 + (i % 5) * 18, z1 - 31 - (i // 5) * 12.5
             on = i in self.lit and not dead
-            pygame.draw.rect(surf, (255, 230, 90) if on else (60, 26, 32), (x - 8, y - 8, 17, 17), border_radius=3)
-            g.text(surf, str(i + 1), g.font_s, x + 1, y + 1, (40, 24, 20) if on else (200, 160, 140), center=True, shadow=False)
-        for k in range(12):
-            on = not dead and (k + self.t // 8) % 3 == 0
-            pygame.draw.circle(surf, (255, 240, 160) if on else (120, 70, 40), (26 + k * 8 + sx, 182), 2)
-        # le plateau incline
-        pygame.draw.rect(surf, (92, 56, 34), (128 + sx, 26, 148, 164), border_radius=6)
-        pygame.draw.rect(surf, (38, 96, 88), (136 + sx, 34, 132, 148), border_radius=12)
-        for k in range(6):
-            pygame.draw.line(surf, (48, 112, 102), (140 + k * 22 + sx, 36), (150 + k * 20 + sx, 180))
-        pygame.draw.line(surf, (222, 210, 170), (254 + sx, 60), (254 + sx, 182), 2)
+            quad((255, 230, 90) if on else (70, 26, 36), (zx - 8, D - 8, zz - 5.4), (zx + 8, D - 8, zz - 5.4), (zx + 8, D - 8, zz + 5.4), (zx - 8, D - 8, zz + 5.4), line=None)
+            c = P(zx, D - 8, zz)
+            g.text(surf, str(i + 1), g.font_s, int(c[0]) + 1, int(c[1]) + 1, (40, 24, 20) if on else (214, 170, 150), center=True, shadow=False)
+        for q in range(9):
+            c = P(-40 + q * 10, D - 8, z1 - 5)
+            pygame.draw.circle(surf, (255, 246, 170) if not dead and (q + t // 8) % 3 == 0 else (130, 80, 44), (int(c[0]), int(c[1])), 1)
+
+        # le plateau, sous sa vitre
+        quad((104, 62, 38), (-X, 0, top(0)), (X, 0, top(0)), (X, D - 6, top(D - 6)), (-X, D - 6, top(D - 6)))
+        pygame.draw.polygon(surf, (30, 92, 84), [field(136, 184), field(268, 184), field(268, 34), field(136, 34)])
+        for q in range(6):
+            pygame.draw.line(surf, (44, 112, 102), field(140 + q * 22, 36), field(150 + q * 20, 182))
         for i, (hx, hy) in enumerate(BINGO_HOLES):
-            pygame.draw.circle(surf, (236, 200, 90), (hx + sx, hy), 6, 1)
-            pygame.draw.circle(surf, (14, 24, 24), (hx + sx, hy), 4)
+            c = field(hx, hy)
+            r = 4 + (hy - 62) // 46
+            pygame.draw.ellipse(surf, (236, 200, 90), (c[0] - r - 1, c[1] - r * 0.7 - 1, 2 * r + 3, r * 1.4 + 3))
+            pygame.draw.ellipse(surf, (12, 20, 22), (c[0] - r, c[1] - r * 0.7, 2 * r + 1, r * 1.4 + 1))
             if i in self.lit:
-                pygame.draw.circle(surf, (210, 214, 224), (hx + sx, hy), 3)
-        pull = int(self.power * 8)
-        pygame.draw.rect(surf, (205, 205, 212), (260 + sx, 178 + pull, 5, 12))
-        pygame.draw.circle(surf, (210, 50, 50), (262 + sx, 192 + pull), 4)
+                pygame.draw.circle(surf, (214, 218, 228), (int(c[0]), int(c[1])), max(2, r - 1))
+        pygame.draw.line(surf, (222, 210, 170), field(254, 60), field(254, 182), 2)
+        glass = pygame.Surface((W, H), pygame.SRCALPHA)  # deux reflets sur la vitre
+        for a0, a1 in ((150, 172), (180, 188)):
+            pygame.draw.polygon(glass, (255, 255, 255, 26), [field(a0, 184), field(a1, 184), field(a1 + 34, 34), field(a0 + 34, 34)])
+        surf.blit(glass, (0, 0))
+        for a, e in (((-X, 0), (-X, D - 6)), ((X, 0), (X, D - 6)), ((-X, 0), (X, 0))):  # les rebords chromes
+            p0, p1 = P(a[0], a[1], top(a[1]) + 2), P(e[0], e[1], top(e[1]) + 2)
+            pygame.draw.line(surf, k, p0, p1, 6)
+            pygame.draw.line(surf, (206, 210, 220), p0, p1, 4)
+            pygame.draw.line(surf, (250, 252, 255), p0, p1, 1)
+        return surf
+
+    def draw_bingo(self, surf):
+        """Le bingo en 3D, vu par-dessus l'epaule du heros ; Dede arrive par la droite et bouscule tout."""
+        g = self.g
+        tl, t = self.tilt, self.t
+        dead = tl > 0
+        hurt = 0.0
+        if dead:  # le choc, puis tout retombe doucement
+            hurt = min(1.0, tl / 7.0) * max(0.25, 1 - max(0, tl - 26) / 60.0)
+        cam = Cam3D((58.0, -205.0, 214.0), (6.0, 62.0, 78.0), 262.0, (206, 112))
+        cam.push = -13.0 * min(1.0, tl / 6.0) + (random.uniform(-2, 2) if self.shake else 0) if dead else 0.0
+        cam.push = float(round(cam.push))
+        cam.roll = round(-0.07 * hurt, 2) if tl < 60 else 0.0
+        P = cam.at
+        k = (24, 16, 18)
+        X, D = 52, 128
+
+        def top(y):  # la hauteur du plateau, qui monte vers le fond
+            return 66 + y * 0.17
+
+        def field(x, y, up=0.0):  # du plateau de jeu a la 3D
+            dy = (182 - y) / 148.0 * (D - 12) + 2
+            return P((x - 202) / 132.0 * 94, dy, top(dy) + up)
+        key = (dead, 0 if dead else t // 8 % 3, len(self.lit), cam.push, cam.roll)
+        if key not in self.views:  # la machine ne se redessine que si elle change : le navigateur reste fluide
+            if len(self.views) > 12:
+                self.views.clear()
+            self.views[key] = self.draw_machine(cam, top, field, X, D, dead, t)
+        surf.blit(self.views[key], (0, 0))
+        pull = self.power * 10
         b = self.ball
-        bx, by = (b["x"], b["y"]) if b else (262, 174 + pull)
-        pygame.draw.circle(surf, (90, 94, 104), (int(bx) + sx, int(by)), 4)
-        pygame.draw.circle(surf, (214, 218, 228), (int(bx) + sx, int(by)), 3)
-        surf.fill((255, 255, 255), (int(bx) + sx - 1, int(by) - 2, 1, 1))
-        if self.tilt or self.shots >= 2:  # l'epaule du lascar qui entre par la droite
-            k = min(1.0, (self.tilt or 0) / 10.0) if self.tilt else min(1.0, (b["age"] if b else 0) / 60.0) * 0.6
-            draw_fighter(surf, "dede", 380 - 50 * k, 200, -1, "punch" if 0 < self.tilt < 16 else "idle", clamp(self.tilt / 16.0, 0, 1), self.t, g.art)
-        else:
-            draw_fighter(surf, "hero", 322, 200, -1, "idle", 0, self.t, g.art)
+        c = field(b["x"], b["y"], 2) if b else field(262, 172 + pull * 0.6, 2)
+        pygame.draw.circle(surf, (60, 64, 74), (int(c[0]), int(c[1])), 5)
+        pygame.draw.circle(surf, (214, 218, 228), (int(c[0]), int(c[1])), 4)
+        surf.fill((255, 255, 255), (int(c[0]) - 2, int(c[1]) - 2, 2, 2))
+        a, e = P(42, 0, 60), P(42, -9 - pull, 59)  # le lance-bille
+        pygame.draw.line(surf, k, a, e, 5)
+        pygame.draw.line(surf, (205, 205, 212), a, e, 3)
+        pygame.draw.circle(surf, k, (int(e[0]), int(e[1])), 6)
+        pygame.draw.circle(surf, (214, 50, 50), (int(e[0]), int(e[1])), 5)
+        # le heros, de dos, sa biere a la main
+        if dead:
+            pygame.draw.ellipse(surf, (214, 160, 50), (28, 203, int(min(58, tl * 1.4)), 9))
+            pygame.draw.ellipse(surf, (255, 244, 210), (34, 205, int(min(36, tl * 0.9)), 4))
+        draw_hero_back(surf, 102 - int(18 * min(1.0, tl / 8.0)) if dead else 102, 212, t, hurt, 1.0 if not dead else max(0.0, 1 - tl / 16.0))
+        # Dede arrive en flanant, puis donne un grand coup d'epaule dans la machine
+        if dead or (self.shots >= 2 and b):
+            u = 1.0 if dead else min(1.0, b["age"] / float(self.WALK_IN))
+            x = 446 - 146 * u
+            if dead:
+                x -= 16 * math.sin(min(1.0, tl / 16.0) * math.pi) - max(0, min(24, tl - 30)) * 0.5
+            pose = "shove" if 0 < tl < 26 else "calm" if dead else "stroll"
+            s = pygame.Surface((130, 100), pygame.SRCALPHA)
+            draw_fighter(s, "dede", 78, 96, -1, pose, clamp(tl / 25.0, 0, 1), t, g.art)
+            s = pygame.transform.scale(s, (182, 140))
+            surf.blit(s, (int(x) - 109, 214 - 134))
         self.draw_fx(surf)
-        if dead and (self.tilt // 8) % 2 == 0:
-            g.text(surf, "TILT !", g.font_b, 200, 104, (255, 70, 60), center=True)
-        elif not b and not dead:
-            surf.fill((30, 26, 30), (290, 60, 74, 9))
-            surf.fill((250, 180 - int(120 * self.power), 60), (291, 61, int(72 * self.power), 7))
-            g.text(surf, "ESPACE : maintenir", g.font_s, 326, 40, (255, 255, 255), center=True)
-            g.text(surf, "puis lâcher", g.font_s, 326, 52, (255, 255, 255), center=True)
-        g.text(surf, "Bille %d" % min(2, self.shots + (0 if b else 1)), g.font_s, 202, 18, (255, 240, 180), center=True)
+        if dead:
+            if (tl // 8) % 2 == 0 and tl < 120:
+                g.text(surf, "TILT !", g.font_b, 206, 96, (255, 70, 60), center=True)
+            if tl > 60:
+                draw_bubble(surf, g.font_m, ["Ma bière !"], 84, 92, 82, 106)
+        elif not b:
+            surf.fill((30, 26, 30), (284, 60, 74, 9))
+            surf.fill((250, 180 - int(120 * self.power), 60), (285, 61, int(72 * self.power), 7))
+            g.text(surf, "ESPACE : maintenir", g.font_s, 321, 40, (255, 255, 255), center=True)
+            g.text(surf, "puis lâcher", g.font_s, 321, 52, (255, 255, 255), center=True)
+        g.text(surf, "Bille %d" % min(2, self.shots + (0 if b else 1)), g.font_m, 40, 14, (255, 240, 180), center=True)
 
 
 # ================================================================== NIVEAU 10 : LE BON CHEMIN
@@ -8305,8 +8512,8 @@ MARKET_FISH = [("Gardon", "gardon", 3), ("Perche", "perche", 5), ("Brème", "br�
 class MarketStage(StageBase):
     name = "Niveau 14 - Le marché"
     tips = ["ESPACE ou ENTRÉE : crier « Il est beau mon poisson ! » (3 fois)",
-            "GAUCHE / DROITE : choisir le poisson demandé",
-            "ESPACE ou ENTRÉE : annoncer son prix, puis dire merci !"]
+            "1, 2, 3 ou 4 : le prix du poisson demandé (ou les flèches)",
+            "Puis ESPACE ou ENTRÉE : dire merci !"]
     PRICES = {3: "3 euros, s'il vous plaît !", 5: "C'est 5 euros !", 6: "6 euros pour les poissons !", 9: "9 euros, petit sac gratuit !"}
     GOAL = 6
 
@@ -8517,7 +8724,7 @@ class MarketStage(StageBase):
             pygame.draw.rect(surf, (60, 44, 36), r, 1, border_radius=2)
             if self.phase == "price" and self.pick == i:  # le cadre rouge : l'etiquette choisie
                 pygame.draw.rect(surf, (230, 40, 40), r.inflate(6, 6), 2, border_radius=3)
-            g.text(surf, "%d €" % price, g.font_s, r.centerx + 1, r.centery + 1, (40, 30, 28), center=True, shadow=False)
+            g.text(surf, "%d: %d €" % (i + 1, price), g.font_s, r.centerx + 1, r.centery + 1, (40, 30, 28), center=True, shadow=False)
             if want == i:
                 pygame.draw.polygon(surf, (255, 90, 60), [(x - 4, 124 + self.t // 8 % 2 * 2), (x + 6, 124 + self.t // 8 % 2 * 2), (x + 1, 132 + self.t // 8 % 2 * 2)])
         c = self.client
@@ -8547,7 +8754,7 @@ class MarketStage(StageBase):
                 panel.fill((14, 14, 22, 205))
                 px = W - 160 if not c else 224
                 surf.blit(panel, (px, 26))
-                key = {"cry": "ESPACE ou ENTRÉE", "price": "Flèches, puis ESPACE", "bye": "ESPACE ou ENTRÉE"}[self.phase]
+                key = {"cry": "ESPACE ou ENTRÉE", "price": "Touche 1, 2, 3 ou 4", "bye": "ESPACE ou ENTRÉE"}[self.phase]
                 g.text(surf, todo, g.font_s, px + 79, 34, (255, 235, 120), center=True)
                 g.text(surf, key, g.font_s, px + 79, 46, (200, 210, 225), center=True)
                 if self.phase == "cry":
@@ -10039,7 +10246,7 @@ class FootRideStage(StageBase):
             x = int(self.monkey["x"]) - D + self.BIKE_X
             tx = clamp(x, 14, W - 14)
             y = max(100, R_SLOTS[self.monkey["lane"]] - 52 + self.dy(tx))
-            draw_bubble(surf, g.font_s, ["Moi, c'est Momo ! Et toi,", "comment t'appelles-tu ?"], tx + 20, y - 7, tx, y)
+            draw_bubble(surf, g.font_s, ["Dans la noix de coco,", "il y a un cadeau pour toi !"], tx + 20, y - 7, tx, y)
         surf.fill((18, 18, 24), (0, 0, W, 21))
         self.draw_hud(surf)
         pygame.draw.rect(surf, (60, 60, 72), (146, 8, 62, 6))
@@ -13366,7 +13573,7 @@ def selftest_play(part):
     out_dir = os.path.dirname(os.path.abspath(__file__))
 
     def shot(name):
-        pygame.image.save(pygame.transform.scale(g.canvas, (W * 3, H * 3)), os.path.join(out_dir, "_shot_%s.png" % name))
+        pygame.image.save(pygame.transform.scale(g.canvas, (W * 3, H * 3)), os.path.join(out_dir, "_shot_%d_%s.png" % (os.getpid(), name)))
 
     assert g.state == "splash", g.state
     for _ in range(120):
@@ -13582,6 +13789,42 @@ def selftest_checks():
     assert b["st"] == "gache" and not fr.ready, b
     fr.update(inp)
     assert b["st"] == "vide", b
+    # le bar : a la 2e bille Dede arrive, bouscule tout, puis chaque replique attend ENTREE
+    for seed in range(6):
+        random.seed(seed)
+        g.load_level(LEVEL_KINDS.index("bar"))
+        g.state = "play"
+        st = g.stage
+        for f in range(4000):
+            inp = Input()
+            if st.phase == "bingo":
+                bot_bar(st, inp, f)
+            g.update(inp)
+            g.draw() if f % 9 == 0 else None
+            if st.tilt:
+                assert st.shots >= 2, "Dede arrive trop tot"
+            if st.phase == "talk":
+                break
+        for _ in range(400):
+            g.update(Input())
+        assert st.phase == "talk" and st.talk == 0, (seed, st.phase, st.talk)
+        for _ in range(len(st.TALK)):
+            for _ in range(20):
+                g.update(Input())
+            inp = Input()
+            inp.start_pressed = True
+            g.update(inp)
+        assert st.phase == "ready", st.phase
+    # le marche : le numero affiche sur l'etiquette est la touche a taper
+    g.load_level(LEVEL_KINDS.index("market"))
+    g.state = "play"
+    for k in range(4):
+        st = g.stage
+        st.phase, st.wait, st.client = "price", 500, {"x": 240.0, "to": 240, "fish": k, "look": 0}
+        inp = Input()
+        inp.digit = k + 1
+        g.update(inp)
+        assert st.phase == "bye" and st.hearts == 3, k
     # le marche : tout se joue au clavier, avec ESPACE ou ENTREE et les fleches
     g.load_level(LEVEL_KINDS.index("market"))
     g.state = "play"
