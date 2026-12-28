@@ -195,10 +195,18 @@ mulet_a_velo.export_sounds(os.path.join(APP, "sons"))
 os.makedirs(os.path.join(APP, "voix"))
 for fn in os.listdir(os.path.join(HERE, "voix")):  # copyfile : sans les attributs OneDrive (lecture seule)
     shutil.copyfile(os.path.join(HERE, "voix", fn), os.path.join(APP, "voix", fn))
+os.makedirs(os.path.join(APP, "mots"))  # le dictionnaire du niveau 17
+for fn in os.listdir(os.path.join(HERE, "mots")):
+    shutil.copyfile(os.path.join(HERE, "mots", fn), os.path.join(APP, "mots", fn))
 print("Construction pygbag...")
 subprocess.check_call([sys.executable, "-m", "pygbag", "--build", "--disable-sound-format-error",
                        "--title", "Mulet a Velo", APP])
 shutil.copy(os.path.join(HERE, "autocollant.png"), os.path.join(OUT, "autocollant.png"))
 shutil.copy(os.path.join(HERE, "icone.png"), os.path.join(OUT, "favicon.png"))  # icone de l'onglet
 patch_index(os.path.join(OUT, "index.html"))
+import tarfile
+with tarfile.open(os.path.join(OUT, "mulet.tar.gz")) as tar:  # rien ne doit manquer dans le paquet
+    names = tar.getnames()
+for need in ("mots/mots_fr.txt", "voix/cri.wav", "autocollant.png"):
+    assert any(n.endswith(need) for n in names), "absent du paquet : " + need
 print("OK ->", OUT)

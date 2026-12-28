@@ -8898,6 +8898,9 @@ class Dico:
         for i, w in enumerate(low):
             if w == "polisse" and (i == 0 or low[i - 1] not in ("il", "elle", "on", "je", "que")):
                 bad(i, "police")
+            if w == "été" and i and i + 1 < n and same(i - 1, i) and same(i, i + 1) and low[i - 1] not in self.AVOIR | self.BETWEEN | {"l", "un", "en", "cet", "d", "bel", "chaque", "avoir", "ayant", "dernier"} \
+                    and (low[i + 1][-1] == "é" or low[i + 1] in ("trop", "très", "fort", "forte", "cassée", "bloquée", "content", "là")):
+                bad(i, "était")
             if w == "étai":
                 bad(i, "était")
             if w in ("jetais", "jetait") and (i == 0 or low[i - 1] not in ("je", "tu", "il", "elle", "on", "qui", "ne", "les", "la", "le", "l", "me", "se")):
@@ -9011,13 +9014,17 @@ class PoliceStage(StageBase):
     def judge(self):
         import re
         text = self.text.strip()
-        flat = text.lower().replace("’", "'").translate(Dico.FLAT)
+        self.faults = self.dico.check(text)
+        fixed = text  # les mots mal ecrits comptent quand meme : le policier comprend « boutton »
+        for a, b, fix in reversed(self.faults):
+            if fix and not fix.startswith("un"):
+                fixed = fixed[:a] + fix + fixed[b:]
+        flat = fixed.lower().replace("’", "'").translate(Dico.FLAT)
         words = re.findall(r"[a-zœ]+", flat)
         n = len(words)
 
         def found(stems):
             return any(w == s or len(s) > 4 and w.startswith(s) for s in stems.split() for w in words)
-        self.faults = self.dico.check(text)
         facts = [k for k, v in self.FACTS.items() if found(v)]
         excuse = next((r for s, r in self.EXCUSES if found(s)), "")
         cause = found(self.CAUSE)
@@ -11717,7 +11724,7 @@ def selftest_checks():
                 "Aujourd'hui j'ai été réveillé par la police. Qu'est-ce que j'ai fait ? Rien du tout, je vous le promets !"):
         assert not dico.check(txt), (txt, [(txt[a:b], c) for a, b, c in dico.check(txt)])
     for txt, want in (("Jai fait la fete.", ["J'ai", "fête"]), ("On a danser et chanté.", ["dansé"]), ("Les voisin sont faché.", ["voisins"]),
-                      ("Il a dit que la musique été forte, desolé.", ["désolé"]), ("sa fait du bruit", ["Ça", "un point à la fin"]), ("la fête était belle.", ["une majuscule au début"]),
+                      ("Il a dit que la musique été forte, desolé.", ["désolé"]), ("sa fait du bruit", ["Ça", "un point à la fin"]), ("la fête était belle.", ["une majuscule au début"]), ("Le volume été cassé.", ["était"]),
                       ("Il et tard et je veux dormir.", ["est"]), ("C'est a cause de la biere.", ["à", "bière"])):
         got = [c for _a, _b, c in dico.check(txt)]
         assert all(w in got for w in want), (txt, got)
