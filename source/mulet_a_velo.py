@@ -5434,10 +5434,10 @@ def make_city(font):
     mask = pygame.Surface((CITY_W // 4, CITY_H // 4), 0, 32)
     mask.fill((0, 0, 0))
     rnd = random.Random(6000)
-    img.fill((112, 126, 88))  # les jardins et les cours, au coeur des ilots
-    for _ in range(5200):
-        c = rnd.choice([(102, 116, 80), (122, 134, 96), (128, 124, 110), (96, 110, 76)])
-        img.fill(c, (rnd.randrange(CITY_W), rnd.randrange(CITY_H), rnd.randint(3, 14), rnd.randint(2, 8)))
+    img.fill((116, 116, 120))  # au coeur des ilots : du beton, des cours et du bitume, pas de jardins
+    for _ in range(2600):
+        c = rnd.choice([(108, 108, 113), (124, 124, 127), (130, 127, 122), (100, 101, 107)])
+        img.fill(c, (rnd.randrange(CITY_W), rnd.randrange(CITY_H), rnd.randint(4, 18), rnd.randint(2, 9)))
 
     def poly(pts, col, code):
         q = [cw(p) for p in pts]
@@ -5447,17 +5447,25 @@ def make_city(font):
     # parcs, places, voies ferrees et la Sambre
     parks = [[(735, 372), (778, 322), (862, 408), (818, 470)], [(850, 212), (900, 116), (1010, 150), (940, 272), (868, 280)],
              [(286, 196), (330, 130), (355, 150), (320, 186)], [(1010, 560), (1140, 620), (1140, 780), (1060, 720), (975, 660)]]
-    for pts in parks:
-        poly(pts, (96, 146, 78), 120)
+    for n, pts in enumerate(parks):  # un seul vrai parc (Astrid) ; les autres sont des esplanades pavees
+        poly(pts, (92, 116, 82) if n == 0 else (126, 126, 129), 120)
         q = [cw(p) for p in pts]
         x0, x1 = min(p[0] for p in q), max(p[0] for p in q)
         y0, y1 = min(p[1] for p in q), max(p[1] for p in q)
-        for _ in range(int((x1 - x0) * (y1 - y0) / 1500)):
+        if n:  # les places de parking, peintes au sol
+            for y in range(int(y0) + 20, int(y1) - 30, 62):
+                for x in range(int(x0), int(x1), 15):
+                    if 0 < x < CITY_W - 16 and 0 < y < CITY_H - 30 and all(mask.get_at((a // 4, b // 4))[0] == 120 for a in (x, x + 15) for b in (y, y + 26)):
+                        img.fill((196, 196, 194), (x, y, 1, 26))
+                        img.fill((196, 196, 194), (x, y + 13, 16, 1))
+        for _ in range(int((x1 - x0) * (y1 - y0) / (1700 if n == 0 else 5200))):
             tx, ty = rnd.uniform(x0 + 14, x1 - 14), rnd.uniform(y0 + 14, y1 - 14)
             if mask.get_at((int(tx / 4), int(ty / 4)))[0] == 120:
-                pygame.draw.circle(img, (52, 98, 50), (tx + 2, ty + 2), 8)
-                pygame.draw.circle(img, (74, 128, 62), (tx, ty), 7)
-                pygame.draw.circle(img, (104, 158, 84), (tx - 2, ty - 2), 3)
+                if n:  # un arbre dans son bac
+                    pygame.draw.rect(img, (104, 102, 100), (tx - 7, ty - 7, 15, 15))
+                pygame.draw.circle(img, (58, 78, 56), (tx + 2, ty + 2), 7)
+                pygame.draw.circle(img, (78, 102, 72), (tx, ty), 6)
+                pygame.draw.circle(img, (102, 126, 92), (tx - 2, ty - 2), 2)
     poly([(110, 800), (300, 762), (420, 780), (640, 816), (640, 866), (320, 858), (200, 836)], (120, 110, 104), 0)
     for k in range(9):  # les rails de la gare
         a, b = cw((190, 812 + k * 4)), cw((636, 826 + k * 4))
@@ -5472,7 +5480,7 @@ def make_city(font):
             img.fill((96, 140, 128), (a[0], a[1], 12, 2))
     # les rues : trottoirs, bitume, puis lignes
     circles = [((635, 215), 40), ((268, 206), 17), ((815, 497), 18), ((1038, 150), 17), ((733, 658), 16), ((200, 540), 14), ((155, 650), 14)]
-    for extra, col in ((22, (176, 172, 160)), (18, (188, 184, 172)), (0, (82, 82, 90))):
+    for extra, col in ((22, (150, 150, 152)), (18, (168, 168, 169)), (0, (78, 78, 85))):
         for _n, w, pts in CITY_ROADS:
             q = [cw(p) for p in pts]
             for a, b in zip(q, q[1:]):
@@ -5501,8 +5509,8 @@ def make_city(font):
                 pygame.draw.line(img, (222, 216, 190), (x, y), (x + (b[0] - a[0]) * e, y + (b[1] - a[1]) * e), 2 if w > 34 else 1)
                 d += 22
     for c, r in circles:
-        pygame.draw.circle(img, (82, 82, 90), cw(c), r * 2 - 3)
-        pygame.draw.circle(img, (104, 150, 84), cw(c), max(5, r - 8 if r < 40 else 34))
+        pygame.draw.circle(img, (78, 78, 85), cw(c), r * 2 - 3)
+        pygame.draw.circle(img, (146, 145, 143), cw(c), max(5, r - 8 if r < 40 else 34))
         if r < 40:
             pygame.draw.circle(mask, (0, 0, 0), (cw(c)[0] / 4, cw(c)[1] / 4), max(1, (r - 10) // 4))
     # la place Charles II : l'hotel de ville, son beffroi, la basilique
@@ -5522,7 +5530,7 @@ def make_city(font):
             for k in range(-int(w // 2) + 4, int(w // 2) - 2, 7):
                 x, y = a[0] + ux * 46 - uy * k, a[1] + uy * 46 + ux * k
                 pygame.draw.line(img, (228, 226, 216), (x, y), (x + ux * 10, y + uy * 10), 3)
-    # ---- les maisons : posees le long des rues, avec leur facade, leur toit et leur cheminee
+    # ---- les immeubles : colles les uns aux autres le long des rues, avec leurs etages et leur toit plat
     occ = mask.copy()
     for pts in ([(110, 800), (300, 762), (420, 780), (640, 816), (640, 866), (320, 858), (200, 836)],
                 [(60, 640), (155, 662), (330, 692), (520, 717), (690, 746), (880, 798), (1040, 886), (1040, 900), (960, 900), (860, 846), (655, 790), (420, 752), (155, 702), (60, 684)]):
@@ -5532,21 +5540,37 @@ def make_city(font):
         x, y = cw(p)
         pygame.draw.rect(occ, (9, 0, 0), ((x - w / 2) // 4 - 2, (y - h / 2) // 4 - 7, w // 4 + 5, h // 4 + 10))
     look = occ.get_at
+    street = occ.copy().get_at  # ce qu'un immeuble, meme haut, ne doit jamais cacher : rues, parcs, eau, monuments
     homes = []
+    grid = sorted(((i / 5.0, j / 4.0) for i in range(6) for j in range(5)), key=lambda p: -abs(p[0] - 0.5) - abs(p[1] - 0.5))
 
     def build(q, tall, kind):
-        """Reserve la place d'un batiment (4 coins) s'il ne touche ni une rue, ni un autre."""
+        """Reserve la place d'un batiment (4 coins) s'il ne touche ni un autre, ni une rue (toit compris)."""
         (ax, ay), (bx, by), (dx, dy) = q[0], q[1], q[3]
-        for i in range(6):
-            for j in range(5):
-                x = ax + (bx - ax) * i / 5 + (dx - ax) * j / 4
-                y = ay + (by - ay) * i / 5 + (dy - ay) * j / 4
-                for yy in (y, y - tall - 2):
-                    if not (4 < x < CITY_W - 4 and 4 < yy < CITY_H - 4) or look((int(x) // 4, int(yy) // 4))[0]:
-                        return False
+        for fi, fj in grid:  # les coins d'abord : la plupart des refus tombent tout de suite
+            x = ax + (bx - ax) * fi + (dx - ax) * fj
+            y = ay + (by - ay) * fi + (dy - ay) * fj
+            if not (4 < x < CITY_W - 4 and 4 < y < CITY_H - 4) or look((int(x) // 4, int(y) // 4))[0]:
+                return False
+            yy = int(y - tall - 2)
+            if yy > 0 and street((int(x) // 4, yy // 4))[0]:
+                return False
+        for fi, fj in grid:
+            x = int(ax + (bx - ax) * fi + (dx - ax) * fj) // 4
+            y = ay + (by - ay) * fi + (dy - ay) * fj
+            for up in (0.34, 0.67):
+                yy = int(y - tall * up - 2)
+                if yy > 0 and street((x, yy // 4))[0]:
+                    return False
         pygame.draw.polygon(occ, (9, 0, 0), [(x / 4, y / 4) for x, y in q])
         homes.append((max(p[1] for p in q), len(homes), q, tall, kind, rnd.random(), rnd.random()))
         return True
+    for p, w, h, tall in (((1064, 250), 50, 46, 128), ((560, 508), 46, 40, 92), ((905, 470), 48, 42, 104), ((330, 540), 48, 40, 88), ((760, 620), 46, 40, 96), ((470, 270), 48, 42, 92), ((735, 300), 44, 38, 88)):
+        for k in range(60):  # quelques tours, la ou il y a la place (la premiere est la tour bleue)
+            x, y = cw(p)
+            x, y = x + rnd.randint(-3, 3) * k * 0.5, y + rnd.randint(-3, 3) * k * 0.5
+            if build([(x, y), (x + w, y), (x + w, y + h), (x, y + h)], tall, "bleue" if tall == 128 else "tour"):
+                break
     for _n, w, pts in CITY_ROADS:
         pq = [cw(p) for p in pts]
         for a, b2 in zip(pq, pq[1:]):
@@ -5554,100 +5578,134 @@ def make_city(font):
             ux, uy = (b2[0] - a[0]) / ln, (b2[1] - a[1]) / ln
             for side in (-1, 1):
                 nx, ny = -uy * side, ux * side
-                u = 4.0
-                while u < ln - 18:
-                    wide, deep = rnd.randint(22, 31), rnd.randint(25, 33)
-                    tall = rnd.choice((12, 14, 14, 17)) + (5 if w > 44 else 0)
-                    for gap in (3, 9, 16, 24):
-                        v = (w + 22) / 2 + gap
-                        q = [(a[0] + ux * (u + i) + nx * (v + j), a[1] + uy * (u + i) + ny * (v + j)) for i, j in ((0, 0), (wide, 0), (wide, deep), (0, deep))]
-                        if build(q, tall, "maison"):
-                            u += wide + 0.5
+                u = 2.0
+                while u < ln - 14:
+                    wide, deep = rnd.randint(30, 50), rnd.randint(30, 42)
+                    high = rnd.randint(4, 7) * 9 + (rnd.randint(1, 3) * 9 if w > 38 else 0)
+                    done = False
+                    for size, floors in ((1.0, 1.0), (1.0, 0.7), (0.75, 0.7), (0.7, 0.42), (0.8, 0.0), (0.5, 0.0)):
+                        tall = max(18, int(high * floors) // 9 * 9)
+                        ww, dd = wide * size, deep * (size if floors else 0.5)
+                        if not floors and size < 0.6:
+                            tall, dd = 9, 13
+                        for gap in (1, 8):  # au sud de la rue, on recule le pied : c'est le toit qui touche le trottoir
+                            v = (w + 22) / 2 + gap + tall * max(0.0, ny)
+                            q = [(a[0] + ux * (u + i) + nx * (v + j), a[1] + uy * (u + i) + ny * (v + j)) for i, j in ((0, 0), (ww, 0), (ww, dd), (0, dd))]
+                            if build(q, tall, "rue"):
+                                u += ww + 0.5
+                                done = True
+                                break
+                        if done:
                             break
-                    else:
-                        u += 9
-    for _ in range(2600):  # au coeur des ilots : ateliers, garages, immeubles a toit plat
-        w, h = rnd.randint(24, 60), rnd.randint(20, 42)
-        x, y = rnd.randint(8, CITY_W - 70), rnd.randint(30, CITY_H - 50)
-        build([(x, y), (x + w, y), (x + w, y + h), (x, y + h)], rnd.choice((9, 12, 20)), "plat")
-    for _ in range(2600):  # des arbres dans les jardins
-        x, y = rnd.randint(10, CITY_W - 10), rnd.randint(10, CITY_H - 10)
-        if not any(look(((x + i) // 4, (y + j) // 4))[0] for i, j in ((0, 0), (7, 0), (-7, 0), (0, 7), (0, -7))):
-            pygame.draw.circle(img, (70, 84, 56), (x + 2, y + 3), 6)
-            pygame.draw.circle(img, (72, 116, 58), (x, y), 6)
-            pygame.draw.circle(img, (102, 146, 78), (x - 2, y - 2), 3)
-    bricks = [(158, 78, 56), (142, 68, 50), (172, 96, 66), (128, 72, 56), (186, 150, 112), (196, 188, 172)]
-    tiles = [(96, 100, 114), (84, 88, 102), (150, 74, 54), (122, 60, 48), (110, 104, 104)]
+                    if not done:
+                        u += 12
+    for k in range(3400):  # au coeur des ilots : on remplit, du plus grand au plus petit
+        big = 1.0 - k / 3400.0
+        w, h = rnd.randint(16, 26) + int(34 * big), rnd.randint(14, 22) + int(22 * big)
+        x, y = rnd.randint(6, CITY_W - 70), rnd.randint(6, CITY_H - 50)
+        if not (look(((x + w // 2) // 4, (y + h // 2) // 4))[0] or look((x // 4, y // 4))[0] or look(((x + w) // 4, (y + h) // 4))[0]):
+            build([(x, y), (x + w, y), (x + w, y + h), (x, y + h)], rnd.choice((18, 27, 36, 45) if k < 2300 else (9, 18)), "cour")
+    cars = [(150, 52, 48), (60, 84, 130), (186, 188, 192), (52, 54, 62), (120, 124, 130), (176, 150, 70)]
+    for _ in range(900):  # des voitures garees dans les cours
+        x, y = rnd.randint(10, CITY_W - 40), rnd.randint(10, CITY_H - 30)
+        n = rnd.randint(1, 4)
+        if any(look(((x + a) // 4, (y + b) // 4))[0] for a in range(-3, n * 11 + 3, 5) for b in (-3, 8, 20)):
+            continue
+        pygame.draw.rect(occ, (9, 0, 0), (x // 4 - 1, y // 4 - 1, n * 11 // 4 + 2, 7))
+        for c in range(n):
+            col = rnd.choice(cars)
+            pygame.draw.rect(img, (40, 40, 46), (x + c * 11, y, 9, 18), border_radius=2)
+            pygame.draw.rect(img, col, (x + c * 11 + 1, y + 1, 7, 16), border_radius=2)
+            img.fill((60, 74, 92), (x + c * 11 + 2, y + 4, 5, 3))
+            img.fill((60, 74, 92), (x + c * 11 + 2, y + 13, 5, 2))
+    walls = [(142, 143, 147), (122, 124, 130), (160, 157, 150), (108, 112, 120), (150, 142, 132), (132, 132, 134), (118, 84, 74), (134, 94, 80)]  # beton, pierre, ardoise, et la brique noircie
+    roofs = [(112, 113, 118), (96, 97, 103), (126, 125, 124), (86, 88, 95), (104, 100, 98)]
 
     def shade(c, f):
         return tuple(max(0, min(255, int(v * f))) for v in c)
-    for _y, _i, q, tall, kind, r1, r2 in homes:  # les ombres d'abord
-        pygame.draw.polygon(img, (78, 84, 66), [(x + 5, y + 3) for x, y in q])
+    veil = pygame.Surface((CITY_W, CITY_H))  # les ombres, longues comme les immeubles
+    veil.set_colorkey((255, 0, 255))
+    veil.fill((255, 0, 255))
+    for _y, _i, q, tall, kind, r1, r2 in homes:
+        sx, sy = 4 + tall * 0.24, 3 + tall * 0.06
+        for (x1, y1), (x2, y2) in zip(q, q[1:] + q[:1]):
+            pygame.draw.polygon(veil, (22, 22, 34), [(x1, y1), (x2, y2), (x2 + sx, y2 + sy), (x1 + sx, y1 + sy)])
+        pygame.draw.polygon(veil, (22, 22, 34), [(x + sx, y + sy) for x, y in q])
+    veil.set_alpha(90)
+    img.blit(veil, (0, 0))
     for _y, _i, q, tall, kind, r1, r2 in sorted(homes):
-        wall = bricks[int(r1 * len(bricks))]
-        roof = tiles[int(r2 * len(tiles))]
+        glass = kind in ("tour", "bleue") or kind == "rue" and tall > 50 and r2 < 0.3
+        wall = (62, 98, 150) if kind == "bleue" else (92, 106, 122) if glass else walls[int(r1 * len(walls))]
+        roof = roofs[int(r2 * len(roofs))]
         up = [(x, y - tall) for x, y in q]
-        mx, my = sum(p[0] for p in q) / 4, sum(p[1] for p in q) / 4
-        for i in range(4):  # les murs tournes vers nous, avec portes et fenetres
+        my = sum(p[1] for p in q) / 4
+        floors = tall // 9
+        for i in range(4):  # les facades tournees vers nous, etage par etage
             a, b2 = q[i], q[(i + 1) % 4]
             if (a[1] + b2[1]) / 2 <= my + 2:
                 continue
-            tilt = abs(b2[0] - a[0]) / max(1.0, math.hypot(b2[0] - a[0], b2[1] - a[1]))
-            pygame.draw.polygon(img, shade(wall, 0.62 + 0.3 * tilt), [a, b2, (b2[0], b2[1] - tall), (a[0], a[1] - tall)])
-            if tilt < 0.35:
-                continue
-            n = max(1, int(abs(b2[0] - a[0]) // 9))
-            for k in range(n):
-                f = (k + 0.5) / n
-                x, y = a[0] + (b2[0] - a[0]) * f, a[1] + (b2[1] - a[1]) * f
-                if k == int(r1 * 97) % n and kind == "maison":
-                    img.fill(rnd.choice([(60, 40, 34), (40, 70, 110), (110, 30, 34), (50, 80, 60)]), (x - 2, y - 7, 4, 7))
-                    if tall < 15:
+            wx = b2[0] - a[0]
+            tilt = abs(wx) / max(1.0, math.hypot(wx, b2[1] - a[1]))
+            face = shade(wall, 0.58 + 0.34 * tilt)
+            pygame.draw.polygon(img, face, [a, b2, (b2[0], b2[1] - tall), (a[0], a[1] - tall)])
+            for e in range(1, floors):  # les bandeaux entre les etages
+                pygame.draw.line(img, shade(face, 0.84), (a[0], a[1] - e * 9), (b2[0], b2[1] - e * 9))
+            pygame.draw.line(img, shade(face, 0.6), a, (a[0], a[1] - tall))
+            pygame.draw.line(img, shade(face, 0.6), b2, (b2[0], b2[1] - tall))
+            n = int(abs(wx) // 7)
+            sill = shade(face, 1.25)
+            pane = {v: shade(v, 0.72 + 0.28 * tilt) for v in ((238, 214, 140), (150, 180, 206), (112, 146, 178))}
+            for c in range(n):
+                f = (c + 0.5) / n
+                x, y = a[0] + wx * f, a[1] + (b2[1] - a[1]) * f
+                for e in range(floors):
+                    if e == 0 and kind == "rue":  # au rez : vitrines, portes et auvents
+                        shop = int(r2 * 50) % 5
+                        img.fill([(150, 52, 48), (48, 78, 120), (60, 92, 74), (170, 140, 60), (84, 84, 92)][shop], (x - 3, y - 8, 7, 2))
+                        img.fill((52, 44, 42) if c == n // 2 else (176, 188, 190), (x - 2, y - 6, 5, 5))
                         continue
-                else:
-                    img.fill((236, 232, 218), (x - 3, y - 8, 5, 6))
-                    img.fill((250, 220, 130) if rnd.random() < 0.25 else (58, 72, 92), (x - 2, y - 7, 3, 4))
-                if tall >= 14:
-                    img.fill((236, 232, 218), (x - 3, y - tall + 1, 5, 5))
-                    img.fill((58, 72, 92), (x - 2, y - tall + 2, 3, 3))
-        if kind == "maison":  # un toit a deux pentes, et sa cheminee
-            m1 = ((up[1][0] + up[2][0]) / 2, (up[1][1] + up[2][1]) / 2 - 4)
-            m2 = ((up[0][0] + up[3][0]) / 2, (up[0][1] + up[3][1]) / 2 - 4)
-            south = up[0][1] + up[1][1] > up[2][1] + up[3][1]
-            pygame.draw.polygon(img, shade(roof, 1.18 if south else 0.86), [up[0], up[1], m1, m2])
-            pygame.draw.polygon(img, shade(roof, 0.86 if south else 1.18), [up[2], up[3], m2, m1])
-            pygame.draw.polygon(img, shade(roof, 0.55), up, 1)
-            pygame.draw.line(img, shade(roof, 1.45), m1, m2)
-            for f in (0.3, 0.7):  # les rangees de tuiles
-                e1, e2 = (up[0], up[1]) if south else (up[3], up[2])
-                pygame.draw.line(img, shade(roof, 1.02), (e1[0] + (m2[0] - e1[0]) * f, e1[1] + (m2[1] - e1[1]) * f), (e2[0] + (m1[0] - e2[0]) * f, e2[1] + (m1[1] - e2[1]) * f))
-            cx, cy = m2[0] + (m1[0] - m2[0]) * (0.2 + 0.6 * r1), m2[1] + (m1[1] - m2[1]) * (0.2 + 0.6 * r1)
-            img.fill((70, 40, 36), (cx - 3, cy - 7, 6, 9))
-            img.fill((168, 92, 70), (cx - 2, cy - 6, 4, 7))
-            img.fill((30, 26, 28), (cx - 1, cy - 6, 2, 2))
-        else:  # un toit plat, avec rebord, verriere ou machines
-            c = [(150, 146, 138), (128, 126, 124), (110, 106, 104), (160, 140, 118)][int(r2 * 4)]
-            r = pygame.Rect(up[0][0], up[0][1], up[1][0] - up[0][0], up[3][1] - up[0][1])
-            pygame.draw.rect(img, shade(c, 0.7), r)
-            pygame.draw.rect(img, c, r.inflate(-4, -4))
-            if r1 < 0.4:
-                for k in range(r.left + 6, r.right - 9, 9):
-                    img.fill((120, 160, 180), (k, r.top + 6, 6, max(3, r.height - 12)))
-            elif r.width > 30:
-                img.fill((90, 92, 98), (r.left + 7, r.top + 6, 9, 7))
-                img.fill((180, 182, 188), (r.left + 8, r.top + 7, 7, 4))
-                pygame.draw.circle(img, (92, 94, 100), (r.right - 9, r.bottom - 8), 3)
+                    lit = rnd.random()
+                    if glass:
+                        col = (238, 214, 140) if lit < 0.05 else (150, 180, 206) if lit < 0.4 else (112, 146, 178)
+                        img.fill(pane[col], (x - 3, y - 8 - e * 9, 6, 6))
+                    else:
+                        img.fill((236, 212, 136) if lit < 0.10 else (50, 58, 72) if lit < 0.75 else (84, 98, 116), (x - 2, y - 7 - e * 9, 4, 5))
+                        img.fill(sill, (x - 2, y - 2 - e * 9, 4, 1))
+        # le toit plat : rebord, gravier, machines
+        c = shade(roof, 0.8) if glass else roof
+        pygame.draw.polygon(img, shade(c, 1.34), up)
+        ux, uy = sum(p[0] for p in up) / 4, sum(p[1] for p in up) / 4
+        inner = [(ux + (x - ux) * 0.86, uy + (y - uy) * 0.86) for x, y in up]
+        pygame.draw.polygon(img, c, inner)
+        pygame.draw.lines(img, shade(c, 0.62), False, [inner[3], inner[0], inner[1]] if inner[0][1] < inner[3][1] else [inner[1], inner[2], inner[3]])
+        pygame.draw.polygon(img, shade(c, 0.55), up, 1)
+        size = min(math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]), math.hypot(q[3][0] - q[0][0], q[3][1] - q[0][1]))
+        if size > 19:  # cage d'ascenseur, climatiseurs, antenne
+            ax, ay = ux - 6 + int(r1 * 6), uy - 5
+            img.fill(shade(c, 0.6), (ax + 2, ay + 2, 11, 9))
+            img.fill(shade(wall, 0.78), (ax, ay, 11, 8))
+            img.fill(shade(wall, 1.1), (ax, ay - 2, 11, 5))
+            if r2 < 0.6:
+                img.fill((70, 72, 78), (ux + 7, uy + 3, 6, 5))
+                img.fill((176, 178, 184), (ux + 7, uy + 2, 5, 3))
+            if tall > 45:
+                img.fill((52, 52, 58), (ax + 4, ay - 14, 1, 12))
+                img.fill((220, 60, 54), (ax + 3, ay - 15, 3, 2))
+        elif r1 < 0.5:
+            img.fill((70, 72, 78), (ux - 2, uy - 2, 5, 4))
+            img.fill((176, 178, 184), (ux - 2, uy - 3, 4, 3))
 
     def landmark(p, w, h, col, label):
         x, y = cw(p)
         r = pygame.Rect(0, 0, w, h)
         r.center = (x, y)
-        pygame.draw.rect(img, (78, 84, 66), r.move(6, 4))
-        front = pygame.Rect(r.left, r.bottom - 14, r.width, 14)  # la facade, puis le toit
+        pygame.draw.rect(img, (76, 76, 82), r.move(6, 4))
+        front = pygame.Rect(r.left, r.bottom - 27, r.width, 27)  # la facade, puis le toit
         pygame.draw.rect(img, tuple(int(v * 0.7) for v in col), front)
         for k in range(r.left + 5, r.right - 6, 9):
-            img.fill((58, 72, 92), (k, front.top + 4, 4, 7))
-        r.move_ip(0, -14)
+            for e in (3, 11, 19):
+                img.fill((58, 72, 92), (k, front.top + e, 4, 5))
+        r.move_ip(0, -27)
         pygame.draw.rect(img, (50, 44, 44), r.inflate(2, 2))
         pygame.draw.rect(img, col, r)
         pygame.draw.rect(img, tuple(min(255, v + 26) for v in col), r.inflate(-10, -10), 2)
@@ -5671,9 +5729,9 @@ def make_city(font):
     pygame.draw.circle(img, (104, 132, 138), (int(x) - 34, int(y) - 69), 5)
     data = pygame.image.tostring(mask, "RGB")[::3]
     mini = pygame.Surface((72, 55))
-    mini.fill((66, 52, 50))
-    for pts in parks:
-        pygame.draw.polygon(mini, (84, 134, 74), [(a * 72 / CITY_W, b * 55 / CITY_H) for a, b in map(cw, pts)])
+    mini.fill((58, 58, 64))
+    for pts in parks[:1]:
+        pygame.draw.polygon(mini, (84, 116, 76), [(a * 72 / CITY_W, b * 55 / CITY_H) for a, b in map(cw, pts)])
     pygame.draw.lines(mini, (80, 140, 170), False, [(a * 72 / CITY_W, b * 55 / CITY_H) for a, b in map(cw, [(60, 660), (155, 681), (440, 728), (655, 768), (870, 822), (1040, 892)])], 3)
     for _n, w, pts in CITY_ROADS:
         pygame.draw.lines(mini, (214, 210, 196) if w > 34 else (158, 152, 142), False, [(a * 72 / CITY_W, b * 55 / CITY_H) for a, b in map(cw, pts)], 1)
