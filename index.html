@@ -323,44 +323,100 @@ function show_infobox() {
     <script>
     (function () {
         var Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
-        var rec = null, wanted = false, queue = [], session = 0, fails = 0;
+        var md = navigator.mediaDevices && navigator.mediaDevices.getUserMedia ? navigator.mediaDevices : null;
+        var wanted = false, opening = false, stream = null, ctx = null, node = null, timer = 0;
+        var rec = null, queue = [], session = 0, fails = 0;
+        var floor = 0.01, loud = 0, quiet = 0, OPT = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } };
         var mic = window.muletMic = {
-            state: Rec ? "pret" : "clavier",
+            state: md ? "demande" : "absent", level: 0, bursts: 0, words: "", error: "",
             take: function () { var out = queue.join("\n"); queue = []; return out; },
-            start: function () {
-                wanted = true; fails = 0; queue = [];
-                if (Rec && mic.state !== "refuse" && !rec) listen();
-            },
-            stop: function () {
-                wanted = false; queue = [];
-                if (rec) { try { rec.abort(); } catch (e) {} }
-            }
+            start: function () { wanted = true; fails = 0; queue = []; mic.level = 0; open(); },
+            stop: function () { wanted = false; queue = []; close(); }
         };
+        function refused(e) {
+            mic.error = (e && e.name) || "erreur";
+            mic.state = mic.error === "NotFoundError" ? "absent" : "refuse";
+        }
+        // 1) le volume : une phrase criee = un "burst". Marche dans tous les navigateurs.
+        function open() {
+            if (!md || opening) return;
+            if (ctx && ctx.state === "suspended") ctx.resume();
+            if (stream) { listen(); return; }
+            opening = true;
+            if (mic.state !== "refuse") mic.state = "demande";
+            md.getUserMedia(OPT).then(function (s) {
+                opening = false;
+                if (!wanted) { s.getTracks().forEach(function (k) { k.stop(); }); return; }
+                stream = s;
+                ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+                if (ctx.state === "suspended") ctx.resume();
+                node = ctx.createAnalyser();
+                node.fftSize = 1024;
+                ctx.createMediaStreamSource(s).connect(node);
+                floor = 0.01; loud = quiet = 0;
+                clearInterval(timer);
+                timer = setInterval(measure, 40);
+                listen();
+            }, function (e) { opening = false; refused(e); });
+        }
+        function close() {
+            clearInterval(timer);
+            mic.level = 0;
+            if (stream) { stream.getTracks().forEach(function (k) { k.stop(); }); stream = null; }
+            if (rec) { try { rec.abort(); } catch (e) {} }
+        }
+        function measure() {
+            if (!ctx || ctx.state !== "running") { mic.state = "demande"; return; }
+            mic.state = "ecoute";
+            var d = new Float32Array(node.fftSize), sum = 0;
+            node.getFloatTimeDomainData(d);
+            for (var i = 0; i < d.length; i++) sum += d[i] * d[i];
+            var v = Math.sqrt(sum / d.length);
+            floor = v < floor ? floor * 0.9 + v * 0.1 : Math.min(0.05, floor * 1.004 + 0.00001);
+            mic.level = Math.min(1, v * 6);
+            if (v > Math.max(0.02, floor * 2.2)) { loud += 40; quiet = 0; }
+            else {
+                quiet += 40;
+                if (quiet >= 280) { if (loud >= 320) mic.bursts++; loud = 0; }
+            }
+            if (loud >= 1700) { mic.bursts++; loud = 0; }
+        }
+        // 2) les mots, quand le navigateur sait les reconnaitre
         function listen() {
+            if (!Rec || rec || fails >= 6) return;
             var id = ++session, r = new Rec();
             r.lang = "fr-FR"; r.continuous = true; r.interimResults = true;
-            r.onstart = function () { mic.state = "ecoute"; };
+            r.onstart = function () { mic.words = "ecoute"; };
             r.onresult = function (ev) {
                 fails = 0;
+                mic.words = "ok";
                 for (var i = ev.resultIndex; i < ev.results.length; i++)
                     queue.push(id + "-" + i + "\t" + ev.results[i][0].transcript.replace(/[\t\n]/g, " "));
             };
             r.onerror = function (ev) {
-                if (ev.error === "not-allowed" || ev.error === "service-not-allowed") mic.state = "refuse";
-                else if (ev.error !== "no-speech" && ev.error !== "aborted") fails++;
+                if (ev.error === "no-speech" || ev.error === "aborted") return;
+                fails++;
+                mic.words = "erreur " + ev.error;
             };
             r.onend = function () {
                 rec = null;
-                if (mic.state === "ecoute") mic.state = "pret";
-                if (wanted && mic.state !== "refuse" && fails < 6) setTimeout(function () { if (wanted && !rec) listen(); }, 150 + 500 * fails);
+                if (wanted) setTimeout(function () { if (wanted && stream) listen(); }, 200 + 600 * fails);
             };
             rec = r;
-            try { r.start(); } catch (e) { rec = null; }
+            try { r.start(); } catch (e) { rec = null; fails++; }
         }
-        if (Rec && navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
-            navigator.mediaDevices.getUserMedia({ audio: true }).then(
-                function (s) { s.getTracks().forEach(function (t) { t.stop(); }); },
-                function (e) { if (e && e.name === "NotAllowedError") mic.state = "refuse"; });
+        // un clic ou une touche : certains navigateurs n'ouvrent le micro qu'a ce moment-la
+        ["keydown", "pointerdown", "touchend"].forEach(function (n) {
+            window.addEventListener(n, function () {
+                if (ctx && ctx.state === "suspended") ctx.resume();
+                if (wanted && !stream) open();
+            }, true);
+        });
+        // l'autorisation est demandee des l'ouverture de la page
+        if (md) md.getUserMedia(OPT).then(function (s) {
+            s.getTracks().forEach(function (k) { k.stop(); });
+            if (!stream) mic.state = "pret";
+        }, refused);
     })();
     </script>
 
