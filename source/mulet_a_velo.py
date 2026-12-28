@@ -10897,15 +10897,15 @@ def draw_royal(surf, x, feet, t, queen=False, sit=False, clap=False, sad=False, 
             surf.fill(c, (x + q - 1, hy - 8, 2, 2))
 
 
-def draw_scarf_fan(surf, x, feet, t, sing=0.0, armor=False, swing=0):
+def draw_scarf_fan(surf, x, feet, t, sing=0.0):
     """Thomas, le supporter : maillot zebre et echarpe qui vole au vent."""
     k = (24, 20, 22)
     for sx in (-6, 1):
         pygame.draw.rect(surf, k, (x + sx, feet - 14, 7, 14))
-        pygame.draw.rect(surf, (60, 84, 140) if not armor else (150, 160, 176), (x + sx + 1, feet - 14, 5, 11))
+        pygame.draw.rect(surf, (60, 84, 140), (x + sx + 1, feet - 14, 5, 11))
         surf.fill((240, 240, 240), (x + sx, feet - 3, 7, 3))
     top = feet - 33
-    for side in ((-1, 1) if not armor else (-1,)):
+    for side in (-1, 1):
         hd = (x + side * (13 + int(sing * 3)), top + 4 - int(sing * 10) + int(math.sin(t * 0.15 + side) * 2))
         pygame.draw.line(surf, k, (x + side * 8, top + 5), hd, 6)
         pygame.draw.line(surf, SKIN, (x + side * 8, top + 5), hd, 4)
@@ -10923,8 +10923,6 @@ def draw_scarf_fan(surf, x, feet, t, sing=0.0, armor=False, swing=0):
         pygame.draw.ellipse(surf, (90, 20, 26), (x - 3, hy + 2, 6, 2 + int(sing * 4)))
     else:
         surf.fill((160, 70, 60), (x - 2, hy + 4, 5, 1))
-    if armor:
-        draw_helmet(surf, x, hy, 1)
     # l'echarpe : autour du cou, puis un long pan qui claque au vent
     pygame.draw.rect(surf, k, (x - 8, top - 2, 16, 6), border_radius=2)
     for i in range(5):
@@ -10936,31 +10934,6 @@ def draw_scarf_fan(surf, x, feet, t, sing=0.0, armor=False, swing=0):
     for i in range(14):
         (x0, y0), (x1, y1) = pts[i], pts[i + 1]
         pygame.draw.polygon(surf, (245, 245, 245) if (i // 2) % 2 else (22, 22, 24), [(x0, y0 - 3), (x1 - 1, y1 - 3), (x1 - 1, y1 + 3), (x0, y0 + 3)])
-    if armor:
-        a = -0.9 + swing * 0.16 if swing else 0.7
-        draw_sword(surf, x + 11, top + 8, a, 26, 1)
-
-
-def draw_helmet(surf, x, y, face):
-    """Un heaume ouvert, avec son panache zebre."""
-    pygame.draw.circle(surf, (40, 44, 54), (x, y - 1), 10, draw_top_left=True, draw_top_right=True)
-    pygame.draw.circle(surf, (188, 198, 214), (x, y - 1), 9, draw_top_left=True, draw_top_right=True)
-    surf.fill((40, 44, 54), (x - 10, y - 2, 20, 3))
-    surf.fill((222, 230, 240), (x - 9, y - 1, 18, 1))
-    surf.fill((150, 160, 178), (x - face * 9 - 1, y, 3, 7))
-    surf.fill((235, 242, 250), (x - 4, y - 8, 4, 2))
-    for i in range(4):
-        surf.fill((245, 245, 245) if i % 2 else (22, 22, 24), (x - face * (i * 2) - 1, y - 14 + i, 2, 5))
-
-
-def draw_sword(surf, x, y, a, n, face):
-    tip = (x + math.cos(a) * n * face, y - math.sin(a) * n)
-    pygame.draw.line(surf, (30, 34, 44), (x, y), tip, 5)
-    pygame.draw.line(surf, (206, 216, 232), (x, y), tip, 3)
-    pygame.draw.line(surf, (255, 255, 255), (x, y), ((x + tip[0]) / 2, (y + tip[1]) / 2), 1)
-    gx, gy = -math.sin(a) * 5, -math.cos(a) * 5 * face
-    c = (x + math.cos(a) * 4 * face, y - math.sin(a) * 4)
-    pygame.draw.line(surf, (240, 196, 60), (c[0] - gx, c[1] - gy), (c[0] + gx, c[1] + gy), 3)
 
 
 def make_screen(kind, t, font, small, k=0.0):
@@ -11087,6 +11060,7 @@ class AnthemStage(StageBase):
             "Attention : à 10 fautes, c'est raté !"]
     HIT = 0.34        # tolerance, en secondes
     MAX_BAD = 10
+    HOLDS = (199, 299, 439, 589, 689, 789)  # la fin de chaque discours : on attend ENTREE
 
     def __init__(self, game):
         super().__init__(game)
@@ -11200,31 +11174,36 @@ class AnthemStage(StageBase):
     def finale(self, inp):
         """Ovation, medaille, adoubement, puis l'alerte."""
         g = self.g
-        self.end += 1
+        stop = next((s for s in self.HOLDS if s >= self.end), None)
+        if (inp.start_pressed or inp.space_pressed) and self.end > 20 and stop:
+            self.end = stop + 1  # on passe a la suite
+            g.audio.play("block")
+        elif self.end != stop:
+            self.end += 1
+        else:
+            return None  # le discours reste affiche
         e = self.end
         if e in (60, 130):
             g.audio.play("crowd")
         if e == 330 or e == 370:
             g.audio.play("bell")
-        if e == 450:
+        if e == 440:
             g.audio.play("power")
             g.add_beer(5)
             self.spray(192, 92, (255, 214, 70), 30, 3)
-        if e == 600:
+        if e == 590:
             g.audio.play("siren")
-        if inp.start_pressed and e > 60:
-            self.end = next((s for s in (210, 480, 590, 790) if s > e), 790)
-        return "clear" if e > 790 else None
+        return "clear" if e > 789 else None
 
     def fireworks(self):
-        rate = 16 if self.end and self.end < 590 else 70 if self.pos > self.sec(330) else 120
+        rate = 16 if self.end and self.end < 590 and self.end not in self.HOLDS else 70 if self.pos > self.sec(330) else 120
         if not self.fail and self.t % rate == 5 and not self.end > 590:
             side = self.rnd.random()
             x = self.rnd.randrange(8, 92) if side < 0.5 else self.rnd.randrange(292, 376)
             col = self.rnd.choice([(255, 220, 80), (255, 90, 90), (250, 250, 250), (120, 200, 255), (140, 255, 150)])
             self.boom.append([x, self.rnd.randrange(24, 66), 0, col])
             if self.end:
-                self.g.audio.play("boom" if self.end % 3 == 0 else "hit")
+                self.g.audio.play("boom" if self.t % 3 == 0 else "hit")
         for b in self.boom:
             b[2] += 1
         self.boom = [b for b in self.boom if b[2] < 64]
@@ -11316,8 +11295,8 @@ class AnthemStage(StageBase):
         stage = 215 <= e  # le roi monte sur scene
         fear = e > 590
         jump = int(abs(math.sin(t * 0.2)) * 6) if up and e < 200 else 0
-        kneel = 230 < e < 470
-        draw_front_hero(surf, 192, 139 - jump, t, self.sing if not up else (0.7 if e < 200 else 0), mic=not stage, kneel=kneel, knight=e > 450)
+        kneel = 230 < e < 440
+        draw_front_hero(surf, 192, 139 - jump, t, self.sing if not up else (0.7 if e < 200 else 0), mic=not stage, kneel=kneel, knight=e >= 440)
         draw_scarf_fan(surf, 74, 156 - jump, t, self.sing if not up else (0.8 if e < 200 else 0))
         sad = self.fail > 0 or self.oops > 0
         if stage:
@@ -11349,9 +11328,9 @@ class AnthemStage(StageBase):
         elif e:
             say = [(20, 200, ["VIVE LA BELGIQUE !"], 300, 104, 316, 110), (20, 200, ["VIVE LA BELGIQUE !"], 80, 104, 76, 114),
                    (236, 300, ["À genoux, champion."], 262, 88, 224, 96), (300, 440, ["Je te fais chevalier", "de Charleroi !"], 262, 88, 224, 96),
-                   (450, 590, ["Et citoyen d'honneur belge.", "Voici ta médaille !"], 262, 88, 224, 96),
-                   (600, 690, ["Majesté ! Des clowns", "attaquent Charleroi !"], 80, 106, 76, 114),
-                   (696, 790, ["Chevalier, à toi", "de jouer !"], 262, 88, 224, 96)]
+                   (440, 590, ["Et citoyen d'honneur belge.", "Voici ta médaille !"], 262, 88, 224, 96),
+                   (590, 690, ["Majesté ! On attaque", "Charleroi à coups de soda !"], 80, 106, 76, 114),
+                   (690, 790, ["Champion,", "à ton vélo !"], 262, 88, 224, 96)]
             for a, b, lines, x, y, tx, ty in say:
                 if a <= e < b and self.live():
                     draw_bubble(surf, g.font_s, lines, x, y, tx, ty)
@@ -11365,7 +11344,9 @@ class AnthemStage(StageBase):
             return
         if self.end:
             txt = "Lettres réussies : %d sur %d" % (self.good, len(self.notes))
-            g.text(surf, txt, g.font_m, W // 2, 184, (255, 230, 120), center=True)
+            g.text(surf, txt, g.font_m, W // 2, 174, (255, 230, 120), center=True)
+            if self.end > 20 and (self.t // 20) % 3:
+                g.text(surf, "ENTRÉE : continuer", g.font_m, W // 2, 198, (255, 255, 255), center=True)
             return
         q = self.pos / SONG_STEP - SONG_INTRO
         li = next((i for i, ln in enumerate(SONG) if q < ln[-1][1] + 7), len(SONG) - 1)
@@ -11410,108 +11391,17 @@ class AnthemStage(StageBase):
             g.text(surf, nxt, g.font_s, W // 2, 206, (130, 134, 156), center=True)
 
     def bot(self, inp):
+        if self.end:
+            inp.start_pressed = self.t % 60 == 0
+            return
         for n in self.notes:
             if n["st"] == 0 and abs(n["t"] - self.pos) < 0.03:
                 inp.typed.append(n["k"])
                 break
 
 
-# ================================================================== NIVEAU 21 : LES CHEVALIERS DE CHARLEROI
+# ================================================================== NIVEAU 21 : LA BATAILLE DES CANETTES
 K_GROUND = 190
-
-
-def draw_clown(surf, x, feet, t, kind, face, pose="walk", k=0, look=0):
-    """Un clown envahisseur : perruque, nez rouge, haut-de-forme etoile, grandes chaussures."""
-    o = (30, 22, 34)
-    wig = [(240, 90, 40), (60, 190, 90), (240, 90, 190), (70, 130, 240)][look % 4]
-    suit = [(250, 214, 60), (240, 110, 170), (110, 200, 240), (170, 230, 100)][(look + 1) % 4]
-    if kind == "chef":
-        img = pygame.Surface((64, 76), pygame.SRCALPHA)
-        draw_clown(img, 32, 74, t, "clown", face, pose, k, 2)
-        for q in range(5):
-            pygame.draw.circle(img, [(240, 70, 60), (250, 200, 60), (90, 200, 90), (80, 140, 250), (200, 90, 220)][q], (32 + (q - 2) * 6, 35 - (2 - abs(q - 2)) * 2), 4)
-        img = pygame.transform.scale(img, (110, 130))
-        surf.blit(img, img.get_rect(midbottom=(x, feet + 3)))
-        return
-    step = math.sin(t * 0.22 + look) * 5 if pose == "walk" else 0
-    if kind == "mono":  # sur un monocycle
-        pygame.draw.circle(surf, o, (x, feet - 9), 9, 2)
-        for q in range(3):
-            a = t * 0.3 * face + q * math.pi / 3
-            pygame.draw.line(surf, (190, 194, 204), (x - math.cos(a) * 7, feet - 9 - math.sin(a) * 7), (x + math.cos(a) * 7, feet - 9 + math.sin(a) * 7))
-        pygame.draw.line(surf, (90, 92, 104), (x, feet - 9), (x, feet - 20), 3)
-        feet -= 12
-    if kind == "ballon":
-        for q, c in enumerate(((240, 70, 70), (250, 210, 60), (80, 150, 250))):
-            bx, by = x + (q - 1) * 11, feet - 68 - (q % 2) * 7 + int(math.sin(t * 0.08 + q) * 2)
-            pygame.draw.line(surf, (220, 220, 230), (x, feet - 36), (bx, by + 8))
-            pygame.draw.ellipse(surf, o, (bx - 7, by - 9, 14, 18))
-            pygame.draw.ellipse(surf, c, (bx - 6, by - 8, 12, 16))
-            surf.fill((255, 255, 255), (bx - 3, by - 5, 2, 3))
-    for side in (-1, 1):  # jambes et chaussures immenses
-        fx = x + side * 4 + int(step * side)
-        fy = feet - max(0, int(-step * side * 0.6))
-        pygame.draw.line(surf, o, (x + side * 3, feet - 14), (fx, fy - 3), 6)
-        pygame.draw.line(surf, suit, (x + side * 3, feet - 14), (fx, fy - 3), 4)
-        pygame.draw.ellipse(surf, o, (fx - 4 + face * 4 - 4, fy - 6, 15, 7))
-        pygame.draw.ellipse(surf, (226, 40, 50), (fx - 4 + face * 4 - 3, fy - 5, 13, 5))
-    pygame.draw.ellipse(surf, o, (x - 11, feet - 33, 22, 23))
-    pygame.draw.ellipse(surf, suit, (x - 10, feet - 32, 20, 21))
-    for px, py, c in ((-6, -26, wig), (3, -28, (255, 255, 255)), (-2, -19, (255, 255, 255)), (5, -20, wig)):
-        pygame.draw.circle(surf, c, (x + px, feet + py), 2)
-    pygame.draw.ellipse(surf, (250, 250, 250), (x - 9, feet - 36, 18, 6))
-    hy = feet - 41
-    for q in (-1, 1):
-        for dy in (-3, 1, 4):
-            pygame.draw.circle(surf, o, (x + q * 8, hy + dy - 1), 5)
-        for dy in (-3, 1, 4):
-            pygame.draw.circle(surf, wig, (x + q * 8, hy + dy - 1), 4)
-    pygame.draw.circle(surf, o, (x, hy), 8)
-    pygame.draw.circle(surf, (252, 240, 232), (x, hy), 7)
-    for ex in (-3, 2):
-        surf.fill((60, 120, 220), (x + ex - 1 + face, hy - 4, 3, 5))
-        surf.fill((20, 20, 24), (x + ex + face, hy - 3, 1, 3))
-    pygame.draw.arc(surf, (214, 30, 44), (x - 5 + face, hy - 1, 10, 7), math.pi, math.tau, 2)
-    pygame.draw.circle(surf, (236, 30, 40), (x + face * 3, hy + 1), 3)
-    surf.fill((255, 190, 190), (x + face * 3 - 1, hy - 1, 1, 1))
-    # le haut-de-forme aux etoiles
-    pygame.draw.rect(surf, o, (x - 7, hy - 20, 14, 14))
-    for q in range(4):
-        surf.fill((244, 244, 248) if q % 2 else (214, 40, 52), (x - 6 + q * 3, hy - 19, 3, 12))
-    surf.fill((36, 60, 140), (x - 6, hy - 11, 12, 4))
-    for q in range(3):
-        surf.fill((255, 255, 255), (x - 5 + q * 4, hy - 10, 2, 2))
-    pygame.draw.rect(surf, o, (x - 10, hy - 8, 20, 3))
-    # le bras et son arme
-    sx, sy = x + face * 8, feet - 27
-    if kind == "clown":
-        a = 0.5 if pose == "walk" else (1.9 if k < 24 else -0.2)
-        hx, hyy = sx + math.cos(a) * 9 * face, sy - math.sin(a) * 9
-        ex, ey = sx + math.cos(a) * 22 * face, sy - math.sin(a) * 22
-        pygame.draw.line(surf, (150, 96, 50), (hx, hyy), (ex, ey), 3)
-        pygame.draw.circle(surf, o, (int(ex), int(ey)), 7)
-        pygame.draw.circle(surf, (240, 60, 70), (int(ex), int(ey)), 6)
-        pygame.draw.circle(surf, (255, 220, 80), (int(ex), int(ey)), 3)
-    elif kind == "tarte":
-        a = 0.9 if pose == "walk" or k > 30 else 2.2
-        hx, hyy = sx + math.cos(a) * 11 * face, sy - math.sin(a) * 11
-        if pose == "walk" or k < 30:
-            draw_pie(surf, int(hx), int(hyy) - 4)
-    else:
-        hx, hyy = sx + face * 7, sy - 8 + math.sin(t * 0.3) * 3
-        if kind == "ballon":
-            pygame.draw.circle(surf, o, (int(hx), int(hyy) + 5), 5)
-            pygame.draw.circle(surf, (90, 170, 255), (int(hx), int(hyy) + 5), 4)
-    pygame.draw.line(surf, o, (sx, sy), (hx, hyy), 5)
-    pygame.draw.line(surf, suit, (sx, sy), (hx, hyy), 3)
-    pygame.draw.circle(surf, (255, 255, 255), (int(hx), int(hyy)), 3)
-
-
-def draw_pie(surf, x, y):
-    pygame.draw.ellipse(surf, (60, 36, 16), (x - 8, y - 2, 16, 8))
-    pygame.draw.ellipse(surf, (214, 150, 74), (x - 7, y - 1, 14, 6))
-    pygame.draw.ellipse(surf, (255, 252, 244), (x - 6, y - 5, 12, 7))
-    pygame.draw.circle(surf, (230, 40, 56), (x, y - 5), 2)
 
 
 def make_belfry_street():
@@ -11562,102 +11452,271 @@ def make_belfry_street():
     return s
 
 
-class KnightStage(StageBase):
-    name = "Niveau 21 - Les chevaliers de Charleroi"
-    tips = ["Les clowns attaquent ! Ils ont piraté toutes nos armes : reste l'épée.",
-            "Flèches : courir et sauter    ESPACE ou X : coup d'épée",
-            "Flèche du bas : se protéger avec le bouclier",
-            "Ne laisse aucun clown entrer en ville, à gauche !"]
-    WAVES = [
-        ["clown", "clown", "clown", "mono"],
-        ["mono", "clown", "mono", "tarte", "clown"],
-        ["ballon", "clown", "tarte", "mono", "ballon"],
-        ["tarte", "mono", "ballon", "clown", "tarte", "mono", "clown"],
-        ["chef"],
-    ]
-    TALK = [("Charleroi ? Un trou à rats !", 1), ("On a piraté toutes vos armes, pouet !", 1),
-            ("Pas nos épées ! On va skèter l'baraque !", 0)]
+CAN_FONT = {"S": ("111", "100", "111", "001", "111"), "O": ("111", "101", "101", "101", "111"), "D": ("110", "101", "101", "101", "110"),
+        "A": ("111", "101", "111", "101", "101"), "C": ("111", "100", "100", "100", "111"), "R": ("111", "101", "110", "101", "101")}
+
+
+def make_drink(word):
+    """Une canette couchee (21x9), avec son nom ecrit dessus en toutes petites lettres."""
+    s = pygame.Surface((21, 9), pygame.SRCALPHA)
+    soda = word == "SODA"
+    s.fill((26, 22, 28), (1, 0, 19, 9))
+    s.fill((26, 22, 28), (0, 1, 21, 7))
+    s.fill((196, 202, 212), (1, 1, 19, 7))
+    s.fill((36, 84, 190) if soda else (250, 240, 206), (2, 1, 17, 7))
+    if not soda:
+        s.fill((226, 38, 48), (2, 1, 17, 1))
+    else:
+        s.fill((110, 160, 240), (2, 1, 17, 1))
+    for i, ch in enumerate(word):
+        for y, row in enumerate(CAN_FONT[ch]):
+            for x, bit in enumerate(row):
+                if bit == "1":
+                    s.fill((255, 255, 255) if soda else (30, 24, 26), (3 + i * 4, 2 + y, 1, 1) if x == 0 else (3 + i * 4 + x, 2 + y, 1, 1))
+    return s
+
+
+def draw_fan_shirt(surf, x, y, belgian):
+    """Le t-shirt (14x15) : drapeau americain, ou drapeau belge."""
+    surf.fill((26, 22, 28), (x - 8, y - 1, 16, 17))
+    if belgian:
+        for i, (w, c) in enumerate(((5, (30, 28, 32)), (4, (252, 212, 40)), (5, (226, 38, 48)))):
+            surf.fill(c, (x - 7 + (0, 5, 9)[i], y, w, 15))
+        return
+    for i in range(8):
+        surf.fill((206, 40, 52) if i % 2 == 0 else (248, 248, 250), (x - 7, y + i * 2, 14, 2 if i < 7 else 1))
+    surf.fill((38, 58, 132), (x - 7, y, 8, 8))
+    for i in range(6):
+        surf.fill((255, 255, 255), (x - 6 + (i % 3) * 3 - (1 if i > 2 else 0) * 0, y + 2 + (i // 3) * 3, 1, 1))
+
+
+def draw_can_man(surf, x, feet, t, look, belgian, face, pose, k, can):
+    """Un visiteur en t-shirt drapeau (38 px de haut). pose : marche, lance, secoue, skate, assis, joie."""
+    o = (26, 22, 28)
+    skin = [SKIN, (150, 100, 70), (222, 170, 130), (108, 72, 52)][look % 4]
+    hair = [(96, 58, 30), (30, 26, 28), (214, 176, 84), (150, 70, 36), (60, 44, 36)][look % 5]
+    jean = [(58, 82, 140), (92, 84, 74), (50, 56, 78)][look % 3]
+    if pose == "assis":
+        feet += 0
+        surf.fill(o, (x - 9, feet - 7, 24, 7))
+        surf.fill(jean, (x - 8, feet - 6, 18, 5))
+        surf.fill((240, 240, 240), (x + 10, feet - 6, 4, 5))
+        top = feet - 21
+    else:
+        if pose == "skate":
+            surf.fill(o, (x - 13, feet - 6, 27, 4))
+            surf.fill((240, 150, 40), (x - 12, feet - 5, 25, 2))
+            for q in (-8, 8):
+                pygame.draw.circle(surf, o, (x + q, feet - 2), 2)
+            feet -= 6
+        hop = int(abs(math.sin(t * 0.25 + look)) * 6) if pose == "joie" else 0
+        feet -= hop
+        s = int(math.sin(t * 0.28 + look) * 4) if pose == "marche" else (5 if pose == "skate" else 0)
+        for side in (-1, 1):
+            fx = x + side * 3 + s * side
+            pygame.draw.line(surf, o, (x + side * 3, feet - 13), (fx, feet - 3), 6)
+            pygame.draw.line(surf, jean, (x + side * 3, feet - 13), (fx, feet - 3), 4)
+            surf.fill(o, (fx - 3 + face, feet - 4, 7, 4))
+            surf.fill((240, 240, 240), (fx - 2 + face, feet - 3, 5, 2))
+        top = feet - 27
+    draw_fan_shirt(surf, x, top, belgian)
+    hy = top - 6
+    if look % 2:  # cheveux longs
+        surf.fill(o, (x - 7, hy - 3, 14, 12))
+        surf.fill(hair, (x - 6, hy - 3, 12, 11))
+    pygame.draw.circle(surf, o, (x, hy), 7)
+    pygame.draw.circle(surf, skin, (x, hy), 6)
+    pygame.draw.ellipse(surf, hair, (x - 6, hy - 7, 12, 6))
+    if pose == "assis":
+        for q in (-3, 2):
+            surf.fill(o, (x + q, hy - 1, 3, 1))
+        for q in range(3):
+            a = t * 0.12 + q * 2.1
+            surf.fill((255, 226, 90), (int(x + math.cos(a) * 10), int(hy - 11 + math.sin(a) * 3), 2, 2))
+    else:
+        surf.fill((20, 20, 24), (x - 3 + face * 2, hy - 1, 2, 2))
+        surf.fill((20, 20, 24), (x + 1 + face * 2, hy - 1, 2, 2))
+        if pose == "joie" or belgian:
+            surf.fill((160, 40, 50), (x - 2 + face, hy + 3, 4, 2))
+        else:
+            surf.fill((120, 50, 50), (x - 2 + face, hy + 3, 4, 1))
+    # les bras, et la canette dans la main
+    sx, sy = x + face * 6, top + 4
+    if pose == "lance":
+        hand = (x - face * 9, top - 7) if k < 24 else (x + face * 15, top + 2)
+    elif pose == "secoue":
+        hand = (x + face * 13, top + 1 + (int(math.sin(t * 1.3) * 5) if k < 26 else 0))
+    elif pose == "joie":
+        hand = (x + face * 9, top - 11)
+    elif pose == "assis":
+        hand = (x + face * 9, top + 13)
+    else:
+        hand = (x + face * 11, top + 6)
+    back = (x - face * 9, top - 9) if pose == "joie" else (x - face * 10, top + 12)
+    for a, b in (((x - face * 6, sy), back), ((sx, sy), hand)):
+        pygame.draw.line(surf, o, a, b, 5)
+        pygame.draw.line(surf, skin, a, b, 3)
+    if can is not None and not (pose == "lance" and k >= 24) and pose != "assis":
+        img = pygame.transform.rotate(can, 90)
+        surf.blit(img, img.get_rect(center=(int(hand[0]), int(hand[1]) - 4)))
+    if pose == "secoue" and k >= 26:  # le jet de mousse
+        for q in range(16):
+            d = (q * 7 + t * 3) % 34
+            surf.fill((226, 240, 255) if q % 3 else (150, 190, 250), (int(hand[0] + face * d), int(hand[1] - 8 + math.sin(q * 2.4) * d * 0.3), 3, 2))
+
+
+def draw_soda_machine(surf, x, feet, t, belgian, shake, sign):
+    """Le distributeur geant sur roulettes (58x92)."""
+    o = (26, 22, 28)
+    x += int(math.sin(t * 1.1) * 2) if shake else 0
+    top = feet - 92
+    body, dark = ((250, 212, 50), (206, 160, 20)) if belgian else ((44, 92, 200), (28, 62, 146))
+    for q in (-20, 20):
+        pygame.draw.circle(surf, o, (x + q, feet - 4), 5)
+        pygame.draw.circle(surf, (150, 154, 166), (x + q, feet - 4), 2)
+    pygame.draw.rect(surf, o, (x - 30, top, 60, 86), border_radius=5)
+    pygame.draw.rect(surf, body, (x - 28, top + 2, 56, 82), border_radius=4)
+    surf.fill(dark, (x + 20, top + 6, 6, 74))
+    surf.fill(o, (x - 25, top + 5, 50, 17))
+    big = pygame.transform.scale(sign, (sign.get_width() * 2, sign.get_height() * 2))
+    surf.blit(big, big.get_rect(center=(x, top + 13)))
+    surf.fill(o, (x - 25, top + 25, 40, 32))
+    surf.fill((196, 226, 244), (x - 23, top + 27, 36, 28))
+    for r in range(2):
+        for c in range(4):
+            can = pygame.transform.rotate(sign, 90)
+            surf.blit(can, (x - 22 + c * 9, top + 28 + r * 14), (0, 4, 9, 13))
+    # deux yeux lumineux et une fente qui crache les canettes
+    ey = top + 41
+    for q in (-13, 3):
+        pygame.draw.circle(surf, o, (x + q, ey), 6)
+        pygame.draw.circle(surf, (255, 255, 255), (x + q, ey), 5)
+        surf.fill(o, (x + q - 3, ey - 1, 3, 4))
+        if not belgian:
+            pygame.draw.line(surf, o, (x + q - 6 * (1 if q > 0 else -1), ey - 7 + 0), (x + q + 5 * (1 if q > 0 else -1), ey - 5 - 3), 2)
+    pygame.draw.rect(surf, o, (x - 24, top + 62, 38, 14), border_radius=3)
+    pygame.draw.rect(surf, (120, 30, 40) if not belgian else (70, 40, 30), (x - 22, top + 64, 34, 10), border_radius=2)
+    if belgian:
+        for i, c in enumerate(((30, 28, 32), (252, 212, 40), (226, 38, 48))):
+            surf.fill(c, (x - 28 + i * 19, top - 8, 18, 7))
+
+
+class CansStage(StageBase):
+    name = "Niveau 21 - La bataille des canettes"
+    tips = ["Plus aucune arme ne marche : il te reste ton vélo et tes canettes !",
+            "Flèches : rouler et sauter (BAS : se baisser)",
+            "ESPACE : lancer une CARA    X : coup de vélo",
+            "Touché par une CARA, l'adversaire passe dans ton équipe !"]
+    WAVES = [["lance", "court", "lance"],
+             ["court", "lance", "skate", "lance", "court"],
+             ["skate", "lance", "court", "lance", "skate", "court", "lance"],
+             ["lance", "court", "skate", "lance", "court", "lance", "skate", "court", "lance"],
+             ["machine"]]
+    TALK = [(["Charleroi ? Un trou à rats !"], 1),
+            (["On a piraté toutes vos armes :", "plus rien ne marche !"], 1),
+            (["Il me reste mon vélo...", "et mes canettes de Cara !"], 0)]
+    AMMO = 8
+    TEAM = 5
 
     def __init__(self, game):
         super().__init__(game)
         self.rnd = random.Random(4)
-        self.x, self.y, self.vy = 164.0, 0.0, 0.0
-        self.face = 1
-        self.run = 0.0
+        self.x, self.y, self.vx, self.vy = 120.0, 0.0, 0.0, 0.0
+        self.face, self.wheel = 1, 0.0
         self.swing = self.inv = self.stagger = 0
         self.hit_ids = set()
-        self.shield = False
+        self.duck = False
+        self.ammo, self.refill, self.toss = self.AMMO, 0, 0
         self.town = 5
-        self.foes, self.shots, self.rats, self.gone = [], [], [], []
-        self.wave = -1
-        self.queue = []
-        self.wait = 60
-        self.banner = 0
+        self.foes, self.mates, self.cans, self.rats = [], [], [], []
+        self.wave, self.queue, self.wait, self.banner = -1, [], 60, 0
         self.talk, self.talk_t = 0, 0
         self.end = 0
-        self.ally = {"x": 108.0, "swing": 0, "cool": 0}
+        self.turned = self.uid = 0
+        self.boss_x = None
         self.bg = make_belfry_street()
-        self.killed = 0
-        self.uid = 0
+        self.soda, self.cara = make_drink("SODA"), make_drink("CARA")
+        # le buste habituel du heros, mais avec la vareuse zebree
+        small = game.art.torso
+        w, h = small.get_size()
+        self.torso = pygame.transform.scale(small, (w * 3 // 2, h * 3 // 2))
+        for y in range(self.torso.get_height()):
+            for x in range(self.torso.get_width()):
+                r, gr, b, a = self.torso.get_at((x, y))
+                if a and y >= len(P_HEAD) * 3 // 2 and r > 130 and ((gr < 70 and b < 80) or min(r, gr, b) > 200):
+                    self.torso.set_at((x, y), (246, 246, 248) if x // 2 % 2 else (22, 22, 26))
 
     # ------------------------------------------ mise en place
     def spawn(self, kind, x=None):
         self.uid += 1
-        self.foes.append({"kind": kind, "x": float(x if x is not None else W + 24), "y": 0.0, "hp": {"clown": 2, "tarte": 2, "chef": 14}.get(kind, 1),
-                          "look": self.rnd.randrange(4), "pose": "walk", "k": 0, "cool": 60, "hurt": 0, "vy": 0.0, "id": self.uid,
-                          "stop": self.rnd.randrange(210, 320), "say": 0})
+        self.foes.append({"kind": kind, "x": float(x if x is not None else W + (40 if kind == "machine" else 20)), "look": self.rnd.randrange(60),
+                          "hp": 10 if kind == "machine" else 1, "pose": "skate" if kind == "skate" else "marche", "k": 0,
+                          "cool": 50, "stun": 0, "hurt": 0, "id": self.uid, "act": 0, "stop": self.rnd.randrange(225, 335)})
 
     def next_wave(self):
         self.wave += 1
         self.banner = 100
         self.queue = list(self.WAVES[self.wave])
-        self.wait = 70
+        self.wait = 60
         self.g.audio.play("horn")
         if self.wave in (2, 4):  # les rats de Charleroi sont avec nous
-            self.rats.append({"x": -14.0, "beer": True, "say": 150})
+            self.rats.append({"x": -14.0, "gift": True, "say": 150})
 
-    def harm(self, why=""):
+    def harm(self, why):
         if self.inv or self.over or self.end:
             return
         self.hearts -= 1
-        self.inv, self.stagger = 80, 14
+        self.inv, self.stagger = 90, 12
         self.g.audio.play("hurt")
         self.g.shake = 6
-        self.pop(why or "Aïe !", self.x, K_GROUND - 60 - self.y, (255, 120, 110))
+        self.pop(why, self.x, K_GROUND - 50 - self.y, (255, 120, 110))
         if self.hearts <= 0:
             self.over = 1
             self.g.audio.play("die")
 
-    def strike(self, f, by_ally=False):
+    def throw(self, x, y, vx, vy, mine):
+        self.cans.append({"x": x, "y": y, "vx": vx, "vy": vy, "mine": mine})
+        self.g.audio.play("swing")
+
+    def lob(self, x, y, target, mine):
+        """Un lancer en cloche qui retombe a peu pres sur la cible."""
+        self.throw(x, y, clamp((target - x) / 48.0, -3.4, 3.4), -1.9, mine)
+
+    def touch(self, f):
+        """Une Cara vient de toucher f : il change de t-shirt et de camp."""
         g = self.g
-        f["hp"] -= 1
-        f["hurt"] = 14
-        if f["kind"] != "chef":
-            f["x"] += 16 * (1 if by_ally else self.face)
-            f["pose"], f["k"] = "walk", 0
-        g.audio.play("hit")
-        top = K_GROUND - 40 - f["y"]
-        self.spray(f["x"], top, (255, 255, 255), 6)
-        if f["hp"] <= 0:
-            self.killed += 1
-            g.score += 1
-            self.pop("POUET !", f["x"], top - 14, (255, 226, 90))
-            for c in ((240, 80, 80), (250, 210, 60), (90, 200, 110), (90, 150, 250)):  # il eclate en confettis
-                self.spray(f["x"], top + 10, c, 8 if f["kind"] != "chef" else 26, 3)
-            g.audio.play("horn")
-            if f["kind"] == "chef":
-                self.gone.append([f["x"], 0])
-                self.foes = [q for q in self.foes if q is f]
-            elif self.killed % 3 == 0:
-                g.add_beer(1)
+        top = K_GROUND - 20
+        self.spray(f["x"], top, (255, 250, 230), 8)
+        if f["kind"] == "machine":
+            f["hp"] -= 1
+            f["hurt"] = 12
+            g.audio.play("block")
+            if f["hp"] <= 0:
+                self.foes.remove(f)
+                self.boss_x = f["x"]
+                self.pop("Elle est belge !", f["x"], 90, (255, 226, 90), 120)
+                for c in ((30, 28, 32), (252, 212, 40), (226, 38, 48)):
+                    self.spray(f["x"], top - 30, c, 24, 3)
+                g.audio.play("power")
+            return
+        self.foes.remove(f)
+        self.turned += 1
+        g.score += 1
+        for c in ((30, 28, 32), (252, 212, 40), (226, 38, 48)):
+            self.spray(f["x"], top, c, 8)
+        self.pop(self.rnd.choice(["Santé !", "Vive la Belgique !", "Je suis des vôtres !"]), f["x"], K_GROUND - 52, (255, 226, 90), 50)
+        g.audio.play("beer")
+        if self.turned % 3 == 0:
+            g.add_beer(1)
+        self.mates.append({"x": f["x"], "look": f["look"], "joy": 55, "k": 0, "cool": 60 + self.rnd.randrange(80), "face": 1, "go": False})
+        active = [m for m in self.mates if not m["go"]]
+        if len(active) > self.TEAM:  # l'equipe est complete : le plus ancien va boire un verre en ville
+            active[0]["go"] = True
 
     # ------------------------------------------ le jeu
     def update(self, inp):
         self.tick()
         g = self.g
-        for q in self.gone:
-            q[1] += 1
-            q[0] += 2.4
         if self.over:
             self.over += 1
             return "dead" if self.over > 110 else None
@@ -11665,362 +11724,332 @@ class KnightStage(StageBase):
             self.end += 1
             if self.end % 40 == 1 and self.end < 200:
                 g.audio.play("crowd")
+            for m in self.mates:
+                m["joy"] = 60
             return "clear" if self.end > 300 else None
-        if self.talk < len(self.TALK):  # la dispute, avant la bataille
+        if self.talk < len(self.TALK):  # la dispute : chaque phrase attend ENTREE
             self.talk_t += 1
-            if self.talk_t > 130 or (self.talk_t > 20 and (inp.space_pressed or inp.start_pressed or inp.attack_pressed)):
+            if self.talk_t > 8 and (inp.start_pressed or inp.space_pressed):
                 self.talk += 1
                 self.talk_t = 0
+                g.audio.play("block")
             return None
         self.banner = max(0, self.banner - 1)
         self.inv = max(0, self.inv - 1)
         self.stagger = max(0, self.stagger - 1)
-        self.move(inp)
-        # les vagues
+        self.toss = max(0, self.toss - 1)
+        self.ride(inp)
         if self.queue:
             self.wait -= 1
             if self.wait <= 0:
                 self.spawn(self.queue.pop(0))
-                self.wait = max(62, 120 - self.wave * 14)
+                self.wait = max(70, 125 - self.wave * 14)
         elif not self.foes:
             if self.wave + 1 < len(self.WAVES):
                 self.next_wave()
-            elif not self.rats or self.wave == len(self.WAVES) - 1:
+            else:
                 self.end = 1
+                self.cans, self.pops = [], []
                 g.add_beer(10)
                 g.audio.play("clear")
-                self.shots = []
                 return None
-        for f in self.foes:
+        for f in list(self.foes):
             self.foe(f)
-        out = [f for f in self.foes if f["x"] < 14 and f["hp"] > 0]
-        for f in out:
+        for f in [f for f in self.foes if f["x"] < 12]:
+            self.foes.remove(f)
             self.town -= 1
             g.audio.play("tilt")
-            self.pop("Un clown est entré en ville !", 110, 90, (255, 120, 110), 80)
-            f["hp"] = 0
+            self.pop("Il est entré en ville !", 110, 90, (255, 120, 110), 80)
             if self.town <= 0:
                 self.over = 1
-        self.foes = [f for f in self.foes if f["hp"] > 0]
         self.fly()
         self.friends()
         return None
 
-    def move(self, inp):
+    def ride(self, inp):
         g = self.g
-        self.shield = inp.down and self.y == 0 and not self.swing and not self.stagger
-        if not self.stagger and not self.shield:
-            d = int(bool(inp.right)) - int(bool(inp.left))
-            if d:
-                self.x = clamp(self.x + d * 2.1, 24, W - 74)
-                self.run += 0.25
-                if not self.swing:
-                    self.face = d
+        self.duck = inp.down and self.y == 0
+        d = int(bool(inp.right)) - int(bool(inp.left))
+        if self.stagger:
+            d = 0
+        self.vx += clamp(d * 2.5 - self.vx, -0.35, 0.35)
+        self.x = clamp(self.x + self.vx, 24, W - 74)
+        self.wheel += self.vx * 0.2 * self.face
+        if d and not self.swing:
+            self.face = d
         if inp.up_pressed and self.y == 0 and not self.stagger:
-            self.vy = 5.6
+            self.vy = 5.4
             g.audio.play("jump")
         if self.vy or self.y > 0:
             self.y += self.vy
             self.vy -= 0.32
             if self.y <= 0:
                 self.y = self.vy = 0.0
-        if (inp.space_pressed or inp.attack_pressed) and not self.swing and not self.stagger:
-            self.swing = 18
-            self.shield = False
+        if self.ammo < self.AMMO:
+            self.refill += 1
+            if self.refill >= 75:
+                self.refill = 0
+                self.ammo += 1
+        if inp.space_pressed and not self.stagger:
+            if self.ammo and not self.toss:
+                self.ammo -= 1
+                self.toss = 14
+                self.throw(self.x + self.face * 8, K_GROUND - 34 - self.y, 4.3 * self.face + self.vx * 0.3, -0.6, True)
+            elif not self.ammo:
+                self.pop("Plus de Cara ! X : coup de vélo", self.x, 118, (255, 200, 120), 40)
+        if inp.attack_pressed and not self.swing and not self.stagger:
+            self.swing = 22
             self.hit_ids = set()
             g.audio.play("swing")
         if self.swing:
             self.swing -= 1
-            if 4 <= self.swing <= 14:
-                for f in self.foes:
-                    d = (f["x"] - self.x) * self.face
-                    big = 24 if f["kind"] == "chef" else 0
-                    if f["id"] not in self.hit_ids and -10 - big < d < 42 + big and abs(f["y"] - self.y - (6 if f["kind"] == "ballon" else 0)) < 46 + big:
+            if 5 <= self.swing <= 17:
+                for f in list(self.foes):
+                    big = 26 if f["kind"] == "machine" else 0
+                    if f["id"] not in self.hit_ids and -8 - big < (f["x"] - self.x) * self.face < 36 + big and self.y < 34 + big:
                         self.hit_ids.add(f["id"])
-                        self.strike(f)
-                for s in self.shots:  # un coup d'epee renvoie la tarte
-                    if s["own"] == 0 and abs(s["y"] - (K_GROUND - 28 - self.y)) < 30 and -4 < (s["x"] - self.x) * self.face < 40 and s["kind"] == "tarte":
-                        s["own"] = 1
-                        s["vx"] = 4.6 * self.face
-                        s["vy"] = -0.6
-                        self.pop("Retour à l'envoyeur !", self.x, 110, (255, 226, 90), 50)
+                        self.ammo = min(self.AMMO, self.ammo + 2)
+                        g.audio.play("hit")
+                        self.spray(f["x"], K_GROUND - 20, (255, 255, 255), 7)
+                        if f["kind"] == "machine":
+                            self.touch(f)
+                        else:  # il tombe assis, et lache ses canettes
+                            f["stun"], f["pose"], f["k"] = 120, "marche", 0
+                            f["x"] = min(W - 12.0, f["x"] + 24 * self.face)
+                            self.pop("+2 Cara", f["x"], K_GROUND - 46, (255, 240, 180), 40)
+                for c in self.cans:  # la roue renvoie les sodas au loin
+                    if not c["mine"] and abs(c["x"] - self.x - self.face * 14) < 24 and abs(c["y"] - (K_GROUND - 24 - self.y)) < 28:
+                        c["x"] = -999
+                        self.spray(self.x + self.face * 18, K_GROUND - 28 - self.y, (150, 190, 250), 8)
                         g.audio.play("block")
-
-    def guard(self, x):
-        """Le bouclier arrete ce qui arrive de face."""
-        if self.shield and (x - self.x) * self.face > -4:
-            self.g.audio.play("block")
-            self.spray(self.x + self.face * 14, K_GROUND - 26, (255, 240, 170), 5)
-            return True
-        return False
 
     def foe(self, f):
         g = self.g
         f["hurt"] = max(0, f["hurt"] - 1)
         f["cool"] = max(0, f["cool"] - 1)
-        if f["hurt"] and f["kind"] != "chef":
+        if f["stun"]:
+            f["stun"] -= 1
             return
-        dx = self.x - f["x"]
-        near = abs(dx)
-        side = -1 if dx < 0 else 1
+        near = abs(self.x - f["x"])
+        side = -1 if self.x < f["x"] else 1
         kind = f["kind"]
-        if kind == "clown":
-            if f["pose"] == "frappe":
-                f["k"] += 1
-                if f["k"] == 26 and near < 34 and self.y < 26 and not self.guard(f["x"]):
-                    self.harm("POUÊT !")
-                if f["k"] > 46:
-                    f["pose"], f["k"], f["cool"] = "walk", 0, 50
-            elif near < 28 and not f["cool"]:
-                f["pose"], f["k"] = "frappe", 0
-            elif near > 20 or f["x"] < self.x:
-                f["x"] -= 0.62
-        elif kind == "mono":
-            f["x"] -= 1.55
-            if near < 15 and self.y < 24:
-                if self.guard(f["x"]):
-                    f["x"] += 26
-                else:
-                    self.harm("Écrasé !")
-        elif kind == "tarte":
+        if kind == "lance":
             if f["pose"] == "lance":
                 f["k"] += 1
-                if f["k"] == 30:
-                    self.shots.append({"kind": "tarte", "x": f["x"] - 12, "y": K_GROUND - 34.0, "vx": 2.7 * side, "vy": -1.1, "own": 0})
-                    g.audio.play("swing")
-                if f["k"] > 50:
-                    f["pose"], f["k"], f["cool"] = "walk", 0, 90
+                if f["k"] == 24:
+                    self.lob(f["x"] + side * 8, K_GROUND - 32.0, self.x, False)
+                if f["k"] > 42:
+                    f["pose"], f["k"], f["cool"] = "marche", 0, 110
+                    f["act"] += 1
+                    if f["act"] % 2 == 0:  # il avance un peu vers la ville
+                        f["stop"] -= 45
             elif f["x"] > f["stop"]:
-                f["x"] -= 0.7
+                f["x"] -= 0.8
             elif not f["cool"]:
                 f["pose"], f["k"] = "lance", 0
-        elif kind == "ballon":
-            f["y"] = 46 + math.sin(self.t * 0.05 + f["id"]) * 8
-            f["x"] -= 0.6
-            if near < 60 and not f["cool"]:
-                self.shots.append({"kind": "eau", "x": f["x"], "y": K_GROUND - f["y"] - 20, "vx": 0.6 * side, "vy": 0.4, "own": 0})
-                f["cool"] = 85
-        elif kind == "chef":
-            f["k"] += 1
-            if f["y"] > 0 or f["vy"]:
-                f["y"] += f["vy"]
-                f["vy"] -= 0.22
-                f["x"] = clamp(f["x"] - f.get("dir", 1) * 1.3, 60, W - 30)
-                if f["y"] <= 0:
-                    f["y"] = f["vy"] = 0.0
-                    g.shake = 10
-                    g.audio.play("boom")
-                    for d in (-1, 1):  # l'onde de choc : il faut sauter
-                        self.shots.append({"kind": "choc", "x": f["x"] + d * 20, "y": K_GROUND - 5.0, "vx": 2.3 * d, "vy": 0, "own": 0, "life": 70})
-            elif f["x"] > 300:
+        elif kind == "court":
+            if f["pose"] == "secoue":
+                f["k"] += 1
+                if 27 <= f["k"] <= 40 and near < 44 and (self.x - f["x"]) * f["dir"] > -6 and self.y < 24:
+                    self.harm("Splash !")
+                if f["k"] == 26:
+                    g.audio.play("splash")
+                if f["k"] > 48:
+                    f["pose"], f["k"], f["cool"] = "marche", 0, 70
+            elif near < 36 and not f["cool"]:
+                f["pose"], f["k"], f["dir"] = "secoue", 0, side
+            else:
                 f["x"] -= 1.0
+        elif kind == "skate":
+            f["x"] -= 1.9
+            if near < 14 and self.y < 18:
+                self.harm("Renversé !")
+        elif kind == "machine":
+            f["k"] += 1
+            if f["x"] > 306:
+                f["x"] -= 0.9
             elif not f["cool"]:
-                act = f["say"] % 3
-                f["say"] += 1
+                act = f["act"] % 3
+                f["act"] += 1
                 if act == 0:
-                    f["vy"], f["dir"] = 5.0, -side
+                    for q in range(3):
+                        self.throw(f["x"] - 26, K_GROUND - 30.0 - q * 10, -1.7 - q * 0.75, -1.7, False)
                     f["cool"] = 130
-                elif act == 1:
-                    for q in range(2):
-                        self.shots.append({"kind": "tarte", "x": f["x"] + side * 30, "y": K_GROUND - 40.0 - q * 6, "vx": (2.4 + q * 0.9) * side, "vy": -1.0, "own": 0})
-                    g.audio.play("swing")
-                    f["cool"] = 120
+                elif act == 1:  # une vague de mousse au ras du sol : il faut sauter
+                    self.cans.append({"x": f["x"] - 30, "y": K_GROUND - 4.0, "vx": -2.4, "vy": 0, "mine": False, "foam": True})
+                    g.audio.play("splash")
+                    f["cool"] = 115
                 else:
-                    if sum(1 for q in self.foes if q["kind"] != "chef") < 2:
-                        self.queue.append(self.rnd.choice(["clown", "mono"]))
-                        self.wait = 10
+                    if len(self.foes) < 3:
+                        self.spawn(self.rnd.choice(["court", "skate"]))
                     g.audio.play("horn")
-                    self.pop("À moi, les clowns !", f["x"], 60, (255, 226, 90), 70)
-                    f["cool"] = 100
-            if near < 24 and self.y < 40 and f["y"] < 30 and not self.inv and not self.guard(f["x"]):
+                    f["cool"] = 110
+            if near < 36 and not self.inv:
+                self.vx = -3.0
                 self.harm("Bousculé !")
 
     def fly(self):
-        g = self.g
-        for s in self.shots:
-            s["x"] += s["vx"]
-            s["y"] += s["vy"]
-            if s["kind"] == "choc":
-                s["life"] -= 1
-            else:
-                s["vy"] += 0.035 if s["kind"] == "tarte" else 0.12
-            if s["own"]:
-                for f in self.foes:
-                    if abs(f["x"] - s["x"]) < 18 and abs(K_GROUND - 28 - f["y"] - s["y"]) < 34:
-                        self.strike(f)
-                        s["x"] = -999
-                        break
+        for c in list(self.cans):
+            c["x"] += c["vx"]
+            c["y"] += c["vy"]
+            if c.get("foam"):
+                if abs(c["x"] - self.x) < 13 and self.y < 10 and not self.inv:
+                    self.harm("Glissade !")
                 continue
-            hy = K_GROUND - 24 - self.y
-            reach = 10 if s["kind"] == "choc" else 26
-            hit = abs(s["x"] - self.x) < 13 and (self.y < 10 if s["kind"] == "choc" else abs(s["y"] - hy) < reach)
-            if hit and not self.inv:
-                if s["kind"] == "choc" or not self.guard(s["x"] if s["kind"] == "tarte" else self.x + self.face):
-                    self.harm({"tarte": "SPLOTCH !", "eau": "SPLASH !"}.get(s["kind"], "BOUM !"))
-                if s["kind"] != "choc":
-                    self.spray(s["x"], s["y"], (255, 252, 244) if s["kind"] == "tarte" else (120, 190, 255), 10)
-                    s["x"] = -999
-            elif s["y"] > K_GROUND + 4 and s["kind"] != "choc":
-                self.spray(s["x"], K_GROUND, (255, 252, 244) if s["kind"] == "tarte" else (120, 190, 255), 8)
-                g.audio.play("splash" if s["kind"] == "eau" else "stomp")
-                s["x"] = -999
-        self.shots = [s for s in self.shots if -30 < s["x"] < W + 40 and s.get("life", 1) > 0]
+            c["vy"] += 0.09
+            if c["mine"]:
+                for f in self.foes:
+                    big = f["kind"] == "machine"
+                    if f["x"] < W - 12 and abs(f["x"] - c["x"]) < (30 if big else 12) and c["y"] > K_GROUND - (88 if big else 42):
+                        self.touch(f)
+                        c["x"] = -999
+                        break
+            elif not self.inv:
+                low = 27 if self.duck else 42
+                y = K_GROUND - self.y
+                if abs(c["x"] - self.x) < 12 and y - low < c["y"] < y:
+                    self.harm("Un soda, beurk !")
+                    self.spray(c["x"], c["y"], (150, 190, 250), 10)
+                    c["x"] = -999
+            if c["y"] > K_GROUND + 2 and c["x"] > -900:
+                self.spray(c["x"], K_GROUND, (255, 244, 200) if c["mine"] else (150, 190, 250), 7)
+                self.g.audio.play("stomp")
+                c["x"] = -999
+        self.cans = [c for c in self.cans if -30 < c["x"] < W + 40]
 
     def friends(self):
-        """Thomas garde l'entree de la ville ; les rats apportent a boire."""
-        a = self.ally
-        a["cool"] = max(0, a["cool"] - 1)
-        a["swing"] = max(0, a["swing"] - 1)
-        foe = next((f for f in self.foes if f["kind"] not in ("chef", "ballon") and abs(f["x"] - a["x"]) < 30), None)
-        if foe and not a["cool"]:
-            a["swing"], a["cool"] = 14, 170
-            self.strike(foe, True)
+        """Les convertis attaquent les autres ; les rats apportent du ravitaillement."""
+        team = [m for m in self.mates if not m["go"]]
+        for i, m in enumerate(team):
+            if m["joy"]:
+                m["joy"] -= 1
+                continue
+            m["cool"] = max(0, m["cool"] - 1)
+            if m["k"]:  # le geste du lancer
+                m["k"] += 1
+                if m["k"] == 24 and self.foes:
+                    f = min(self.foes, key=lambda q: abs(q["x"] - m["x"]))
+                    self.lob(m["x"] + m["face"] * 8, K_GROUND - 32.0, f["x"] + self.rnd.randint(-16, 16), True)
+                if m["k"] > 42:
+                    m["k"], m["cool"] = 0, 200 + self.rnd.randrange(90)
+                continue
+            f = min(self.foes, key=lambda q: abs(q["x"] - m["x"])) if self.foes else None
+            want = clamp((f["x"] if f else 200) - 105, 95, 215) - i * 25 + 50
+            m["walk"] = abs(want - m["x"]) > 4
+            m["face"] = 1 if not f or f["x"] > m["x"] else -1
+            if m["walk"]:
+                m["x"] += clamp(want - m["x"], -1.1, 1.1)
+            if f and not m["cool"] and abs(f["x"] - m["x"]) < 165 and f["x"] < W - 30:
+                m["k"] = 1
+        for m in self.mates:
+            if m["go"]:
+                m["joy"], m["walk"], m["face"] = 0, True, -1
+                m["x"] -= 1.3
+        self.mates = [m for m in self.mates if m["x"] > -20]
         for r in self.rats:
             r["say"] -= 1
-            r["x"] += 1.5 if r["beer"] else -1.8
-            if r["beer"] and (abs(r["x"] - self.x) < 12 or r["x"] > W - 20):
-                r["beer"] = False
-                self.g.audio.play("beer")
-                if self.hearts < 3:
-                    self.hearts += 1
-                    self.pop("+1 coeur", self.x, 120, (255, 150, 150))
-                else:
-                    self.g.add_beer(2)
-                    self.pop("+2 bières", self.x, 120, (255, 226, 90))
+            r["x"] += 1.5 if r["gift"] else -1.8
+            if r["gift"] and (abs(r["x"] - self.x) < 12 or r["x"] > W - 20):
+                r["gift"] = False
+                self.g.audio.play("power")
+                self.ammo = self.AMMO
+                self.pop("Le plein de Cara !" + (" +1 coeur" if self.hearts < 3 else ""), self.x, 120, (255, 226, 90))
+                self.hearts = min(3, self.hearts + 1)
         self.rats = [r for r in self.rats if r["x"] > -30]
 
     # ------------------------------------------ dessin
-    def draw_knight(self, surf, x, feet):
-        g = self.g
-        k = (24, 20, 22)
-        fc = self.face
+    def draw_hero(self, surf, x, feet):
         if self.inv and (self.inv // 4) % 2 and not self.over:
             return
+        s = pygame.Surface((64, 64), pygame.SRCALPHA)
+        dip = 5 if self.duck else 0
+        draw_mullet(s, 26, 37 + dip, -1, self.t, min(2.5, 0.6 + abs(self.vx) * 0.6))
+        draw_bike(s, 20, 47, self.wheel, 1, (200, 40, 40))
+        draw_pedal_legs(s, (32, 48), (31, 57), self.wheel * 0.9)
+        s = pygame.transform.scale(s, (96, 96))  # aussi grand que les autres
+        s.blit(self.torso, (36, 46 + dip * 3 // 2))
+        if self.toss:  # le bras qui lance
+            a, b = (51, 63 + dip * 3 // 2), (68, 54 + dip * 3 // 2)
+            pygame.draw.line(s, (26, 22, 28), a, b, 7)
+            pygame.draw.line(s, SKIN, a, b, 5)
+        ang = 0
         if self.over:
-            pygame.draw.ellipse(surf, (60, 58, 64), (x - 18, feet - 4, 36, 7))
-            pygame.draw.rect(surf, (188, 198, 214), (x - 14, feet - 12, 24, 10), border_radius=3)
-            draw_helmet(surf, x + 14, feet - 6, 1)
+            ang = 90
+        elif self.swing:  # le velo se cabre, puis la roue avant s'abat
+            u = 1 - self.swing / 22.0
+            ang = 55 * math.sin(min(1.0, u * 1.35) * math.pi)
+        if ang:
+            s = pygame.transform.rotate(s, ang)
+        if self.face < 0:
+            s = pygame.transform.flip(s, True, False)
+        surf.blit(s, s.get_rect(center=(x + (self.face * 4 if self.swing else 0), feet - 45 + (20 if self.over else -int(abs(ang) * 0.12)))))
+        if 5 <= self.swing <= 17:
             for q in range(3):
-                a = self.t * 0.1 + q * 2.1
-                g.text(surf, "*", g.font_m, int(x + 14 + math.cos(a) * 14), int(feet - 28 + math.sin(a) * 4), (255, 226, 90))
-            return
-        s = math.sin(self.run * 1.2) * 5 if self.y == 0 else 4
-        for side in (-1, 1):
-            fx = x + side * 3 + int(s * side)
-            pygame.draw.line(surf, k, (x + side * 3, feet - 14), (fx, feet - 3), 7)
-            pygame.draw.line(surf, (164, 174, 192), (x + side * 3, feet - 14), (fx, feet - 3), 5)
-            pygame.draw.rect(surf, k, (fx - 4 + fc, feet - 5, 9, 5))
-            pygame.draw.rect(surf, (206, 214, 228), (fx - 3 + fc, feet - 4, 7, 3))
-        top = feet - 33
-        # la cape zebre
-        for i in range(5):
-            w = math.sin(self.t * 0.15 + i * 0.7) * 2
-            pygame.draw.line(surf, (245, 245, 245) if i % 2 else (22, 22, 24), (x - fc * (5 + i), top + 3), (x - fc * (9 + i * 2 + w), feet - 9 + i), 3)
-        for i in range(5):  # le mulet, sous le heaume
-            pts = [(x - fc * (4 + j * 2 + i), top - 6 + i * 2 + j * 2 + math.sin(self.t * 0.2 + i + j) * 1.2) for j in range(5)]
-            pygame.draw.lines(surf, HAIR if i % 2 else HAIR_DK, False, pts, 2)
-        pygame.draw.rect(surf, k, (x - 10, top, 20, 21), border_radius=4)
-        pygame.draw.rect(surf, (186, 196, 212), (x - 9, top + 1, 18, 19), border_radius=4)
-        for i in range(4):  # la cotte d'armes
-            surf.fill((245, 245, 245) if i % 2 else (22, 22, 24), (x - 6 + i * 3, top + 5, 3, 14))
-        pygame.draw.circle(surf, (255, 214, 70), (x + fc * 5, top + 4), 2)
-        hy = top - 7
-        pygame.draw.circle(surf, k, (x, hy), 9)
-        pygame.draw.circle(surf, SKIN, (x, hy), 8)
-        surf.fill((20, 20, 24), (x + fc * 3 - 1, hy, 2, 2))
-        pygame.draw.circle(surf, (222, 150, 115), (x + fc * 8, hy + 2), 2)
-        pygame.draw.line(surf, (70, 34, 12), (x + fc * 2, hy + 4), (x + fc * 9, hy + 5), 3)
-        pygame.draw.line(surf, (70, 34, 12), (x + fc * 9, hy + 5), (x + fc * 11, hy + 1), 2)
-        draw_helmet(surf, x, hy - 1, fc)
-        if self.swing:
-            u = 1 - self.swing / 18.0
-            a = 2.0 - 2.7 * min(1.0, u * 1.5)
-            if 0.15 < u < 0.75:
-                arc = pygame.Surface((96, 96), pygame.SRCALPHA)
-                pts = [(48 + math.cos(2.0 - q * 0.27) * 38 * fc, 48 - math.sin(2.0 - q * 0.27) * 38) for q in range(int(min(1, u * 1.5) * 10) + 1)]
-                if len(pts) > 1:
-                    pygame.draw.lines(arc, (255, 255, 255, 150), False, pts, 5)
-                surf.blit(arc, (x - 48 + fc * 6, top - 40))
-        else:
-            a = 1.0
-        hx, hyy = x + fc * 12, top + 9 - int(math.sin(a) * 4)
-        pygame.draw.line(surf, k, (x + fc * 6, top + 6), (hx, hyy), 6)
-        pygame.draw.line(surf, (164, 174, 192), (x + fc * 6, top + 6), (hx, hyy), 4)
-        draw_sword(surf, hx, hyy, a, 32, fc)
-        if self.shield:  # l'ecu aux couleurs de la Belgique
-            sx = x + fc * 15
-            pts = [(sx - 9, top - 1), (sx + 9, top - 1), (sx + 9, top + 15), (sx, top + 25), (sx - 9, top + 15)]
-            pygame.draw.polygon(surf, k, [(px + (1 if px > sx else -1 if px < sx else 0), py) for px, py in pts])
-            for i, c in enumerate(((34, 32, 36), (252, 212, 40), (226, 38, 48))):
-                surf.fill(c, (sx - 9 + i * 6, top, 6, 15))
-            pygame.draw.polygon(surf, (252, 212, 40), [(sx - 6, top + 15), (sx + 6, top + 15), (sx, top + 23)])
-            pygame.draw.polygon(surf, (240, 244, 250), pts, 1)
+                pygame.draw.arc(surf, (255, 255, 255), (x + (4 if self.face > 0 else -46), feet - 58 + q, 42, 56), -0.6 if self.face > 0 else math.pi - 0.9, 0.9 if self.face > 0 else math.pi + 0.6, 1)
 
     def draw(self, surf):
         g = self.g
         t = self.t
-        ox = random.randint(-2, 2) if g.shake else 0
-        surf.blit(self.bg, (ox, 0))
+        surf.blit(self.bg, (random.randint(-2, 2) if g.shake else 0, 0))
         feet = K_GROUND + 14
-        # l'entree de la ville, a gauche
+        shade = (62, 58, 66)
         draw_city_sign(surf, 38, feet - 2, g.font_s)
         for r in self.rats:
             x = int(r["x"])
-            img = g.art.rat[(t // 8) % len(g.art.rat)] if isinstance(g.art.rat, (list, tuple)) else g.art.rat
+            img = g.art.rat[(t // 8) % len(g.art.rat)]
             surf.blit(img, img.get_rect(midbottom=(x, feet + 6)))
-            if r["beer"]:
-                surf.blit(g.art.beer, (x - 5, feet - 16))
+            if r["gift"]:
+                surf.blit(self.cara, (x - 10, feet - 12))
             if r["say"] > 0 and x > 0:
-                draw_bubble(surf, g.font_s, ["Un trou à rats ? Oui, et fiers !"], x + 60, 150, x + 4, feet - 14)
-        a = self.ally
-        draw_scarf_fan(surf, int(a["x"]), feet, t, armor=True, swing=a["swing"])
-        for f in sorted(self.foes, key=lambda q: q["y"]):
-            x, y = int(f["x"]), int(feet - f["y"])
-            pygame.draw.ellipse(surf, (62, 58, 66), (x - (26 if f["kind"] == "chef" else 13), feet - 3, 52 if f["kind"] == "chef" else 26, 6))
-            if f["hurt"] and (f["hurt"] // 3) % 2:
+                draw_bubble(surf, g.font_s, ["Un trou à rats ? Oui, et fiers !"], x + 60, 140, x + 4, feet - 14)
+        if self.boss_x is not None:
+            draw_soda_machine(surf, int(self.boss_x), feet, t, True, False, self.cara)
+        for m in self.mates:
+            pose = "joie" if m["joy"] else "lance" if m["k"] else "marche" if m.get("walk") else "pause"
+            pygame.draw.ellipse(surf, shade, (int(m["x"]) - 11, feet - 3, 22, 5))
+            draw_can_man(surf, int(m["x"]), feet, t, m["look"], True, m["face"], pose, m["k"], self.cara)
+        for f in self.foes:
+            x = int(f["x"])
+            if f["kind"] == "machine":
+                draw_soda_machine(surf, x, feet, t, False, f["hurt"] or f["cool"] < 24, self.soda)
                 continue
-            fc = -1 if f["x"] > self.x or f["kind"] in ("mono", "ballon") else 1
-            draw_clown(surf, x, y, t, f["kind"], fc, f["pose"], f["k"], f["look"])
-        for x, k in self.gone:  # le chef s'enfuit
-            if x < W + 60:
-                draw_clown(surf, int(x), feet - int(abs(math.sin(k * 0.2)) * 14), t * 2, "chef", 1)
-                draw_bubble(surf, g.font_s, ["Pouet ! On s'en va !"], int(x) - 20, 78, int(x) - 6, 92)
+            pygame.draw.ellipse(surf, shade, (x - 11, feet - 3, 22, 5))
+            fc = -1 if f["kind"] == "skate" or f["x"] > self.x or f["pose"] == "marche" else 1
+            pose = "assis" if f["stun"] else "pause" if f["kind"] == "lance" and f["pose"] == "marche" and f["x"] <= f["stop"] else f["pose"]
+            draw_can_man(surf, x, feet, t, f["look"], False, fc, pose, f["k"], self.soda)
         x = int(self.x)
-        pygame.draw.ellipse(surf, (62, 58, 66), (x - 14, feet - 3, 28, 6))
-        self.draw_knight(surf, x, feet - int(self.y) - (int(abs(math.sin(t * 0.2)) * 8) if self.end else 0))
-        dy = feet - K_GROUND
-        for s in self.shots:
-            sx, sy = int(s["x"]), int(s["y"]) + dy
-            if s["kind"] == "tarte":
-                draw_pie(surf, sx, sy)
-            elif s["kind"] == "eau":
-                pygame.draw.circle(surf, (20, 40, 90), (sx, sy), 6)
-                pygame.draw.circle(surf, (90, 170, 255), (sx, sy), 5)
-                surf.fill((220, 240, 255), (sx - 2, sy - 3, 2, 2))
+        pygame.draw.ellipse(surf, shade, (x - 19, feet - 3, 38, 6))
+        self.draw_hero(surf, x, feet - int(self.y) - (int(abs(math.sin(t * 0.2)) * 8) if self.end else 0))
+        for c in self.cans:
+            cx, cy = int(c["x"]), int(c["y"]) + 14
+            if c.get("foam"):
+                for q in range(7):
+                    pygame.draw.circle(surf, (240, 248, 255) if q % 2 else (170, 205, 250), (cx - 9 + q * 3, feet - 2 - abs(int(math.sin(t * 0.3 + q) * 7))), 4)
             else:
-                h = 8 + (t // 3) % 3 * 3
-                pygame.draw.polygon(surf, (120, 90, 60), [(sx - 9, feet + 1), (sx, feet - h - 2), (sx + 9, feet + 1)])
-                pygame.draw.polygon(surf, (250, 214, 90), [(sx - 6, feet), (sx, feet - h), (sx + 6, feet)])
+                img = self.cara if c["mine"] else self.soda
+                surf.blit(img, img.get_rect(center=(cx, cy)))
         self.draw_top(surf)
         self.draw_fx(surf)
         if self.talk < len(self.TALK) and self.live():
-            line, who = self.TALK[self.talk]
-            draw_clown(surf, 330, feet, t, "chef", -1)
+            lines, who = self.TALK[self.talk]
+            for q, look in ((300, 7), (328, 2), (356, 16)):
+                draw_can_man(surf, q, feet, t, look, False, -1, "joie" if who and q == 328 else "pause", 0, self.soda)
             if who:
-                draw_bubble(surf, g.font_s, [line], 280, 84, 322, 98)
+                draw_bubble(surf, g.font_s, lines, 290, 142, 324, 154)
             else:
-                draw_bubble(surf, g.font_s, [line], x + 30, 142, x + 4, 156)
+                draw_bubble(surf, g.font_s, lines, x + 40, 138, x + 6, 150)
+            if (t // 20) % 3:
+                g.text(surf, "ENTRÉE : continuer", g.font_m, W // 2, 34, (255, 226, 90), center=True)
         elif self.banner and not self.over:
-            txt = "LE GRAND KLAXON !" if self.wave == len(self.WAVES) - 1 else "VAGUE %d" % (self.wave + 1)
-            g.text(surf, txt, g.font_b, W // 2, 60, (255, 226, 90), center=True)
+            txt = "LA MACHINE À SODAS !" if self.wave == len(self.WAVES) - 1 else "VAGUE %d" % (self.wave + 1)
+            g.text(surf, txt, g.font_big, W // 2, 60, (255, 226, 90), center=True)
         if self.over:
-            g.text(surf, "Charleroi est envahie..." if self.town <= 0 else "Chevalier à terre !", g.font_b, W // 2, 70, (255, 110, 100), center=True)
+            g.text(surf, "Charleroi boit du soda..." if self.town <= 0 else "Noyé dans le soda !", g.font_big, W // 2, 70, (255, 110, 100), center=True)
         elif self.end and self.live():
             for q in range(60):
-                cx, cy = (q * 71 + t) % W, (q * 47 + t * 2) % H
-                surf.fill([(240, 80, 80), (250, 210, 60), (245, 245, 245), (24, 24, 26)][q % 4], (cx, cy, 3, 2))
-            g.text(surf, "CHARLEROI EST SAUVÉE !", g.font_m, W // 2, 50, (255, 226, 90), center=True)
-            g.text(surf, "Un trou à rats, peut-être. Mais c'est le nôtre !", g.font_s, W // 2, 72, (255, 255, 255), center=True)
+                surf.fill([(30, 28, 32), (252, 212, 40), (226, 38, 48)][q % 3], ((q * 71 + t) % W, (q * 47 + t * 2) % H, 3, 2))
+            g.text(surf, "CHARLEROI EST SAUVÉE !", g.font_big, W // 2, 48, (255, 226, 90), center=True)
+            g.text(surf, "Un trou à rats ? Maintenant, ils veulent tous y habiter !", g.font_s, W // 2, 70, (255, 255, 255), center=True)
 
     def draw_top(self, surf):
         g = self.g
@@ -12029,50 +12058,49 @@ class KnightStage(StageBase):
         g.text(surf, "Charleroi", g.font_s, 160, 6, (255, 255, 255))
         for q in range(5):
             pygame.draw.rect(surf, (90, 200, 110) if q < self.town else (80, 60, 66), (214 + q * 9, 6, 7, 9))
-        boss = next((f for f in self.foes if f["kind"] == "chef"), None)
+        boss = next((f for f in self.foes if f["kind"] == "machine"), None)
         if boss:
             surf.fill((60, 30, 40), (272, 7, 104, 7))
-            surf.fill((236, 70, 70), (272, 7, int(104 * boss["hp"] / 14.0), 7))
+            surf.fill((236, 70, 70), (272, 7, int(104 * boss["hp"] / 10.0), 7))
         elif self.wave >= 0:
             lab = "Vague %d / %d" % (self.wave + 1, len(self.WAVES))
             g.text(surf, lab, g.font_s, W - 6 - g.font_s.size(lab)[0], 6, (255, 255, 255))
+        surf.blit(self.cara, (6, 24))  # les canettes en reserve
+        for q in range(self.AMMO):
+            surf.fill((26, 22, 28), (30 + q * 7, 24, 6, 9))
+            surf.fill((255, 214, 70) if q < self.ammo else (84, 82, 92), (31 + q * 7, 25, 4, 7))
 
     def bot(self, inp):
         if self.talk < len(self.TALK):
-            inp.space_pressed = self.t % 30 == 0
+            inp.start_pressed = self.t % 30 == 0
             return
         x = self.x
-        for s in self.shots:
-            d = (s["x"] - x) * (1 if s["vx"] < 0 else -1)
-            if s["own"]:
+        for c in self.cans:
+            if c["mine"] or (c["x"] - x) * c["vx"] > 0:
                 continue
-            if s["kind"] == "choc" and 0 < d < 34:
+            d = abs(c["x"] - x)
+            if (c.get("foam") and d < 34) or (d < 22 and c["y"] > K_GROUND - 34):
                 inp.up_pressed = True
-            elif s["kind"] in ("tarte", "eau") and abs(s["x"] - x) < 46:
-                if (s["x"] - x) * self.face > 0 or s["kind"] == "eau":
-                    inp.down = True
-                    return
-        near = sorted((f for f in self.foes), key=lambda f: f["x"] if f["x"] < 170 else abs(f["x"] - x))
-        if not near:
-            inp.left, inp.right = x > 220, x < 200
+        for f in self.foes:
+            if f["kind"] == "skate" and 0 < f["x"] - x < 34:
+                inp.up_pressed = True
+        if not self.foes:
+            inp.left, inp.right = x > 170, x < 150
             return
-        f = near[0]
+        f = min(self.foes, key=lambda q: q["x"] if q["x"] < 110 else abs(q["x"] - x))
         d = f["x"] - x
-        reach = 52 if f["kind"] == "chef" else 36
-        if f["kind"] == "clown" and f["pose"] == "frappe" and 12 < f["k"] < 30 and abs(d) < 34 and not self.swing:
-            if d * self.face > 0:
-                inp.down = True
-                return
-        if abs(d) > reach or d * self.face < 0:
+        if abs(d) < 34 and f["kind"] != "machine":
+            inp.attack_pressed = d * self.face > 0
+        if abs(d) > 120 or d * self.face < 0:
             inp.right, inp.left = d > 0, d < 0
-        if f["kind"] == "ballon" and abs(d) < 44 and self.y == 0:
-            inp.up_pressed = True
-        if abs(d) < reach + 6 and d * self.face > 0:
+        elif abs(d) < 70:
+            inp.right, inp.left = d < 0 and False, d > 0 and x > 40 and f["kind"] == "machine"
+        if abs(d) < 140 and d * self.face > 0 and self.t % 26 == 0 and not f["stun"] or (f["stun"] and self.t % 20 == 0 and d * self.face > 0):
             inp.space_pressed = True
 
 
 NEW_STAGES = {"bar": BarStage, "path": PathStage, "arcade": ArcadeStage, "fish": FishStage, "road2": MarketRoadStage, "market": MarketStage, "house": HouseStage,
-              "party": PartyStage, "police": PoliceStage, "ride": FootRideStage, "futsal": FutsalStage, "anthem": AnthemStage, "knight": KnightStage}
+              "party": PartyStage, "police": PoliceStage, "ride": FootRideStage, "futsal": FutsalStage, "anthem": AnthemStage, "cans": CansStage}
 
 
 # ================================================================== ENTREES
@@ -12092,12 +12120,12 @@ class Input:
 
 LEVEL_KINDS = ["plat", "lanes", "race", "plat", "plat", "fries", "binche", "derby", "drive",
                "bar", "path", "arcade", "fish", "road2", "market", "house",
-               "party", "police", "ride", "futsal", "anthem", "knight"]
+               "party", "police", "ride", "futsal", "anthem", "cans"]
 LEVEL_MENU = ["1. Ville-Basse", "2. Le Stade", "3. Les Terrils", "4. Bois du Cazier",
               "5. En route chez Robert", "5 bis. La friterie", "6. Carnaval de Binche", "7. La foire", "8. La route du café",
               "9. Le bar", "10. Le bon chemin", "11. Bd Tirou Arcade", "12. La pêche", "13. En route pour le marché",
               "14. Le marché", "15. La maison", "16. La crémaillère", "17. Au poste", "18. La descente",
-              "19. Mini-foot en salle", "20. La Brabançonne", "21. Les chevaliers"]
+              "19. Mini-foot en salle", "20. La Brabançonne", "21. Les canettes"]
 MENU_ROWS = 11
 
 
@@ -12823,7 +12851,7 @@ class Game:
             else:
                 self.text(s, "CHAMPION !", self.font_b, W // 2, 48, (255, 220, 80), center=True)
                 self.text(s, "Des terrils aux frites de chez Robert,", self.font_m, W // 2, 84, (240, 240, 240), center=True)
-                self.text(s, "de la Brabançonne à la bataille des clowns !", self.font_m, W // 2, 102, (240, 240, 240), center=True)
+                self.text(s, "de la Brabançonne à la bataille des canettes !", self.font_m, W // 2, 102, (240, 240, 240), center=True)
                 self.text(s, "Le roi et la reine paient leur tournée. Santé !", self.font_m, W // 2, 120,
                           (240, 240, 240), center=True)
             self.text(s, "Bières : %d    Ennemis : %d" % (self.beers, self.score), self.font_m, W // 2, 150,
@@ -13251,7 +13279,7 @@ def bot_input(g, f):
         bot_bar(g.stage, inp, f)
     elif g.kind == "path":
         bot_path(g.stage, inp, f)
-    elif g.kind in ("arcade", "fish", "market", "house", "party", "police", "ride", "futsal", "anthem", "knight"):
+    elif g.kind in ("arcade", "fish", "market", "house", "party", "police", "ride", "futsal", "anthem", "cans"):
         g.stage.bot(inp)
     elif g.kind in ("drive", "road2"):
         st = g.stage
@@ -13321,9 +13349,9 @@ def bot_input(g, f):
 
 
 def selftest():
-    """--selftest : tout. --part=1, 2, 4 ou 5 : une partie des niveaux ; 3 : les tests precis (en parallele, c'est plus rapide)."""
+    """--selftest : tout. --part=1, 2, 4, 5 ou 6 : une partie des niveaux ; 3 : les tests precis (en parallele, c'est plus rapide)."""
     part = next((int(a[7:]) for a in sys.argv if a.startswith("--part=")), 0)
-    if part in (0, 1, 2, 4, 5):
+    if part in (0, 1, 2, 4, 5, 6):
         selftest_play(part)
     if part in (0, 3):
         selftest_checks()
@@ -13332,7 +13360,7 @@ def selftest():
 
 def selftest_play(part):
     """Le robot joue tous les niveaux a la suite."""
-    first, last = {1: (0, 10), 2: (10, 12), 4: (12, 20), 5: (20, 99)}.get(part, (0, 99))
+    first, last = {1: (0, 10), 2: (10, 12), 4: (12, 16), 5: (20, 99), 6: (16, 20)}.get(part, (0, 99))
     random.seed(1)
     g = Game()
     out_dir = os.path.dirname(os.path.abspath(__file__))
@@ -13345,7 +13373,7 @@ def selftest_play(part):
         g.update(Input())
         g.draw()
     g.present()
-    pygame.image.save(g.window, os.path.join(out_dir, "_shot_splash.png"))
+    pygame.image.save(g.window, os.path.join(out_dir, "_shot_splash_%d.png" % os.getpid()))
     for _ in range(SPLASH_TIME):
         g.update(Input())
     assert g.state == "title", g.state
@@ -13787,34 +13815,64 @@ def selftest_checks():
         if g.lives != lives:
             break
     assert g.lives == lives - 1, "dix fautes : on perd"
-    # niveau 21 : l'epee, le bouclier, la tarte renvoyee, la ville envahie
-    g.load_level(LEVEL_KINDS.index("knight"))
+    # niveau 20 : chaque discours reste affiche tant qu'on n'a pas appuye sur ENTREE
+    g.load_level(LEVEL_KINDS.index("anthem"))
     g.state = "play"
     st = g.stage
-    st.talk, st.wave = 9, 0
-    st.queue = ["clown"]
-    st.wait = 9999
-    st.spawn("clown", st.x + 26)
-    st.foes[0]["hp"] = 1
+    st.end = 1
+    for hold in st.HOLDS:
+        for _ in range(700):
+            g.update(Input())
+        assert st.end == hold and g.state == "play", (st.end, hold)
+        inp = Input()
+        inp.start_pressed = True
+        g.update(inp)
+    assert g.state == "clear", g.state
+    # niveau 21 : une Cara change l'adversaire en coequipier, le velo l'assomme, le soda blesse
+    g.load_level(LEVEL_KINDS.index("cans"))
+    g.state = "play"
+    st = g.stage
+    for _ in range(600):
+        g.update(Input())
+    assert st.talk == 0, "la dispute attend ENTREE"
+    st.talk, st.wave, st.queue, st.wait = 9, 0, ["lance"], 99999
+    st.spawn("lance", st.x + 80)
+    st.foes[0]["cool"] = 9999
+    st.foes[0]["stop"] = 999
     inp = Input()
     inp.space_pressed = True
     g.update(inp)
+    assert st.ammo == st.AMMO - 1
+    for _ in range(40):
+        g.update(Input())
+    assert st.turned == 1 and not st.foes and len(st.mates) == 1, (st.turned, st.foes)
+    st.spawn("lance", st.x + 26)
+    st.foes[0]["stop"] = 999
+    inp = Input()
+    inp.attack_pressed = True
+    g.update(inp)
     for _ in range(20):
         g.update(Input())
-    assert st.killed == 1 and not st.foes
-    for guard in (True, False):
-        st.shots = [{"kind": "tarte", "x": st.x + 40, "y": K_GROUND - 28.0, "vx": -2.7, "vy": -0.4, "own": 0}]
+    assert st.foes[0]["stun"] and st.hearts == 3
+    st.foes = []
+    st.mates[0]["cool"] = 0  # le coequipier attaque les autres
+    st.mates[0]["joy"] = 0
+    st.spawn("lance", st.mates[0]["x"] + 90)
+    st.foes[0]["cool"], st.foes[0]["stop"] = 9999, 999
+    for _ in range(60):
+        g.update(Input())
+    assert any(c["mine"] for c in st.cans) or st.turned == 2, "le coequipier ne lance rien"
+    st.foes, st.mates, st.cans = [], [], []
+    for duck in (True, False):  # se baisser evite une canette haute
+        st.cans = [{"x": st.x + 30, "y": K_GROUND - 37.0, "vx": -3.0, "vy": -0.4, "mine": False}]
         inp = Input()
-        inp.down = guard
-        for _ in range(30):
+        inp.down = duck
+        for _ in range(14):
             g.update(inp)
-        assert st.hearts == (3 if guard else 2), (guard, st.hearts)
-    town = st.town
-    st.spawn("mono", 16)
-    st.ally["cool"] = 99
+        assert st.hearts == (3 if duck else 2), (duck, st.hearts)
+    st.spawn("skate", 13)
     g.update(Input())
-    g.update(Input())
-    assert st.town == town - 1, "un clown entre en ville"
+    assert st.town == 4, "il est entre en ville"
 
 
 
