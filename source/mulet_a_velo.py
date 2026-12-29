@@ -9056,14 +9056,15 @@ class MarketStage(StageBase):
             for q in range(2):
                 f = self.fish_img[kind]
                 surf.blit(f, f.get_rect(center=(x - 3 + q * 6, 150 + q * 9)))
-            r = pygame.Rect(x - 17, 164, 38, 14)
+            up = self.phase == "price" and self.pick == i  # choisie avec les fleches : l'etiquette se souleve
+            if up:
+                surf.fill((60, 44, 36), (x - 15, 177, 34, 2))
+            r = pygame.Rect(x - 17, 160 if up else 164, 38, 14)
             pygame.draw.rect(surf, (255, 235, 90) if want == i and (self.t // 8) % 2 else (252, 250, 240), r, border_radius=2)
             pygame.draw.rect(surf, (60, 44, 36), r, 1, border_radius=2)
-            if self.phase == "price" and self.pick == i:  # le cadre rouge : l'etiquette choisie
-                pygame.draw.rect(surf, (230, 40, 40), r.inflate(6, 6), 2, border_radius=3)
             g.text(surf, "%d: %d €" % (i + 1, price), g.font_s, r.centerx + 1, r.centery + 1, (40, 30, 28), center=True, shadow=False)
             if want == i:
-                pygame.draw.polygon(surf, (255, 90, 60), [(x - 4, 124 + self.t // 8 % 2 * 2), (x + 6, 124 + self.t // 8 % 2 * 2), (x + 1, 132 + self.t // 8 % 2 * 2)])
+                pygame.draw.polygon(surf, (255, 226, 70), [(x - 4, 124 + self.t // 8 % 2 * 2), (x + 6, 124 + self.t // 8 % 2 * 2), (x + 1, 132 + self.t // 8 % 2 * 2)])
         c = self.client
         if c:
             self.person(surf, c["x"], 206, c["look"], 1.35, self.t if self.phase in ("come", "leave") else 0, self.phase == "price")
@@ -18316,8 +18317,9 @@ class CafeStage(TaleStage):
     tips = ["Après une visite pareille, on a bien mérité une bière..."]
     first = "salle"
     TALKS = {"salut": [("hero", ["Salut les Zèbres !", "Vous en faites une tête..."]), ("thomas", ["Bof... On cherche un coureur", "pour demain."]), ("kiwi", ["Va jouer, bois un coup.", "Nous, on réfléchit."])],
-             "offre": [("thomas", ["Dis, Mulet... Une partie", "de kicker contre nous ?"]), ("kiwi", ["Si tu gagnes, tu cours demain", "pour nous, en super zèbre !"]),
-                       ("thomas", ["Et on t'offre", "20 casiers de bière !"]), ("hero", ["20 casiers ?!", "Sortez la balle !"])],
+             "defi": [("thomas", ["Un kicker, Mulet ?", "Toi contre moi !"])],
+             "offre": [("kiwi", ["Dis, Mulet... Un kicker", "contre nous, les Zèbres ?"]), ("thomas", ["Si tu gagnes, tu cours demain", "pour nous, en super zèbre !"]),
+                       ("kiwi", ["Et on t'offre", "20 casiers de bière !"]), ("hero", ["20 casiers ?!", "Sortez la balle !"])],
              "costume": [("thomas", ["Bien joué ! Voilà ton costume", "de super zèbre."]), ("hero", ["Il est magnifique...", "Et mes 20 casiers ?"]), ("thomas", ["À l'arrivée des 10 miles, fieu !", "Une promesse est une promesse."])]}
     SPOTS = {"thomas": (34, 42), "kiwi": (72, 42), "fan": (108, 42), "hero": (150, 74), "patron": (296, 44)}
     LENT = [("thomas", ["Les 10 miles, c'est demain...", "et on n'a toujours personne."]), ("kiwi", ["Il nous faut quelqu'un qui court", "pour les supporters de Charleroi."]),
@@ -18327,6 +18329,8 @@ class CafeStage(TaleStage):
     L, R, T, B = 52, 332, 46, 182  # le terrain du kicker
     RODS = [(66, 0, 1), (100, 0, 2), (134, 1, 2), (168, 0, 3), (216, 1, 3), (250, 0, 2), (284, 1, 2), (318, 1, 1)]  # x, equipe, joueurs
     GOAL = 3
+    # vitesse des barres, temps de reaction, envie de tirer, force du tir
+    THOMAS, ZEBRES = (0.009, 44, 0.04, 3.0), (0.015, 32, 0.06, 3.8)
 
     def __init__(self, game):
         super().__init__(game)
@@ -18394,7 +18398,9 @@ class CafeStage(TaleStage):
             self.say = None
             self.go("offre")
         elif what == "kicker":
-            self.start_match(False)
+            self.say = None
+            g.audio.play("block")
+            self.go("defi")
         elif what == "table":
             self.say = None
             g.audio.play("block")
@@ -18409,6 +18415,10 @@ class CafeStage(TaleStage):
         if self.chat(inp):
             self.seen.add("salut")
             self.back()
+
+    def do_defi(self, inp):
+        if self.chat(inp):
+            self.start_match(False)
 
     def do_offre(self, inp):
         if self.chat(inp):
@@ -18565,7 +18575,7 @@ class CafeStage(TaleStage):
         self.draw_room(surf)
         self.draw_words(surf)
 
-    draw_offre = draw_salut
+    draw_offre = draw_defi = draw_salut
 
     def draw_costume(self, surf):
         self.draw_room(surf, hero=False)
@@ -18730,11 +18740,12 @@ class CafeStage(TaleStage):
         if self.wait:
             self.wait -= 1
             return
-        slow = 0.020 if not self.final else max(0.014, 0.024 - 0.003 * self.lost)
-        if self.pt % 24 == 0 or abs(self.bvx) < 0.8 and self.pt % 8 == 0:  # les supporters ne reagissent pas tout de suite
+        slow, late, will, power = self.ZEBRES if self.final else self.THOMAS
+        slow = max(0.009, slow - 0.002 * self.lost)  # a chaque revanche, un peu plus facile
+        if self.pt % late == 0 or abs(self.bvx) < 0.8 and self.pt % (late // 2) == 0:  # les supporters ne reagissent pas tout de suite
             self.their = self.aim_at(1)
         self.pos[1] = clamp(self.pos[1] + self.their * slow, -1, 1)
-        if self.kick[1] == 0 and self.rnd.random() < 0.10 and any(r[1] == 1 and abs(r[0] - self.bx) < 10 for r in self.RODS):
+        if self.kick[1] == 0 and self.rnd.random() < will and any(r[1] == 1 and abs(r[0] - self.bx) < 10 for r in self.RODS):
             self.kick[1] = 16
         self.still = self.still + 1 if abs(self.bvx) < 0.35 else 0
         if self.still > 50:  # la balle s'endort : on souffle dessus
@@ -18756,7 +18767,7 @@ class CafeStage(TaleStage):
                 self.score[team] += 1
                 self.cheer = 100
                 g.audio.play("crowd" if team == 0 else "wrong")
-                self.pop("BUT !" if team == 0 else "But des Zèbres !", 192, 104, (255, 226, 90) if team == 0 else (255, 150, 130), 90)
+                self.pop("BUT !" if team == 0 else "But des Zèbres !" if self.final else "But de Thomas !", 192, 104, (255, 226, 90) if team == 0 else (255, 150, 130), 90)
                 if team == 0:
                     self.spray(self.R, 114, (255, 226, 90), 30, 3)
                 return
@@ -18770,7 +18781,7 @@ class CafeStage(TaleStage):
                 for y in self.men(rod):
                     if abs(self.by - y) < 9:
                         if self.kick[team] > 8:  # un vrai tir
-                            self.bvx, self.bvy = side * 5.0, clamp((self.by - y) * 0.26 + self.rnd.uniform(-0.8, 0.8), -2.6, 2.6)
+                            self.bvx, self.bvy = side * (5.0 if team == 0 else power), clamp((self.by - y) * 0.26 + self.rnd.uniform(-0.8, 0.8), -2.6, 2.6)
                             self.bx = x + side * (foot + 4)
                             g.audio.play("hit")
                         elif self.bvx * side < 0:  # la balle bute sur lui
@@ -18821,11 +18832,21 @@ class CafeStage(TaleStage):
                     for q in range(5):
                         surf.fill((245, 245, 245) if q % 2 else (22, 22, 24), (x - 4 + q * 2, y - 8, 2, 16))
                 pygame.draw.circle(surf, SKIN, (x + 1, y), 4)
-                pygame.draw.circle(surf, HAIR_DK if team == 0 else (178, 130, 76), (x + 1 - side, y), 3)
+                pygame.draw.circle(surf, HAIR_DK if team == 0 else HAIR_LIGHT if not self.final else (250, 215, 40) if x > 260 else (40, 32, 30), (x + 1 - side, y), 3)
+        joy = self.cheer > 0
+        surf.set_clip((0, 0, 34, H))  # les joueurs, de chaque cote de la table
+        draw_front_hero(surf, 16, 142, self.t, 0.8 if joy else 0.0, mic=False)
+        surf.set_clip((350, 0, 34, H))
+        if self.final:
+            draw_kiwi_front(surf, 368, 108, self.t)
+            draw_person(surf, 368, 166, self.t, "zebre", (40, 32, 30), (200, 150, 110))
+        else:
+            draw_scarf_fan(surf, 368, 140, self.t, 0.8 if joy else 0.0)
+        surf.set_clip(None)
         for q in (0, 1):
-            surf.fill((14, 16, 28), (120 + q * 78, 0, 66, 20))
+            surf.fill((14, 16, 28), (116 + q * 80, 0, 74, 20))
         g.text(surf, "Mulet %d" % self.score[0], g.font_m, 153, 10, (140, 190, 255), center=True)
-        g.text(surf, "Zèbres %d" % self.score[1], g.font_m, 231, 10, (250, 250, 250), center=True)
+        g.text(surf, "%s %d" % ("Zèbres" if self.final else "Thomas", self.score[1]), g.font_m, 231, 10, (250, 250, 250), center=True)
         if self.wait and self.live() and not self.cheer and sum(self.score) == 0:
             g.text(surf, "Haut / Bas, et ESPACE !", g.font_m, 192, 70, (255, 240, 140), center=True)
 
@@ -21742,7 +21763,11 @@ def selftest_checks():
         assert st.near() == what, (what, st.near())
     st.x, st.y = 108.0, 134.0
     keys(1, space_pressed=True)
+    assert st.phase == "defi"
+    keys(20)
+    keys(1, start_pressed=True)
     assert st.phase == "match" and not st.final
+    assert all(a <= b for a, b in zip(st.THOMAS[:1] + st.THOMAS[2:], st.ZEBRES[:1] + st.ZEBRES[2:])) and st.THOMAS[1] > st.ZEBRES[1], "Thomas est le plus facile"
     for mine, theirs in ((3, 0), (0, 3)):  # la premiere partie compte, gagnee ou perdue
         st = tale("cafe")
         st.start_match(False)
@@ -21758,7 +21783,7 @@ def selftest_checks():
     keys(1)
     assert st.phase == "salle" and st.ready(), "la finale perdue se rejoue"
     st.start_match(True)
-    for _ in range(20000):  # un joueur endormi perd toujours
+    for _ in range(60000):  # un joueur endormi perd toujours
         keys(1)
         if st.phase != "match":
             break
