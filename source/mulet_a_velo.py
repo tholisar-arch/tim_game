@@ -16497,7 +16497,7 @@ class AulneStage(TaleStage):
     tips = ["Après le boulot, la détente : en péniche jusqu'à l'abbaye d'Aulne !",
             "Des supporters jettent leurs frites dans la Sambre...",
             "Flèches : nager. Mange les frites avant les canards !",
-            "La mayonnaise te donne un coup de turbo."]
+            "Mayonnaise : turbo ! Mais évite les oranges du Gille, beurk !"]
     first = "peniche"
     fail = "Le ventre vide !"
     TALKS = {"peniche": [("hero", ["Ah, le soleil, la Sambre...", "Ça fait du bien de se détendre !"]), ("hero", ["Prochain arrêt :", "l'abbaye d'Aulne, près de Leernes !"])],
@@ -16510,7 +16510,7 @@ class AulneStage(TaleStage):
         super().__init__(game)
         self.sail = 0.0
         self.x, self.y, self.face = 120.0, 160.0, 1
-        self.eaten, self.stolen, self.left, self.turbo, self.chew = 0, 0, self.TIME, 0, 0
+        self.eaten, self.stolen, self.left, self.turbo, self.chew, self.yuck = 0, 0, self.TIME, 0, 0, 0
         self.fries, self.next = [], 30
         self.ducks = [{"x": 40.0 + i * 74, "y": 116.0 + i * 37 % 80, "face": 1, "full": 0} for i in range(5)]
         self.fans = [(150, "thomas"), (206, "gille"), (262, "fan"), (316, "dede")]
@@ -16533,30 +16533,40 @@ class AulneStage(TaleStage):
         self.left -= 1
         self.turbo, self.chew = max(0, self.turbo - 1), max(0, self.chew - 1)
         dx, dy = int(inp.right) - int(inp.left), int(inp.down) - int(inp.up)
-        v = (2.5 if self.turbo else 1.75) * (0.75 if dx and dy else 1)
+        self.yuck = max(0, self.yuck - 1)
+        v = (0.7 if self.yuck else 2.5 if self.turbo else 1.75) * (0.75 if dx and dy else 1)
         self.x = clamp(self.x + dx * v, self.SEA.left, self.SEA.right)
         self.y = clamp(self.y + dy * v, self.SEA.top, self.SEA.bottom)
         self.face = dx or self.face
         self.throw = [max(0, q - 1) for q in self.throw]
         self.next -= 1
         if self.next <= 0:
-            self.next = self.rnd.randint(62, 92)
+            self.next = self.rnd.randint(48, 72)
             i = self.rnd.randrange(4)
             self.throw[i] = 18
-            mayo = self.rnd.random() < 0.09
+            orange = self.fans[i][1] == "gille"
+            mayo = not orange and self.rnd.random() < 0.11
             cx = clamp(self.fans[i][0] + self.rnd.uniform(-130, 90), 30, W - 30)
             cy = self.rnd.uniform(108, 196)
-            for _ in range(1 if mayo else self.rnd.randint(1, 3)):
+            if orange and math.hypot(cx - self.x, cy - self.y) < 44:  # jamais droit sur le nageur
+                cx = self.x + (70 if self.x < W // 2 else -70)
+            for _ in range(1 if mayo else self.rnd.randint(1, 2) if orange else self.rnd.randint(1, 3)):
                 self.fries.append({"x0": self.fans[i][0], "tx": clamp(cx + self.rnd.uniform(-24, 24), 20, W - 20), "ty": clamp(cy + self.rnd.uniform(-14, 14), 102, 202),
-                                   "u": 0.0, "a": self.rnd.uniform(0, 3), "mayo": mayo, "life": 560})
+                                   "u": 0.0, "a": self.rnd.uniform(0, 3), "mayo": mayo, "orange": orange, "life": 420 if orange else 560})
             g.audio.play("swing")
         for f in self.fries:
             if f["u"] < 1:
                 f["u"] = min(1.0, f["u"] + 0.022)
                 continue
             f["life"] -= 1
-            if math.hypot(f["tx"] - self.x, (f["ty"] - self.y) * 1.2) < 15:
+            if math.hypot(f["tx"] - self.x, (f["ty"] - self.y) * 1.2) < (12 if f.get("orange") else 15):
                 f["life"] = 0
+                if f.get("orange"):  # beurk : deux frites perdues, et on nage moins vite un moment
+                    self.eaten, self.yuck, self.turbo = max(0, self.eaten - 2), 50, 0
+                    g.audio.play("hurt")
+                    self.pop("Beurk, une orange ! -2", self.x, self.y - 20, (255, 160, 80), 70)
+                    self.spray(self.x, self.y, (250, 160, 50), 14, 2.4)
+                    continue
                 self.chew = 16
                 if f["mayo"]:
                     self.turbo = 360
@@ -16568,7 +16578,7 @@ class AulneStage(TaleStage):
                     self.pop("Miam !" if self.eaten % 5 == 0 else "+1", self.x, self.y - 20, (255, 226, 90), 34)
                     if self.eaten % 5 == 0:
                         g.add_beer(1)
-        floating = [f for f in self.fries if f["u"] >= 1 and f["life"] > 0 and not f["mayo"]]
+        floating = [f for f in self.fries if f["u"] >= 1 and f["life"] > 0 and not f["mayo"] and not f.get("orange")]
         for i, d in enumerate(self.ducks):
             if d["full"]:
                 d["full"] -= 1
@@ -16741,6 +16751,9 @@ class AulneStage(TaleStage):
         g.text(surf, "%d:%02d" % (sec // 60, sec % 60), g.font_m, 350, 4, (255, 110, 90) if sec < 10 else (255, 255, 255))
 
     def draw_fry(self, surf, f, x, y):
+        if f.get("orange"):
+            draw_orange(surf, x, y, 5, f["a"])
+            return
         if f["mayo"]:
             pygame.draw.rect(surf, (90, 90, 100), (x - 6, y - 7, 12, 13), border_radius=3)
             pygame.draw.rect(surf, (255, 250, 214), (x - 5, y - 6, 10, 11), border_radius=3)
@@ -16769,11 +16782,15 @@ class AulneStage(TaleStage):
         self.hint(surf, 176)
 
     def bot_nage(self, inp):
-        near = [f for f in self.fries if f["u"] > 0.7]
+        near = [f for f in self.fries if f["u"] > 0.7 and not f.get("orange")]
         if near:
             f = min(near, key=lambda q: math.hypot(q["tx"] - self.x, q["ty"] - self.y))
             inp.right, inp.left = self.x < f["tx"] - 3, self.x > f["tx"] + 3
             inp.down, inp.up = self.y < f["ty"] - 3, self.y > f["ty"] + 3
+            bad = next((o for o in self.fries if o.get("orange") and o["u"] >= 1 and math.hypot(o["tx"] - self.x, o["ty"] - self.y) < 24), None)
+            if bad and self.pt % 90 < 60:  # il contourne l'orange
+                inp.down = self.y >= bad["ty"] and self.y < self.SEA.bottom - 2
+                inp.up = not inp.down
 
 
 # ================================================================== NIVEAU 30 : LE MINI-GOLF
@@ -17188,8 +17205,9 @@ def make_road_trees():
 
 
 ROAD_PLATES = ["FRI-TES", "OUF-TI", "MOU-LES", "UNE-FOIS", "DRA-CHE", "GAU-FRE", "PEK-ET", "BAR-AKI", "MAY-O", "CHO-PE", "BOU-LET", "PIN-TJE", "SAU-CE", "NON-PEUT"]
-ROAD_POSTERS = [("FRITERIE À 2 KM", "Régime à 3 km"), ("FIN DES TRAVAUX", "prévue en 1987"), ("MOULES À VOLONTÉ", "Volonté limitée"), ("SOLEIL À VENDRE", "Jamais servi"),
-                ("RALENTIS, FIEU !", "Ah non, c'est vrai..."), ("3 LANGUES", "0 route sans trou"), ("PROCHAINE DRACHE", "dans 5 minutes"), ("TU AS SOIF ?", "Nous aussi, une fois")]
+ROAD_POSTERS = [("FRITERIE", "À 2 KM", "Régime à 3 km"), ("FIN DES", "TRAVAUX", "prévue en 1987"), ("MOULES", "À VOLONTÉ", "Volonté limitée"), ("SOLEIL", "À VENDRE", "Jamais servi"),
+                ("RALENTIS,", "FIEU !", "Ah, tu sais pas"), ("3 LANGUES", "0 ROUTE", "sans trou"), ("PROCHAINE", "DRACHE", "dans 5 minutes"), ("TU AS SOIF ?", "NOUS AUSSI,", "une fois")]
+POSTER_AT = [10, 34, 54, 88, 114, 140, 166, 194]  # leur place le long de la route (paires : a droite, impaires : a gauche)
 
 
 class RoadStage(TaleStage):
@@ -17200,7 +17218,7 @@ class RoadStage(TaleStage):
             "Évite les voitures... et les trous dans la route !"]
     first = "jeu"
     fail = "En panne !"
-    LONG, HOR, LANE, SPEED = 62 * 60, 84, 150.0, 0.085
+    LONG, HOR, LANE, SPEED = 62 * 60, 84, 150.0, 0.06
 
     def __init__(self, game):
         super().__init__(game)
@@ -17210,27 +17228,31 @@ class RoadStage(TaleStage):
         self.trees, self.tree_pics = make_road_trees(), {}
         f = game.font_s
         self.plates = []
-        for i, text in enumerate(ROAD_PLATES):  # une plaque belge : lettres rouges, bande bleue
-            img = f.render(text, False, (190, 24, 34))
-            p = pygame.Surface((img.get_width() + 13, 13))
+        for text in ROAD_PLATES:  # une plaque belge, toujours de la meme taille : lettres rouges, bande bleue
+            img = game.font_m.render(text, True, (190, 24, 34))
+            p = pygame.Surface((92, 20))
             p.fill((24, 22, 26))
-            p.fill((250, 250, 246), (1, 1, p.get_width() - 2, 11))
-            p.fill((30, 70, 170), (1, 1, 6, 11))
-            p.set_at((3, 4), (255, 220, 60))
-            p.set_at((4, 6), (255, 220, 60))
-            p.blit(img, (10, 2))
+            p.fill((250, 250, 246), (1, 1, 90, 18))
+            p.fill((30, 70, 170), (1, 1, 9, 18))
+            p.fill((255, 220, 60), (4, 5, 3, 3))
+            if img.get_width() > 78:
+                img = pygame.transform.smoothscale(img, (78, img.get_height()))
+            p.blit(img, img.get_rect(center=(51, 11)))
             self.plates.append(p)
         self.posters = []
-        for i, (a, b) in enumerate(ROAD_POSTERS):
+        for i, lines in enumerate(ROAD_POSTERS):
             c, d = (((250, 214, 60), (40, 30, 30)), ((206, 44, 50), (255, 250, 236)), ((34, 90, 160), (255, 250, 236)), ((250, 248, 238), (180, 30, 40)))[i % 4]
-            a, b = game.font_m.render(a, True, d), game.font_m.render(b, True, d)
-            w = max(a.get_width(), b.get_width()) + 18
-            p = pygame.Surface((w, 38), pygame.SRCALPHA)
+            p = pygame.Surface((132, 62))
             p.fill((24, 22, 26))
-            p.fill(c, (2, 2, w - 4, 34))
-            p.blit(a, a.get_rect(center=(w // 2, 12)))
-            p.blit(b, b.get_rect(center=(w // 2, 27)))
-            self.posters.append({"at": 330 + i * 430, "side": 1 if i % 2 == 0 else -1, "pic": p})
+            p.fill(c, (2, 2, 128, 58))
+            for q, line in enumerate(lines):
+                img = game.font_m.render(line, True, d)
+                if img.get_width() > 122:
+                    img = pygame.transform.smoothscale(img, (122, img.get_height()))
+                p.blit(img, img.get_rect(center=(66, 13 + q * 18)))
+            for again in (3.5, 0):  # deux fois la meme, l'une derriere l'autre : le temps de lire
+                self.posters.append((POSTER_AT[i] + again, 1 if i % 2 == 0 else -1, p))
+        self.posters.sort(key=lambda e: -e[0])
         self.things, at, lane = [], 210.0, 1
         while at < self.LONG - 120:  # l'heure d'arrivee de chaque obstacle : jamais les deux bandes a la fois
             hole = self.rnd.random() < 0.42
@@ -17304,43 +17326,44 @@ class RoadStage(TaleStage):
         for y in range(self.HOR, 192, 2):  # la route, tranche par tranche
             q = max(0.012, (y + 1 - self.HOR) / 100.0)
             z = 1.0 / q
-            far = (z + t * self.SPEED) % 1.6 if z < 14 else 0.6
+            far = (z + t * self.SPEED) % 1.1 if z < 10 else 0.42
             cx = 192 - self.cam * self.LANE * q + turn * (1 - q) ** 3
             wide = self.LANE * q
-            surf.fill((106, 160, 78) if (z + t * self.SPEED) % 3.2 < 1.6 or z > 14 else (98, 150, 72), (0, y, W, 2))
+            surf.fill((106, 160, 78) if (z + t * self.SPEED) % 2.2 < 1.1 or z > 10 else (98, 150, 72), (0, y, W, 2))
             surf.fill((150, 146, 138), (int(cx - wide * 1.42), y, int(wide * 2.84), 2))
-            surf.fill((86, 88, 96) if far < 0.8 else (82, 84, 92), (int(cx - wide * 1.22), y, int(wide * 2.44), 2))
+            surf.fill((86, 88, 96) if far < 0.55 else (82, 84, 92), (int(cx - wide * 1.22), y, int(wide * 2.44), 2))
             for e in (-1.08, 1.08):
                 surf.fill((240, 240, 236), (int(cx + e * wide - 3 * q), y, max(1, int(6 * q)), 2))
-            if far < 0.65:
+            if far < 0.45:
                 surf.fill((240, 240, 236), (int(cx - 3 * q), y, max(1, int(6 * q)), 2))
         self.draw_trees(surf)
-        for i in range(12, -1, -1):  # les poteaux d'eclairage et les panneaux
-            z = 1 + i * 3 - (t * self.SPEED) % 3
+        for i in range(16, -1, -1):  # les poteaux d'eclairage et les panneaux
+            z = 1 + i * 2.2 - (t * self.SPEED) % 2.2
             if z < 1.05:
                 continue
             q = 1 / z
-            n = int(t * self.SPEED // 3) + i
+            n = int(t * self.SPEED // 2.2) + i
             for side in (-1, 1):
                 x, y = self.put(side * 1.62, z)
                 if -80 < x < W + 80:
                     h = 118 * q
                     pygame.draw.line(surf, (112, 116, 126), (x, y), (x, y - h), max(1, int(4 * q)))
                     pygame.draw.line(surf, (112, 116, 126), (x, y - h), (x - side * 44 * q, y - h - 5 * q), max(1, int(3 * q)))
-            if n % 14 == 7:
-                x, y = self.put(1.95, z)
-                w, h = 150 * q, 60 * q
-                if w > 6:
-                    pygame.draw.rect(surf, (96, 100, 110), (x - w * 0.3, y - h * 1.3, max(1, 4 * q), h * 1.3))
-                    pygame.draw.rect(surf, (240, 244, 250), (x - w / 2, y - h * 2.2, w, h))
-                    pygame.draw.rect(surf, (24, 78, 160), (x - w / 2 + 1, y - h * 2.2 + 1, w - 2, h - 2))
-                    if w > 34:
-                        sign = pygame.Surface((108, 42), pygame.SRCALPHA)
-                        pygame.draw.rect(sign, (30, 130, 70), (4, 3, 26, 12))
-                        sign.blit(g.font_s.render("E42", False, (255, 255, 255)), (8, 4))
-                        for r, tx in enumerate(("Lacs de l'Eau d'Heure", "%d km" % self.km())):
-                            sign.blit(g.font_s.render(tx, False, (255, 255, 255)), (4, 17 + r * 12))
-                        surf.blit(pygame.transform.scale(sign, (int(w * 0.94), int(h * 0.88))), (int(x - w * 0.47), int(y - h * 2.12)))
+            if n % 19 == 9:  # le panneau bleu, plante a sa place
+                x, y = self.put(2.2, z)
+                w, h = 190 * q, 74 * q
+                if w >= 10 and x - w / 2 < W:
+                    km = max(0, int(math.ceil(38 * (1 - n * 2.2 / self.SPEED / self.LONG))))
+                    sign = pygame.Surface((116, 45))
+                    sign.fill((240, 244, 250))
+                    sign.fill((24, 78, 160), (2, 2, 112, 41))
+                    sign.fill((30, 130, 70), (6, 4, 26, 12))
+                    sign.blit(g.font_s.render("E42", True, (255, 255, 255)), (9, 5))
+                    for r, tx in enumerate(("Lacs de l'Eau d'Heure", "%d km" % km)):
+                        sign.blit(g.font_s.render(tx, True, (255, 255, 255)), (4, 18 + r * 12))
+                    for e in (-0.3, 0.3):
+                        pygame.draw.line(surf, (96, 100, 110), (x + w * e, y - 104 * q), (x + w * e, y), max(1, int(5 * q)))
+                    surf.blit(pygame.transform.smoothscale(sign, (int(w), max(3, int(h)))), (int(x - w / 2), int(y - 104 * q - h)))
         self.draw_posters(surf)
         for o in sorted(self.things, key=lambda q: -(q["at"] - t) * q["v"]):
             z = 1.12 + (o["at"] - t) * o["v"]
@@ -17357,14 +17380,13 @@ class RoadStage(TaleStage):
                     pygame.draw.polygon(surf, (246, 120, 40), [(e - c / 2, y), (e + c / 2, y), (e, y - c * 1.8)])
                     pygame.draw.line(surf, (250, 250, 250), (e - c / 4, y - c * 0.8), (e + c / 4, y - c * 0.8), max(1, int(c / 5)))
             else:
-                w, h = max(3, int(112 * q)), max(3, int(100 * q))
+                w, h = max(3, int(122 * q)), max(3, int(108 * q))
                 pic = pygame.transform.scale(self.cars[o["pic"]], (w, h))
                 pygame.draw.ellipse(surf, (52, 52, 58), (x - w * 0.5, y - 5 * q, w, 10 * q))
                 surf.blit(pic, (int(x - w / 2), int(y - h * 0.96)))
-                if w >= 46:  # la plaque, lisible des qu'on s'approche
-                    p = self.plates[o["plate"]]
-                    if w > 90:
-                        p = pygame.transform.scale(p, (int(p.get_width() * w / 90.0), int(13 * w / 90.0)))
+                if w >= 14:  # la plaque : une part fixe de la voiture, elle grandit exactement avec elle
+                    pw = w * 0.76
+                    p = pygame.transform.smoothscale(self.plates[o["plate"]], (int(pw), max(3, int(pw * 20 / 92.0))))
                     surf.blit(p, p.get_rect(center=(int(x), int(y - h * 0.27))))
 
     def draw_trees(self, surf):
@@ -17377,7 +17399,7 @@ class RoadStage(TaleStage):
             q, n = 1 / z, int(d // 1.1) + i
             for side in (-1, 1):
                 m = (n * 7919 + (side + 1) * 1237) % 101
-                if m % 6 == 0:  # une clairiere de temps en temps
+                if m % 6 == 0 or any(e == side and -5.5 < n * 1.1 - a < 0.4 for a, e, _p in self.posters):  # une clairiere, ou une affiche a ne pas cacher
                     continue
                 x, y = self.put(side * (1.95 + m % 9 * 0.17), z)
                 h = max(4, int((150 + m % 5 * 16) * q) // 3 * 3)
@@ -17389,22 +17411,28 @@ class RoadStage(TaleStage):
                     self.tree_pics[key] = pygame.transform.scale(self.trees[m % 4], (w, h))
                 surf.blit(self.tree_pics[key], (int(x - w / 2), int(y - h)))
 
+    def poster_box(self, a, side):
+        """Ou se trouve une affiche plantee au point a de la route ; rien si elle est trop loin ou deja passee."""
+        z = 1 + a - self.pt * self.SPEED
+        if not 1.1 < z < 18:
+            return None
+        q = 1 / z
+        x, y = self.put(side * 1.75, z)  # le bord cote route, derriere la bande d'arret
+        w, h = 390 * q, 183 * q
+        return (x if side > 0 else x - w, y - 104 * q - h, w, h, y)
+
     def draw_posters(self, surf):
-        """Les affiches geantes, loin sur le cote : elles passent plus lentement, on a le temps de lire."""
-        for p in self.posters:
-            z = 3.2 + (p["at"] + 200 - self.pt) * 0.045
-            if not 2.7 < z < 14:
+        """Les affiches : plantees au bord de la route, elles suivent sa perspective et restent au-dessus de l'horizon."""
+        for a, side, pic in self.posters:
+            box = self.poster_box(a, side)
+            if not box:
                 continue
-            q = 1 / z
-            y = self.HOR + 100 * q
-            w = int(p["pic"].get_width() * min(1.0, 7.5 * q))
-            h = w * 38 // p["pic"].get_width()
-            x = clamp(192 + p["side"] * (900 * q + 30) + self.bend() * (1 - q) ** 3, 24 + w // 2, W - 24 - w // 2)
-            x += p["side"] * max(0.0, 4.6 - z) * 150  # lue, elle file sur le cote
-            top = max(47, int(y - 34 - h))  # toujours sous le retroviseur
-            for e in (-0.3, 0.3):
-                pygame.draw.line(surf, (70, 66, 70), (x + w * e, top + h), (x + w * e, y + 4), 4)
-            surf.blit(pygame.transform.smoothscale(p["pic"], (w, h)), (int(x - w / 2), top))
+            x, y, w, h, foot = box
+            if w < 12 or x > W or x + w < 0:
+                continue
+            for e in (0.2, 0.8):
+                pygame.draw.line(surf, (70, 66, 70), (x + w * e, y + h - 1), (x + w * e, foot), max(1, int(w / 34)))
+            surf.blit(pygame.transform.smoothscale(pic, (int(w), int(h))), (int(x), int(y)))
 
     def draw_cabin(self, surf):
         g, t = self.g, self.t
@@ -20141,6 +20169,20 @@ def selftest_checks():
     st.fries = [dict(fry), dict(fry, tx=300.0, ty=150.0)]
     keys(3)
     assert (st.eaten, st.stolen) == (1, 1) and not st.fries
+    # l'orange du Gille : deux frites perdues ; les canards n'en veulent pas non plus
+    st = tale("aulne", "nage")
+    st.next, st.ducks, st.eaten = 9999, st.ducks[:1], 5
+    st.ducks[0].update(x=300.0, y=150.0)
+    st.fries = [dict(fry, tx=st.x, ty=st.y, orange=True, life=500), dict(fry, tx=300.0, ty=150.0, orange=True, life=500)]
+    keys(3)
+    assert (st.eaten, st.stolen, len(st.fries)) == (3, 0, 1) and st.yuck
+    st = tale("aulne", "nage")
+    seen = set()
+    for _ in range(3000):
+        st.x = 30.0
+        keys(1)
+        seen |= {(f["x0"], bool(f.get("orange"))) for f in st.fries}
+    assert {x for x, o in seen if o} == {206} and (206, False) not in seen, "seul le Gille lance des oranges"
     # le mini-golf : la balle ne sort jamais, le trou l'avale, l'etang la renvoie
     st = tale("golf", "jeu")
     rnd = random.Random(5)
@@ -20167,6 +20209,18 @@ def selftest_checks():
     st = tale("e42")
     for a, b in zip(st.things, st.things[1:]):
         assert b["at"] - a["at"] > (38 if a["lane"] != b["lane"] else 30), (a, b)
+    for a, side, _p in st.posters:  # une affiche ne fait que grandir, et ne touche jamais la route
+        last = 0
+        for t in range(0, st.LONG, 3):
+            st.pt = t
+            box = st.poster_box(a, side)
+            if box:
+                assert box[2] > last and box[1] + box[3] <= st.HOR, (a, t, box)
+                last = box[2]
+                edge = st.put(side * 1.42, 1 + a - t * st.SPEED)[0]
+                assert box[0] >= edge if side > 0 else box[0] + box[2] <= edge, (a, t)
+        assert last > 0
+    st.pt = 0
     keys(3000)
     assert st.over, "sans tourner le volant, on n'arrive pas"
     # le teleski : la bonne suite rapporte, la mauvaise fait tomber
