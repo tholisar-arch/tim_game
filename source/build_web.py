@@ -105,6 +105,6 @@ patch_index(os.path.join(OUT, "index.html"))
 import tarfile
 with tarfile.open(os.path.join(OUT, "mulet.tar.gz")) as tar:  # rien ne doit manquer dans le paquet
     names = tar.getnames()
-for need in ("mots/mots_fr.txt", "voix/cri.wav", "voix/frite_mayo1.wav", "chants/brabanconne.ogg", "chants/friterie.ogg", "chants/rock_groupe.ogg", "chants/rock_guitare.ogg", "autocollant.png"):
+for need in ("mots/mots_fr.txt", "voix/cri.wav", "voix/frite_mayo1.wav", "chants/brabanconne.ogg", "chants/friterie.ogg", "chants/rock_groupe.ogg", "chants/rock_guitare.ogg", "chants/sax_lecon.ogg", "chants/sax_lecon_solo.ogg", "chants/sax_temple.ogg", "chants/sax_temple_solo.ogg", "chants/sax_fanfare.ogg", "voix/sax_quete1.wav", "voix/sax_han1.wav", "autocollant.png"):
     assert any(n.endswith(need) for n in names), "absent du paquet : " + need
 print("OK ->", OUT)
