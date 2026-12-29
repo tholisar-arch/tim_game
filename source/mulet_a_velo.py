@@ -4559,7 +4559,7 @@ class DriveStage:
 
 # ================================================================== LA SUITE : outils communs
 class StageBase:
-    """Ce que partagent les niveaux 9 a 23 : textes qui montent, eclats, bandeau du haut."""
+    """Ce que partagent les niveaux 9 a 24 : textes qui montent, eclats, bandeau du haut."""
     name = ""
     tips = []
 
@@ -10936,7 +10936,510 @@ class FutsalStage(StageBase):
             inp.attack_pressed = bool(self.owner) and self.owner["i"] > 0 and math.hypot(dx, dy) < 28 and self.t % 30 == 0
 
 
-# ================================================================== NIVEAU 20 : LA BRABANCONNE (21 juillet)
+# ================================================================== NIVEAU 20 : ON DECORE LA VILLE
+TRICOLORE = ((30, 28, 32), (252, 212, 40), (226, 38, 48))
+
+
+def draw_mayor(surf, x, feet, t, face=1, joy=False):
+    """Le bourgmestre (invente) : costume gris, echarpe tricolore, cheveux blancs, petite moustache (62 px)."""
+    k, suit, dark = (26, 22, 28), (92, 98, 118), (66, 72, 92)
+    top = feet - 42 + int(math.sin(t * 0.06) * 1.2)
+    for sx in (-8, 1):
+        pygame.draw.rect(surf, k, (x + sx, feet - 16, 8, 16))
+        surf.fill(dark, (x + sx + 1, feet - 16, 6, 13))
+        surf.fill((22, 20, 24), (x + sx - 1, feet - 3, 10, 3))
+    pygame.draw.ellipse(surf, k, (x - 14, top, 28, 30))
+    pygame.draw.ellipse(surf, suit, (x - 13, top + 1, 26, 28))
+    pygame.draw.polygon(surf, (250, 250, 250), [(x - 4, top + 1), (x + 4, top + 1), (x, top + 12)])
+    pygame.draw.line(surf, (170, 30, 40), (x, top + 3), (x, top + 11), 2)
+    for q, c in enumerate(TRICOLORE):  # l'echarpe de bourgmestre
+        pygame.draw.line(surf, c, (x - 12 + q * 3, top + 5), (x + 7 + q * 3, top + 25), 4)
+    wave = int(math.sin(t * 0.18) * 3)
+    for side in (-1, 1):
+        hd = (x + side * 17, top - 6 + wave * side) if joy or side == face else (x + side * 15, top + 22)
+        pygame.draw.line(surf, k, (x + side * 11, top + 7), hd, 7)
+        pygame.draw.line(surf, dark, (x + side * 11, top + 7), hd, 5)
+        pygame.draw.circle(surf, SKIN, hd, 3)
+    hy = top - 8
+    pygame.draw.circle(surf, k, (x, hy), 11)
+    pygame.draw.circle(surf, SKIN, (x, hy), 10)
+    pygame.draw.ellipse(surf, (236, 236, 240), (x - 10, hy - 11, 20, 9))
+    for sx in (-10, 7):
+        surf.fill((236, 236, 240), (x + sx, hy - 5, 3, 7))
+    for ex in (-4, 3):
+        surf.fill((20, 20, 24), (x + ex + face, hy - 2, 2, 1 if t % 140 < 6 else 3))
+    surf.fill((222, 140, 112), (x - 1 + face, hy + 1, 3, 3))
+    pygame.draw.ellipse(surf, (226, 226, 232), (x - 5 + face, hy + 3, 11, 4))
+    if (t // 8) % 2:
+        surf.fill((130, 50, 40), (x - 1 + face, hy + 7, 4, 1))
+
+
+def draw_car_back(surf, x, y, t, art, honk=0, arm=0, lean=0):
+    """La vieille auto zebree du heros, vue de dos, avec son velo sur le porte-bagages."""
+    k, chrome = (24, 24, 28), (205, 205, 212)
+    yb = y - (1 if t % 10 < 3 else 0)
+    pygame.draw.ellipse(surf, (56, 56, 62), (x - 34, y - 5, 68, 9))
+    for side in (-1, 1):
+        pygame.draw.rect(surf, k, (x + side * 26 - 5, y - 17, 10, 18), border_radius=3)
+        for q in range(3):
+            surf.fill((74, 74, 80), (x + side * 26 - 3, y - 14 + (q * 5 + t // 2) % 14, 6, 1))
+    pygame.draw.rect(surf, k, (x - 21 + lean, yb - 50, 42, 26), border_radius=5)  # la cabine
+    pygame.draw.rect(surf, (120, 150, 172), (x - 17 + lean, yb - 46, 34, 17), border_radius=2)
+    hx = x - 7 + lean  # le heros au volant, de dos
+    pygame.draw.circle(surf, HAIR, (hx, yb - 36), 6)
+    pygame.draw.ellipse(surf, (40, 90, 200), (hx - 6, yb - 44, 12, 7))
+    for q in range(4):
+        surf.fill(HAIR_DK if q % 2 else HAIR, (hx - 5 + q * 3, yb - 35, 2, 7))
+    pygame.draw.circle(surf, (110, 62, 30), (x + 9 + lean, yb - 36), 5)  # le supporter
+    for q in range(5):
+        surf.fill((22, 22, 24) if q % 2 else (245, 245, 245), (x + 4 + lean + q * 2, yb - 32, 2, 4))
+    if arm:  # le bras qui vient de lancer
+        side = -1 if arm < 0 else 1
+        a, b = (x + side * 20 + lean, yb - 34), (x + side * 32 + lean, yb - 44)
+        pygame.draw.line(surf, k, a, b, 6)
+        pygame.draw.line(surf, SKIN, a, b, 4)
+    pygame.draw.rect(surf, k, (x - 27, yb - 27, 54, 21), border_radius=5)  # la caisse zebree
+    for q in range(13):
+        surf.fill((246, 246, 244) if q % 2 else (26, 26, 30), (x - 26 + q * 4, yb - 26, 4, 18))
+    for side in (-1, 1):
+        pygame.draw.circle(surf, k, (x + side * 22, yb - 20), 4)
+        pygame.draw.circle(surf, (240, 50, 50), (x + side * 22, yb - 20), 3)
+    surf.fill(chrome, (x - 28, yb - 9, 56, 3))
+    for q, c in enumerate(TRICOLORE):
+        surf.fill(c, (x - 9 + q * 6, yb - 8, 6, 5))
+    for side in (-1, 1):  # le velo, accroche en travers
+        pygame.draw.circle(surf, k, (x + side * 12, yb - 17), 8, 2)
+        pygame.draw.circle(surf, (170, 170, 176), (x + side * 12, yb - 17), 6, 1)
+    pygame.draw.lines(surf, (210, 40, 40), False, [(x - 12, yb - 17), (x - 5, yb - 26), (x + 7, yb - 26), (x + 12, yb - 17)], 2)
+    pygame.draw.lines(surf, (210, 40, 40), False, [(x - 5, yb - 26), (x, yb - 16), (x + 7, yb - 26)], 2)
+    if honk:
+        for side in (-1, 1):
+            for q in range(3):
+                r = pygame.Rect(0, 0, 12 + q * 9, 16 + q * 10)
+                r.center = (x + side * (24 + q * 4), yb - 34)
+                pygame.draw.arc(surf, (255, 255, 255), r, -0.9 if side > 0 else math.pi - 0.9, 0.9 if side > 0 else math.pi + 0.9, 1)
+
+
+class DecoStage(StageBase):
+    name = "Niveau 20 - On décore la ville"
+    tips = ["La fête nationale arrive : il faut décorer Charleroi !",
+            "A : lancer des fanions à gauche    Z : à droite",
+            "ESPACE : klaxon, pour chasser les pigeons",
+            "Flèches : se déplacer, pour attraper les bières"]
+    F, HOR, EYE = 300.0, 66, 1.5     # la camera : zoom, horizon, hauteur
+    WALL, CAR = 1.9, 3.3             # les facades ; la voiture, devant la camera
+    AIM = 5.4                        # la ou tombent les fanions, devant la camera
+    SLOT, DEEP = 3.6, 3.1            # une maison tous les 3,6 ; elle en occupe 3,1
+    N = 50
+    FLY = 16
+    INTRO = [("maire", ["Ah, Mulet ! Bravo pour ton match !"]),
+             ("maire", ["La fête nationale arrive,", "et la ville est toute grise !"]),
+             ("maire", ["Il est temps de décorer Charleroi.", "Mets du noir, du jaune et du rouge partout !"]),
+             ("hero", ["Comptez sur mi, m'sieur l'bourgmestre.", "Et les pigeons ?"]),
+             ("maire", ["Klaxonne ! Je veux une ville propre."])]
+    AFTER = [("maire", ["Magnifique ! Et pas un pigeon !"]),
+             ("roi", ["Félicitations, Mulet !", "Quelle belle ville !"]),
+             ("roi", ["Vous êtes invité au beffroi de Charleroi,", "le jour de la fête nationale..."]),
+             ("roi", ["... pour chanter la Brabançonne,", "rien que pour moi !"]),
+             ("hero", ["Chanter ? Demain ?", "Avec plaisir, Majesté !"])]
+
+    def __init__(self, game):
+        super().__init__(game)
+        self.phase, self.talk, self.pt = "intro", 0, 0
+        self.z, self.x, self.lean = 0.0, 0.0, 0.0
+        self.cool = {-1: 0, 1: 0}
+        self.arm = self.honk = self.inv = 0
+        self.flags, self.splats = [], []
+        self.done = self.waste = 0
+        rnd = self.rnd
+        walls = [(150, 82, 66), (132, 72, 60), (124, 116, 112), (164, 98, 76), (108, 100, 104), (140, 128, 118)]
+        self.houses, last = {}, {-1: 0, 1: 0}
+        for i in range(self.N + 14):
+            for side in (-1, 1):
+                want = 3 <= i < self.N - 1 and (rnd.random() < 0.42 or i - last[side] > 3) and not (i - last[side] == 1 and rnd.random() < 0.6)
+                if want:
+                    last[side] = i
+                self.houses[(i, side)] = {"c": rnd.choice(walls), "h": rnd.choice((1.95, 2.1, 2.3)), "want": want, "deco": 0.0, "on": False,
+                                          "shop": rnd.random() < 0.3, "lit": rnd.randrange(16), "door": rnd.choice(((74, 50, 44), (48, 66, 92), (60, 84, 60)))}
+        self.total = sum(h["want"] for h in self.houses.values())
+        self.goal = int(self.total * 0.65)
+        self.birds = []
+        z = 5.5 * self.SLOT
+        while z < (self.N - 3) * self.SLOT:
+            self.birds.append({"z": z, "fly": 0, "xs": [rnd.uniform(-0.7, 0.7) for _ in range(rnd.randrange(3, 6))]})
+            z += rnd.uniform(4.0, 6.5) * self.SLOT
+        self.beers = [{"z": (i + 0.5) * self.SLOT, "x": rnd.choice((-0.55, 0.0, 0.55))} for i in range(4, self.N - 2, 4)]
+        self.street = make_belfry_street()
+        self.party = self.dress_street()
+        self.cache = {}
+
+    def dress_street(self):
+        """La place du beffroi, une fois decoree."""
+        s = self.street.copy()
+        for row, y in enumerate((70, 104)):
+            for q in range(4):
+                x0, x1 = q * 100 - 20 + row * 40, q * 100 + 80 + row * 40
+                pts = [(x0 + (x1 - x0) * u / 10.0, y + 40 * (u / 10.0) * (1 - u / 10.0)) for u in range(11)]
+                pygame.draw.lines(s, (40, 36, 40), False, pts)
+                for u, (px, py) in enumerate(pts):
+                    pygame.draw.polygon(s, TRICOLORE[u % 3], [(px - 4, py), (px + 4, py), (px, py + 9)])
+        for x in range(10, W, 46):
+            for q, c in enumerate(TRICOLORE):
+                s.fill(c, (x + q * 5, 126, 5, 22))
+        return s
+
+    # ------------------------------------------ le jeu
+    def house_at(self, z, side):
+        i = int(z // self.SLOT)
+        return self.houses.get((i, side)) if 0 <= z - i * self.SLOT <= self.DEEP else None
+
+    def throw(self, side):
+        if self.cool[side]:
+            return
+        self.cool[side], self.arm = 16, side * 10
+        self.flags.append({"side": side, "z": self.z + self.AIM, "x": self.x, "k": 0})
+        self.g.audio.play("swing")
+
+    def land(self, f):
+        g, h = self.g, self.house_at(f["z"], f["side"])
+        px = 96 if f["side"] < 0 else W - 96
+        if h and h["want"] and not h["on"]:
+            h["on"] = True
+            self.done += 1
+            self.pop("Décorée !", px, 96, (255, 226, 90), 34)
+            for c in TRICOLORE:
+                self.spray(px, 100, c if c != TRICOLORE[0] else (90, 88, 96), 6, 2.6)
+            g.audio.play("block")
+            if self.done == self.goal:
+                self.pop("Objectif atteint !", W // 2, 74, (150, 240, 150), 80)
+                g.audio.play("power")
+            if self.done % 8 == 0:
+                g.add_beer(1)
+        else:
+            self.waste += 1
+            self.pop("Déjà fait !" if h and h["on"] else "Pas celle-là !" if h else "À côté !", px, 96, (255, 150, 120), 30)
+            g.audio.play("wrong")
+
+    def drive(self, inp):
+        g = self.g
+        self.z += 0.050 + 0.018 * min(1.0, self.z / (self.N * self.SLOT))
+        move = (1 if inp.right else 0) - (1 if inp.left else 0)
+        self.x = clamp(self.x + move * 0.022, -0.62, 0.62)
+        self.lean += (move * 3 - self.lean) * 0.2
+        for s in self.cool:
+            self.cool[s] = max(0, self.cool[s] - 1)
+        self.arm -= (self.arm > 0) - (self.arm < 0)
+        self.honk, self.inv = max(0, self.honk - 1), max(0, self.inv - 1)
+        typed = [c.lower() for c in inp.typed]
+        if "a" in typed or inp.attack_pressed:
+            self.throw(-1)
+        if "z" in typed or inp.bike_pressed:
+            self.throw(1)
+        if inp.space_pressed and self.honk < 6:
+            self.honk = 20
+            g.audio.play("horn")
+            for b in self.birds:
+                if not b["fly"] and self.CAR < b["z"] - self.z < 15:
+                    b["fly"] = 1
+                    self.pop("Ouste !", W // 2, 84, (255, 255, 255), 30)
+        for f in self.flags:
+            f["k"] += 1
+            if f["k"] == self.FLY:
+                self.land(f)
+        self.flags = [f for f in self.flags if f["k"] < self.FLY]
+        for h in self.houses.values():
+            if h["on"] and h["deco"] < 1:
+                h["deco"] = min(1.0, h["deco"] + 0.06)
+        for b in self.birds:
+            if b["fly"]:
+                b["fly"] += 1
+            elif b["z"] - self.z < self.CAR + 0.2:
+                b["fly"] = 1
+                if not self.inv:
+                    self.hearts -= 1
+                    self.inv = 60
+                    self.splats = [[self.rnd.randrange(50, W - 50), self.rnd.randrange(50, 150), self.rnd.randrange(5, 12), 130] for _ in range(7)]
+                    self.pop("Splotch ! Klaxonne !", W // 2, 112, (255, 120, 110), 60)
+                    g.audio.play("splash")
+                    g.shake = 5
+        self.birds = [b for b in self.birds if b["fly"] < 70]
+        for b in self.beers:
+            if abs(b["z"] - self.z - self.CAR) < 0.2 and abs(b["x"] - self.x) < 0.3:
+                b["z"] = -9
+                g.add_beer(1)
+                self.pop("+1", W // 2, 150, (255, 226, 90), 30)
+        for s in self.splats:
+            s[3] -= 1
+            s[1] += 0.12
+        self.splats = [s for s in self.splats if s[3] > 0]
+        if self.hearts <= 0:
+            self.over = 1
+            self.why = ["La ville est pleine", "de pigeons !"]
+            g.audio.play("die")
+        elif self.z > (self.N - 1) * self.SLOT:
+            if self.done >= self.goal:
+                self.phase, self.talk, self.pt = "fin", 0, 0
+                g.audio.play("crowd")
+                g.add_beer(3)
+            else:
+                self.over = 1
+                self.why = ["Seulement %d maison%s ?" % (self.done, "s" if self.done > 1 else ""), "Il en fallait %d !" % self.goal]
+                g.audio.play("die")
+
+    def update(self, inp):
+        self.tick()
+        self.pt += 1
+        if self.over:
+            self.over += 1
+            return "dead" if self.over > 190 else None
+        if self.phase == "route":
+            self.drive(inp)
+            return None
+        said = self.INTRO if self.phase == "intro" else self.AFTER
+        if (inp.start_pressed or inp.space_pressed) and self.pt > 15:
+            self.talk, self.pt = self.talk + 1, 0
+            self.g.audio.play("block")
+            if self.talk >= len(said):
+                if self.phase == "fin":
+                    return "clear"
+                self.phase = "route"
+                self.g.audio.play("horn")
+        return None
+
+    # ------------------------------------------ dessin
+    def at(self, x, z, y=0.0):
+        """Un point de la rue (x : de cote, z : devant la camera, y : en hauteur) sur l'ecran."""
+        k = self.F / z
+        return (W // 2 + (x - self.x * 0.55) * k, self.HOR + (self.EYE - y) * k)
+
+    def draw_house(self, surf, i, side):
+        h = self.houses[(i, side)]
+        z0, z1 = i * self.SLOT - self.z, i * self.SLOT + self.DEEP - self.z
+        if z1 < 1.7:
+            return
+        wall, far, tall = side * self.WALL, z1 > 26, h["h"]
+
+        def quad(a, b, y0, y1, col, out=0.0):
+            """Un rectangle de la facade : de a a b (0 a 1, dans la longueur), de y0 a y1 en hauteur."""
+            za, zb = max(1.6, z0 + (z1 - z0) * a), z0 + (z1 - z0) * b
+            if zb <= za:
+                return
+            w = wall - side * out
+            pygame.draw.polygon(surf, col, [self.at(w, za, y0), self.at(w, zb, y0), self.at(w, zb, y1), self.at(w, za, y1)])
+        c = h["c"]
+        dim = [int(v * 0.62) for v in c]
+        if z0 > 1.6:  # le pignon, face a nous
+            a, b = self.at(wall, z0, 0), self.at(wall, z0, tall)
+            e, f = self.at(wall + side * 1.6, z0, 0), self.at(wall + side * 1.6, z0, tall)
+            top = self.at(wall + side * 0.8, z0, tall + 0.5)
+            pygame.draw.polygon(surf, dim, [a, b, top, f, e])
+        quad(0, 1, 0, tall, c)
+        if not far:
+            for q in range(1, 6):  # les rangs de briques
+                y = tall * q / 6.0
+                za, zb = max(1.6, z0), z1
+                pygame.draw.line(surf, [int(v * 0.86) for v in c], self.at(wall, za, y), self.at(wall, zb, y))
+        if h["deco"] > 0:  # la maison devient noire, jaune et rouge
+            for q, col in enumerate(TRICOLORE):
+                a = q / 3.0
+                quad(a, a + h["deco"] / 3.0, 0, tall, col)
+        # le toit
+        za = max(1.6, z0)
+        pygame.draw.polygon(surf, (70, 72, 86), [self.at(wall, za, tall), self.at(wall, z1, tall), self.at(wall + side * 0.8, z1, tall + 0.5), self.at(wall + side * 0.8, za, tall + 0.5)])
+        for q in range(3):
+            a = 0.1 + q * 0.3
+            glass = (250, 222, 140) if h["lit"] >> q & 1 else (52, 60, 78)
+            quad(a, a + 0.2, tall * 0.58, tall * 0.9, (216, 212, 204))
+            quad(a + 0.025, a + 0.175, tall * 0.61, tall * 0.87, glass)
+        if h["shop"]:
+            quad(0.08, 0.62, tall * 0.12, tall * 0.42, (216, 212, 204))
+            quad(0.11, 0.59, tall * 0.15, tall * 0.39, (110, 130, 146))
+            quad(0.05, 0.65, tall * 0.42, tall * 0.5, h["door"], 0.12)
+        else:
+            quad(0.12, 0.5, tall * 0.16, tall * 0.42, (216, 212, 204))
+            quad(0.15, 0.47, tall * 0.19, tall * 0.39, (52, 60, 78))
+        quad(0.7, 0.88, 0, tall * 0.42, (216, 212, 204))
+        quad(0.725, 0.855, 0, tall * 0.39, h["door"])
+        if h["deco"] >= 1 and not far:  # les fanions le long de la facade, et un drapeau
+            for q in range(9):
+                a = q / 9.0
+                za, zb = z0 + (z1 - z0) * a, z0 + (z1 - z0) * (a + 0.09)
+                if za > 1.6:
+                    w = wall - side * 0.08
+                    sag = tall * 0.54 - 0.1 * math.sin(math.pi * (a + 0.05)) + math.sin(self.t * 0.12 + q) * 0.012
+                    pygame.draw.polygon(surf, (TRICOLORE[q % 3], (250, 250, 250))[(q % 3 == 0) and h["on"] and a < 0.34], [self.at(w, za, sag), self.at(w, zb, sag), self.at(w, (za + zb) / 2, sag - 0.17)])
+            zf = z0 + (z1 - z0) * 0.5
+            if zf > 1.8:
+                a, b = self.at(wall, zf, tall * 0.92), self.at(wall - side * 0.42, zf, tall * 1.12)
+                pygame.draw.line(surf, (90, 70, 50), a, b, 2)
+                u = self.F / zf
+                for q, col in enumerate(TRICOLORE):
+                    r = pygame.Rect(0, 0, max(1, int(0.11 * u)), max(2, int(0.34 * u)))
+                    r.topleft = (int(b[0] - side * 0.0 + (q - 1.5) * 0.11 * u), int(b[1] + math.sin(self.t * 0.12 + q) * 1.5))
+                    surf.fill(col, r)
+
+    def draw_marker(self, surf, i, side):
+        """La touche a frapper, au-dessus des maisons a decorer ; verte quand on est a portee."""
+        g, h = self.g, self.houses[(i, side)]
+        z0 = i * self.SLOT - self.z
+        if not h["want"] or h["on"] or z0 + self.DEEP < self.AIM - 0.4 or z0 > 24:
+            return
+        near = z0 <= self.AIM <= z0 + self.DEEP
+        zc = clamp(z0 + self.DEEP / 2, self.AIM - 0.2, 99)
+        x, y = self.at(side * (self.WALL - 0.1), zc, 1.35)
+        y += math.sin(self.t * 0.15) * 2
+        r = 11 if near else int(clamp(62 / zc, 4, 9))
+        c = (110, 230, 120) if near else (255, 214, 60)
+        pygame.draw.circle(surf, (24, 20, 26), (int(x), int(y)), r + 2)
+        pygame.draw.circle(surf, c, (int(x), int(y)), r)
+        if r > 5:
+            img = (g.font_m if r > 8 else g.font_s).render("A" if side < 0 else "Z", False, (24, 20, 26))
+            surf.blit(img, img.get_rect(center=(int(x) + 1, int(y) + 1)))
+
+    def sized(self, name, img, k):
+        """Une image agrandie, gardee en memoire."""
+        w = max(2, int(img.get_width() * k))
+        if (name, w) not in self.cache:
+            self.cache[(name, w)] = pygame.transform.scale(img, (w, max(2, int(img.get_height() * k))))
+        return self.cache[(name, w)]
+
+    def draw_road(self, surf):
+        g, t = self.g, self.t
+        for y in range(0, self.HOR + 2, 4):
+            surf.fill((134 + y // 2, 176 + y // 2, 216 + y // 4), (0, y, W, 4))
+        for x, h, w in ((60, 26, 60), (322, 32, 76)):
+            pygame.draw.polygon(surf, (104, 118, 112), [(x - w, self.HOR), (x - 6, self.HOR - h), (x + 6, self.HOR - h), (x + w, self.HOR)])
+        # le beffroi grandit : on s'en approche
+        u = clamp(self.z / (self.N * self.SLOT), 0, 1)
+        bh, cx = 26 + 26 * u, W // 2 - int(self.x * 12)
+        bw = max(4, int(bh * 0.2))
+        surf.fill((150, 118, 100), (cx - bw // 2, int(self.HOR - bh), bw, int(bh)))
+        pygame.draw.polygon(surf, (84, 136, 122), [(cx - bw * 0.65, self.HOR - bh), (cx, self.HOR - bh * 1.45), (cx + bw * 0.65, self.HOR - bh)])
+        pygame.draw.circle(surf, (250, 246, 226), (cx, int(self.HOR - bh * 0.82)), max(1, bw // 3))
+        surf.fill((126, 124, 126), (0, self.HOR, W, H - self.HOR))
+        far = 60.0
+        pygame.draw.polygon(surf, (150, 146, 146), [self.at(-self.WALL, far), self.at(self.WALL, far), self.at(self.WALL, 1.9), self.at(-self.WALL, 1.9)])
+        pygame.draw.polygon(surf, (214, 210, 204), [self.at(-1.04, far), self.at(1.04, far), self.at(1.04, 1.9), self.at(-1.04, 1.9)])
+        pygame.draw.polygon(surf, (86, 86, 94), [self.at(-0.98, far), self.at(0.98, far), self.at(0.98, 1.9), self.at(-0.98, 1.9)])
+        first = int(self.z // 1.5)
+        for q in range(first + 22, first, -1):  # la ligne blanche
+            z = q * 1.5 - self.z
+            if z > 1.9:
+                pygame.draw.polygon(surf, (232, 228, 210), [self.at(-0.03, z), self.at(0.03, z), self.at(0.03, z + 0.7), self.at(-0.03, z + 0.7)])
+        base = int(self.z // self.SLOT)
+        for i in range(min(self.N + 13, base + 13), base - 1, -1):
+            for side in (-1, 1):
+                self.draw_house(surf, i, side)
+            z = i * self.SLOT - self.z
+            a, b = self.houses[(i, -1)], self.houses[(i, 1)]
+            if a["deco"] >= 1 and b["deco"] >= 1 and z + 1.5 > 2.4:  # les deux cotes sont faits : une guirlande
+                pts = [self.at(-self.WALL + self.WALL * 2 * q / 12.0, z + 1.5, 1.95 - 0.5 * (1 - ((q - 6) / 6.0) ** 2)) for q in range(13)]
+                pygame.draw.lines(surf, (40, 36, 40), False, pts)
+                s = 0.09 * self.F / (z + 1.5)
+                for q, (px, py) in enumerate(pts):
+                    pygame.draw.polygon(surf, TRICOLORE[q % 3], [(px - s, py), (px + s, py), (px, py + s * 2.2)])
+            for b in self.beers:
+                d = b["z"] - self.z
+                if i * self.SLOT <= b["z"] < (i + 1) * self.SLOT and d > 2.4:
+                    img = self.sized("beer", g.art.beer, 5.0 / d)
+                    surf.blit(img, img.get_rect(midbottom=self.at(b["x"], d)))
+            for b in self.birds:
+                d = b["z"] - self.z
+                if i * self.SLOT <= b["z"] < (i + 1) * self.SLOT and d > 1.8:
+                    for q, bx in enumerate(b["xs"]):
+                        up = b["fly"] * 0.05
+                        art = g.art.pigeon_fly[(t // 5 + q) % 2] if b["fly"] else g.art.pigeon[(t // 14 + q) % 2]
+                        img = self.sized(("p", id(art)), art, 6.4 / d)
+                        surf.blit(img, img.get_rect(midbottom=self.at(bx + (bx * 1.2 + (q % 2 - 0.5) * 0.6) * up, d + q * 0.12, up * 1.5)))
+                    if not b["fly"] and self.CAR < d < 15 and (t // 8) % 2:
+                        x, y = self.at(0, d, 0.75)
+                        g.text(surf, "ESPACE !", g.font_m if d < 9 else g.font_s, x, y, (255, 255, 255), center=True)
+        for i in range(base + 7, base - 1, -1):
+            for side in (-1, 1):
+                self.draw_marker(surf, i, side)
+
+    def draw_place(self, surf):
+        """La place du beffroi : avant, toute grise ; apres, en fete."""
+        g, t = self.g, self.t
+        fin = self.phase == "fin"
+        surf.blit(self.party if fin else self.street, (0, 0))
+        draw_old_car(surf, 64, 196, t * 0.2, 0, g.art.torso, wind=0.4, driver=False)
+        if fin:
+            for q in range(36):
+                x, y = (q * 71 + t) % W, (q * 47 + t * 2) % 190
+                surf.fill(TRICOLORE[q % 3], (x, y, 3, 2))
+        else:
+            for q, x in enumerate((206, 228, 250, 352)):
+                surf.blit(g.art.pigeon[(t // 14 + q) % 2], (x, 158 + q % 2 * 5))
+        said = (self.AFTER if fin else self.INTRO)
+        who = said[min(self.talk, len(said) - 1)][0]
+        hop = int(abs(math.sin(t * 0.18)) * 5) if fin else 0
+        draw_fighter(surf, "hero", 148, 204 - hop, 1, "win" if fin and who == "hero" else "calm", 0, t, g.art)
+        draw_mayor(surf, 332 if fin else 290, 204, t, -1, fin and who == "maire")
+        if fin:
+            draw_king(surf, 268, 204, t, "joie" if self.talk == 1 else "calme")
+        spots = {"hero": 148, "maire": 332 if fin else 290, "roi": 268}
+        if self.talk < len(said) and self.live():
+            x = spots[who]
+            y = {"hero": 126, "maire": 138, "roi": 124}[who]
+            draw_bubble(surf, g.font_m, said[self.talk][1], x, y, x, y + 7)
+            if (t // 20) % 3:
+                g.text(surf, "ENTRÉE : continuer", g.font_s, W // 2, 210, (255, 255, 255), center=True)
+        if fin and self.live():
+            g.text(surf, "CHARLEROI EST EN FÊTE !", g.font_big, W // 2, 14, (255, 226, 90), center=True)
+            g.text(surf, "Maisons décorées : %d sur %d" % (self.done, self.total), g.font_s, W // 2, 32, (255, 255, 255), center=True)
+
+    def draw(self, surf):
+        g, t = self.g, self.t
+        if self.phase != "route":
+            self.draw_place(surf)
+            self.draw_fx(surf)
+            return
+        self.draw_road(surf)
+        cx, cy = self.at(self.x, self.CAR)
+        draw_car_back(surf, int(cx), int(cy), t, g.art, self.honk, self.arm, int(self.lean))
+        for f in self.flags:  # la guirlande en vol
+            u = f["k"] / float(self.FLY)
+            x = f["x"] + (f["side"] * self.WALL - f["x"]) * u
+            z = self.CAR + (f["z"] - self.z - self.CAR) * u
+            px, py = self.at(x, z, 0.55 + 0.6 * u + 0.5 * math.sin(math.pi * u))
+            for q in range(6):
+                a = t * 0.5 + q * 0.7
+                qx, qy = px + (q - 2.5) * 5, py + math.sin(a) * 4
+                pygame.draw.polygon(surf, TRICOLORE[q % 3], [(qx - 4, qy), (qx + 4, qy), (qx, qy + 8)])
+                surf.fill((250, 250, 250), (int(qx - 4), int(qy - 1), 8, 1))
+        for x, y, r, life in self.splats:
+            pygame.draw.circle(surf, (246, 246, 240), (int(x), int(y)), r)
+            pygame.draw.circle(surf, (246, 246, 240), (int(x) + r, int(y) - r // 2), r // 2)
+            surf.fill((246, 246, 240), (int(x) - 2, int(y), 4, r + (130 - life) // 7))
+            pygame.draw.circle(surf, (120, 116, 96), (int(x), int(y)), r // 3)
+        surf.fill((18, 16, 26), (0, 0, W, 19))
+        self.draw_hud(surf)
+        ok = self.done >= self.goal
+        g.text(surf, "Décorées : %d / %d" % (self.done, self.goal), g.font_m, 156, 4, (150, 240, 150) if ok else (255, 226, 90))
+        surf.fill((60, 56, 72), (290, 8, 82, 4))  # le chemin jusqu'au beffroi
+        surf.fill((255, 255, 255), (290 + int(80 * clamp(self.z / ((self.N - 1) * self.SLOT), 0, 1)), 5, 3, 10))
+        surf.fill((84, 136, 122), (374, 4, 5, 11))
+        if self.z < 10:
+            g.text(surf, "A : à gauche", g.font_m, 58, 194, (255, 255, 255), center=True)
+            g.text(surf, "Z : à droite", g.font_m, W - 58, 194, (255, 255, 255), center=True)
+        self.draw_fx(surf)
+        if self.over:
+            draw_mayor(surf, W // 2, 178, t, 1)
+            draw_bubble(surf, g.font_m, self.why, W // 2, 106, W // 2, 116)
+
+    def bot(self, inp):
+        if self.phase != "route":
+            inp.start_pressed = self.pt % 40 == 39
+            return
+        for side, c in ((-1, "a"), (1, "z")):
+            h = self.house_at(self.z + self.AIM, side)
+            if h and h["want"] and not h["on"] and not self.cool[side] and not any(f["side"] == side for f in self.flags):
+                inp.typed.append(c)
+        inp.space_pressed = any(not b["fly"] and self.CAR < b["z"] - self.z < 11 for b in self.birds) and not self.honk
+
+
+# ================================================================== NIVEAU 21 : LA BRABANCONNE (21 juillet)
 SONG_STEP = 4240 / 22050.0  # une double-croche, en secondes (78 a la noire, le tempo du chant enregistre)
 SONG_INTRO = 32             # deux mesures d'introduction
 SONG_END = 384 + 12
@@ -11286,7 +11789,7 @@ def make_screen(kind, t, font, small, k=0.0):
 
 
 class AnthemStage(StageBase):
-    name = "Niveau 20 - La Brabançonne"
+    name = "Niveau 21 - La Brabançonne"
     tips = ["21 juillet : chante l'hymne national devant le roi et la reine !",
             "Tape chaque LETTRE EN GRAS au moment où elle est chantée,",
             "quand le cercle se referme sur elle.",
@@ -11633,7 +12136,7 @@ class AnthemStage(StageBase):
                 break
 
 
-# ================================================================== NIVEAU 21 : LA BATAILLE DES CANETTES
+# ================================================================== NIVEAU 22 : LA BATAILLE DES CANETTES
 K_GROUND = 190
 
 
@@ -11835,7 +12338,7 @@ def draw_soda_machine(surf, x, feet, t, belgian, shake, sign):
 
 
 class CansStage(StageBase):
-    name = "Niveau 21 - La bataille des canettes"
+    name = "Niveau 22 - La bataille des canettes"
     tips = ["Plus aucune arme ne marche : il te reste ton vélo et tes canettes !",
             "Flèches : rouler et sauter (BAS : se baisser)",
             "ESPACE : lancer une CARA    X : coup de vélo",
@@ -11845,8 +12348,8 @@ class CansStage(StageBase):
              ["skate", "lance", "court", "lance", "skate", "court", "lance"],
              ["lance", "court", "skate", "lance", "court", "lance", "skate", "court", "lance"],
              ["machine"]]
-    TALK = [(["Charleroi ? Un trou à rats !"], 1),
-            (["On a piraté toutes vos armes :", "plus rien ne marche !"], 1),
+    TALK = [(["Chawlewoi ? Un twou à wats !"], 1),
+            (["On a piwaté toutes vos awmes :", "plus wien ne mawche !"], 1),
             (["Il me reste mon vélo...", "et mes canettes de Cara !"], 0)]
     AMMO = 8
     TEAM = 5
@@ -11937,7 +12440,7 @@ class CansStage(StageBase):
         g.score += 1
         for c in ((30, 28, 32), (252, 212, 40), (226, 38, 48)):
             self.spray(f["x"], top, c, 8)
-        self.pop(self.rnd.choice(["Santé !", "Vive la Belgique !", "Je suis des vôtres !"]), f["x"], K_GROUND - 52, (255, 226, 90), 50)
+        self.pop(self.rnd.choice(["Santé !", "Vive la Belgique !", "Je suis des vôtwes !"]), f["x"], K_GROUND - 52, (255, 226, 90), 50)
         g.audio.play("beer")
         if self.turned % 3 == 0:
             g.add_beer(1)
@@ -12332,7 +12835,7 @@ class CansStage(StageBase):
             inp.space_pressed = True
 
 
-# ================================================================== NIVEAU 22 : LE PALAIS DU ROI
+# ================================================================== NIVEAU 23 : LE PALAIS DU ROI
 PAL_X, PAL_Y, PAL_C, PAL_W, PAL_H = 16, 24, 16, 22, 10
 # ~ mer   ! tempete   . plaine   = riviere   ^ montagne   # hors carte
 PAL_MAPS = [
@@ -12437,7 +12940,7 @@ def make_palace_map(m):
 
 
 def draw_king(surf, x, feet, t, mood="calme"):
-    """Le roi du niveau 20, en plus grand : costume mauve, echarpe pourpre, lunettes, couronne (72 px)."""
+    """Le roi du niveau 21, en plus grand : costume mauve, echarpe pourpre, lunettes, couronne (72 px)."""
     k = (30, 20, 34)
     mauve, dark, light, gold = (140, 84, 176), (108, 60, 142), (164, 108, 198), (255, 212, 64)
     b = int(math.sin(t * 0.06) * 1.2)
@@ -12615,7 +13118,7 @@ def make_palace_site():
 
 
 class PalaceStage(StageBase):
-    name = "Niveau 22 - Le palais du roi"
+    name = "Niveau 23 - Le palais du roi"
     tips = ["Le roi veut bâtir son palais... à Charleroi !",
             "Trace les lignes avec les flèches : bateaux, trains, camions.",
             "ESPACE : effacer    X : partir d'une autre ville",
@@ -13124,7 +13627,7 @@ class PalaceStage(StageBase):
             inp.right_pressed, inp.left_pressed, inp.down_pressed, inp.up_pressed = dx > 0, dx < 0, dy > 0, dy < 0
 
 
-# ================================================================== NIVEAU 23 : LE CONCERT DU CHATEAU
+# ================================================================== NIVEAU 24 : LE CONCERT DU CHATEAU
 CONCERT_STEP = 2506 / 22050.0  # une double-croche, en secondes (132 a la noire)
 CONCERT_INTRO = 64             # quatre mesures d'entree
 CONCERT_END = 400 + 16
@@ -13170,7 +13673,7 @@ def make_chateau_screen(t, small):
 
 
 class ConcertStage(StageBase):
-    name = "Niveau 23 - Le concert du château"
+    name = "Niveau 24 - Le concert du château"
     tips = ["Le roi inaugure son château : on fait un concert !",
             "Les notes descendent vers toi : tape 1, 2, 3 ou ESPACE",
             "quand elles arrivent sur la ligne blanche.",
@@ -13195,6 +13698,8 @@ class ConcertStage(StageBase):
         self.mood = 60
         self.good = self.bad = self.combo = self.best = 0
         self.strum = 0
+        self.show = 0
+        self.shots, self.stains = [], []
         self.flash = [0, 0, 0, 0]
         self.loud = True  # la guitare se tait apres une fausse note
         self.notes = [{"t": (q + CONCERT_INTRO) * CONCERT_STEP, "k": k, "st": 0} for q, k in CONCERT_NOTES]
@@ -13251,6 +13756,7 @@ class ConcertStage(StageBase):
         if self.mood <= 0:
             self.close()
             self.over = 1
+            self.pops = []
             self.g.audio.play("die")
 
     def hit(self, n):
@@ -13275,8 +13781,7 @@ class ConcertStage(StageBase):
         self.pt += 1
         go = inp.start_pressed or inp.space_pressed
         if self.over:
-            self.over += 1
-            return "dead" if self.over > 170 else None
+            return self.booed()
         if self.phase == "intro":
             if go and self.pt > 15:
                 self.talk, self.pt = self.talk + 1, 0
@@ -13287,6 +13792,7 @@ class ConcertStage(StageBase):
                     self.g.audio.play("crowd")
             return None
         if self.phase == "fin":
+            self.show += 1
             if self.pt % 90 == 40:
                 self.g.audio.play("crowd")
             if self.pt % 12 == 0:
@@ -13323,7 +13829,76 @@ class ConcertStage(StageBase):
             self.g.add_beer(3)
             self.g.audio.play("crowd")
             self.g.audio.play("clear")
+            self.g.audio.set_music(0.5)
         return None
+
+    def booed(self):
+        """Le public lance des bieres et des tomates ; les artistes s'enfuient en courant."""
+        self.over += 1
+        e = self.over
+        if e < 190 and e % 5 == 0:
+            side = self.rnd.random() < 0.5
+            self.shots.append({"x0": self.rnd.randrange(8, 90) if side else self.rnd.randrange(294, 376), "x1": self.rnd.randrange(24, 360),
+                               "y1": self.rnd.randrange(96, 180), "k": 0, "beer": self.rnd.random() < 0.4, "up": self.rnd.randrange(40, 90)})
+            if e % 15 == 0:
+                self.g.audio.play("swing")
+        for s in self.shots:
+            s["k"] += 1
+            if s["k"] == 34:
+                self.stains.append((s["x1"], s["y1"], s["beer"], self.rnd.randrange(4, 8)))
+                self.spray(s["x1"], s["y1"], (250, 200, 70) if s["beer"] else (226, 40, 40), 7, 2.2)
+                self.g.audio.play("splash" if len(self.stains) % 3 == 0 else "stomp")
+        self.shots = [s for s in self.shots if s["k"] < 34]
+        if e == 75:
+            self.g.audio.play("hurt")
+        return "dead" if e > 270 else None
+
+    def draw_booed(self, surf):
+        for x, y, beer, r in self.stains:
+            c = (246, 214, 110) if beer else (206, 34, 34)
+            pygame.draw.ellipse(surf, c, (x - r - 2, y - r // 2, r * 2 + 4, r + 1))
+            surf.fill(c, (x - r - 5, y, 3, 2))
+            surf.fill(c, (x + r + 3, y - 2, 2, 2))
+            if beer:
+                surf.fill((255, 252, 236), (x - 3, y - 2, 6, 2))
+            else:
+                surf.fill((250, 120, 90), (x - 2, y - 1, 3, 1))
+        for s in self.shots:
+            u = s["k"] / 34.0
+            x = s["x0"] + (s["x1"] - s["x0"]) * u
+            y = 196 + (s["y1"] - 196) * u - math.sin(math.pi * u) * s["up"]
+            if s["beer"]:
+                img = pygame.transform.rotate(self.g.art.beer, s["k"] * 23)
+                surf.blit(img, img.get_rect(center=(int(x), int(y))))
+            else:
+                pygame.draw.circle(surf, (60, 16, 16), (int(x), int(y)), 5)
+                pygame.draw.circle(surf, (226, 40, 40), (int(x), int(y)), 4)
+                surf.fill((70, 150, 60), (int(x) - 1, int(y) - 5, 3, 2))
+                surf.fill((255, 150, 130), (int(x) - 2, int(y) - 2, 1, 1))
+
+    def draw_dancers(self, surf):
+        """Les personnages du jeu montent sur scene et dansent."""
+        t, art = self.t, self.g.art
+        u = clamp(self.show / 110.0, 0, 1)
+
+        def spot(x, delay=0.0):
+            """Il arrive d'un cote de la scene, puis danse sur place."""
+            k = clamp(u * 1.6 - delay, 0, 1)
+            start = -40 if x < W // 2 else W + 40
+            return int(start + (x - start) * k + math.sin(t * 0.09 + x) * 5 * k)
+
+        def hop(q, big=6):
+            return int(abs(math.sin(t * 0.14 + q)) * big)
+        draw_fry_man(surf, spot(108, 0.3), 156 - hop(1), t, 1.0)
+        draw_scarf_fan(surf, spot(272, 0.3), 158 - hop(2), t, 0.8)
+        draw_mayor(surf, spot(142, 0.2), 162 - hop(3), t, 1 if (t // 30) % 2 else -1, True)
+        draw_can_man(surf, spot(240, 0.2), 162 - hop(4), t, 7, True, 1 if (t // 24) % 2 else -1, "joie", 0, None)
+        draw_gille(surf, spot(118), 183 - hop(5, 4), t, False)
+        draw_kiwi(surf, spot(158), 183, t)
+        draw_monkey(surf, spot(205), 183, t)
+        draw_fighter(surf, "dede", spot(252), 184 - hop(6), 1 if (t // 28) % 2 else -1, "win", 0, t, art)
+        for q in range(3):
+            surf.blit(art.pigeon[(t // 8 + q) % 2], (spot(178 + q * 26) - 8, 172 - hop(q, 9)))
 
     # ------------------------------------------ dessin
     def lane_x(self, k, u):
@@ -13403,6 +13978,9 @@ class ConcertStage(StageBase):
         q = self.pos / CONCERT_STEP
         joy = self.phase == "fin"
         k = (26, 22, 30)
+        run = max(0, self.over - 75)  # ils quittent la scene en courant
+        flee = int(run * 2.6)
+        jog = int(abs(math.sin(t * 0.45)) * 5) if run else int(abs(math.sin(t * 0.3)) * 3) if self.over else 0
         # --- le roi, derriere ses futs
         x, feet = W // 2, 137
         beat = q % 4 / 4.0
@@ -13410,7 +13988,8 @@ class ConcertStage(StageBase):
         if joy:
             lift = [22 + int(abs(math.sin(t * 0.2)) * 4)] * 2
         hands = [(x - 15, feet - 24 - lift[0]), (x + 15, feet - 24 - lift[1])]
-        draw_royal(surf, x, feet, t, face=0, sad=self.over > 0, hands=hands)
+        if not run:
+            draw_royal(surf, x, feet, t, face=0, sad=self.over > 0, hands=hands)
         hot = play and q % 8 < 1.2
         for side in (-1, 1):  # les cymbales
             tilt = int(math.sin(t * 0.7) * 2) if play and q % 16 < 6 else 0
@@ -13426,14 +14005,17 @@ class ConcertStage(StageBase):
         pygame.draw.circle(surf, (255, 255, 250) if hot else (238, 234, 224), (x, feet - 9), 11)
         for i, c in enumerate(((24, 22, 26), (252, 212, 40), (226, 38, 48))):
             surf.fill(c, (x - 6 + i * 4, feet - 13, 4, 8))
-        for hd, side in zip(hands, (-1, 1)):
+        for hd, side in zip(hands, (-1, 1)) if not run else ():
             pygame.draw.line(surf, (236, 204, 140), hd, (hd[0] + side * 7, hd[1] - 7 if joy else hd[1] + 4), 2)
         # --- la reine et son synthe
         x, feet = 327, 180
         a = [int(3 * abs(math.sin(q * math.pi / 4 + s * 1.6))) if play else 0 for s in (0, 1)]
         up = 26 if joy else 0
-        draw_royal(surf, x, feet - (int(abs(math.sin(t * 0.2)) * 4) if joy else 0), t, queen=True, sad=self.over > 0,
-                   hands=[(x - 14, feet - 19 - a[0] - up), (x + 12, feet - 19 - a[1] - up)])
+        if run:
+            draw_royal(surf, x + flee, feet - jog, t, queen=True, sad=True, face=1, hands=[(x + flee - 9, feet - 56 - jog), (x + flee + 9, feet - 58 - jog)])
+        else:
+            draw_royal(surf, x, feet - (int(abs(math.sin(t * 0.2)) * 4) if joy else jog), t, queen=True, sad=self.over > 0,
+                              hands=[(x - 14, feet - 19 - a[0] - up), (x + 12, feet - 19 - a[1] - up)])
         for s in (-1, 1):
             pygame.draw.line(surf, k, (x - s * 18, feet - 12), (x + s * 18, feet + 1), 3)
             pygame.draw.line(surf, (150, 154, 166), (x - s * 18, feet - 12), (x + s * 18, feet + 1), 1)
@@ -13449,6 +14031,12 @@ class ConcertStage(StageBase):
         # --- le heros
         x, feet = 57, 180
         hop = int(abs(math.sin(q * math.pi / 8)) * 3) if play and self.loud else int(abs(math.sin(t * 0.2)) * 7) if joy else 0
+        if run:  # le roi s'enfuit devant sa batterie, a droite ; le heros a gauche
+            kx, ky = W // 2 + flee, 137 + min(36, run) - jog
+            draw_royal(surf, kx, ky, t, face=1, sad=True, hands=[(kx - 12, ky - 56), (kx + 12, ky - 58)])
+            x, hop = x - flee, jog
+        elif self.over:
+            hop = jog
         draw_front_hero(surf, x, feet - hop, t, 0.7 if joy else 0.0, mic=False, guitar=self.strum if play else 0)
 
     def draw_crowd(self, surf):
@@ -13464,7 +14052,11 @@ class ConcertStage(StageBase):
                     if r == 1 and (c == 5 and side == 0 or c == 0 and side == 1):
                         continue
                     y = 197 + r * 12 - int(abs(math.sin(self.t * 0.13 + ph)) * 4 * wild)
-                    if ph / 60.0 < wild - 0.1:
+                    if self.phase == "fin":  # il applaudit, les mains au-dessus de la tete
+                        gap = 2 + int(abs(math.sin(self.t * 0.3 + ph)) * 7)
+                        for s in (-1, 1):
+                            pygame.draw.lines(surf, SKIN, False, [(x + s * 6, y + 6), (x + s * 9, y - 4), (x + s * gap, y - 11)], 3)
+                    elif ph / 60.0 < wild - 0.1 or self.over and (self.over // 9 + ph) % 4 == 0:
                         for s in (-1, 1):
                             pygame.draw.line(surf, SKIN, (x + s * 6, y + 6), (x + s * 8 + int(math.sin(self.t * 0.13 + ph) * 2), y - 9), 3)
                     for q in range(5):
@@ -13521,8 +14113,12 @@ class ConcertStage(StageBase):
                 pygame.draw.circle(surf, (28, 26, 34), (x + 13, y), r - 2 + thump)
                 pygame.draw.circle(surf, (110, 110, 124), (x + 13, y), 2)
         self.draw_band(surf)
+        if self.phase == "fin":
+            self.draw_dancers(surf)
         self.draw_crowd(surf)
-        if self.phase == "play":
+        if self.over:
+            self.draw_booed(surf)
+        if self.phase == "play" and not self.over:
             self.draw_road(surf)
         # le bandeau
         surf.fill((18, 16, 26), (0, 0, W, 17))
@@ -13536,7 +14132,7 @@ class ConcertStage(StageBase):
             surf.fill(c, (283, 6, int(94 * self.mood / 100.0), 7))
         self.draw_fx(surf)
         if self.over:
-            g.text(surf, "Le public s'en va...", g.font_b, W // 2, 76, (255, 110, 100), center=True)
+            g.text(surf, "HOUUUU !" if self.over < 90 else "C'est raté...", g.font_b, W // 2, 62, (255, 110, 100), center=True)
             return
         said = {"intro": self.INTRO, "fin": self.AFTER}.get(self.phase, [])
         if self.talk < len(said) and self.live():
@@ -13546,9 +14142,9 @@ class ConcertStage(StageBase):
             draw_bubble(surf, g.font_m, lines, x, y, *tip)
             if self.phase == "fin":
                 for i, txt in enumerate(("Notes réussies : %d sur %d" % (self.good, len(self.notes)), "Meilleure série : %d" % self.best)):
-                    g.text(surf, txt, g.font_s, W // 2, 195 + i * 12, (255, 230, 120), center=True)
+                    g.text(surf, txt, g.font_s, W // 2, 191 + i * 10, (255, 230, 120), center=True)
             if (t // 20) % 3:
-                g.text(surf, "ENTRÉE : continuer", g.font_m, W // 2, 150, (255, 255, 255), center=True)
+                g.text(surf, "ENTRÉE : continuer", *((g.font_m, W // 2, 150) if self.phase == "intro" else (g.font_s, W // 2, 211)), (255, 255, 255), center=True)
 
     def bot(self, inp):
         if self.phase != "play":
@@ -13564,7 +14160,7 @@ class ConcertStage(StageBase):
 
 
 NEW_STAGES = {"bar": BarStage, "path": PathStage, "arcade": ArcadeStage, "fish": FishStage, "road2": MarketRoadStage, "market": MarketStage, "house": HouseStage,
-              "party": PartyStage, "police": PoliceStage, "ride": FootRideStage, "futsal": FutsalStage, "anthem": AnthemStage, "cans": CansStage, "palace": PalaceStage, "concert": ConcertStage}
+              "party": PartyStage, "police": PoliceStage, "ride": FootRideStage, "futsal": FutsalStage, "deco": DecoStage, "anthem": AnthemStage, "cans": CansStage, "palace": PalaceStage, "concert": ConcertStage}
 
 
 # ================================================================== ENTREES
@@ -13584,13 +14180,14 @@ class Input:
 
 LEVEL_KINDS = ["plat", "lanes", "race", "plat", "plat", "fries", "binche", "derby", "drive",
                "bar", "path", "arcade", "fish", "road2", "market", "house",
-               "party", "police", "ride", "futsal", "anthem", "cans", "palace", "concert"]
+               "party", "police", "ride", "futsal", "deco", "anthem", "cans", "palace", "concert"]
 LEVEL_MENU = ["1. Ville-Basse", "2. Le Stade", "3. Les Terrils", "4. Bois du Cazier",
               "5. En route chez Robert", "5 bis. La friterie", "6. Carnaval de Binche", "7. La foire", "8. La route du café",
               "9. Le bar", "10. Le bon chemin", "11. Bd Tirou Arcade", "12. La pêche", "13. En route pour le marché",
               "14. Le marché", "15. La maison", "16. La crémaillère", "17. Au poste", "18. La descente",
-              "19. Mini-foot en salle", "20. La Brabançonne", "21. Les canettes", "22. Le palais du roi", "23. Le concert du château"]
-MENU_ROWS = 12
+              "19. Mini-foot en salle", "20. On décore la ville", "21. La Brabançonne",
+              "22. Les canettes", "23. Le palais du roi", "24. Le concert du château"]
+MENU_ROWS = 13
 
 
 # ================================================================== JEU
@@ -14432,7 +15029,7 @@ class Game:
         self.text(s, "MULET À VÉLO", self.font_b, W // 2, 22, (255, 210, 60), center=True)
         self.text(s, "Les aventures d'un moustachu à Charleroi", self.font_s, W // 2, 41, (230, 230, 240), center=True)
         for i, label in enumerate(LEVEL_MENU):
-            x, y = 36 + (i // MENU_ROWS) * 170, 49 + (i % MENU_ROWS) * 9.7
+            x, y = 36 + (i // MENU_ROWS) * 170, 49 + (i % MENU_ROWS) * 9.0
             sel = i == self.menu_i
             if sel:
                 pygame.draw.rect(s, (200, 40, 45), (x - 8, int(y) - 1, 166, 12), border_radius=3)
@@ -14487,7 +15084,7 @@ class Game:
             self.window = pygame.display.set_mode(self.win_size)
 
     def typing_active(self):
-        return self.kind in ("race", "ride", "police", "anthem") and self.state == "play"
+        return self.kind in ("race", "ride", "police", "anthem", "deco") and self.state == "play"
 
     def writing(self):
         """Niveau 17 : on ecrit un vrai texte, toutes les touches comptent (P et M compris)."""
@@ -14596,7 +15193,7 @@ class Game:
 
     async def run(self):
         running = True
-        self.realtime = True  # la chanson du niveau 20 suit la vraie horloge
+        self.realtime = True  # la chanson du niveau 21 suit la vraie horloge
         while running:
             events = pygame.event.get()
             for ev in events:
@@ -14743,7 +15340,7 @@ def bot_input(g, f):
         bot_bar(g.stage, inp, f)
     elif g.kind == "path":
         bot_path(g.stage, inp, f)
-    elif g.kind in ("arcade", "fish", "market", "house", "party", "police", "ride", "futsal", "anthem", "cans", "palace", "concert"):
+    elif g.kind in ("arcade", "fish", "market", "house", "party", "police", "ride", "futsal", "deco", "anthem", "cans", "palace", "concert"):
         g.stage.bot(inp)
     elif g.kind in ("drive", "road2"):
         st = g.stage
@@ -14824,7 +15421,7 @@ def selftest():
 
 def selftest_play(part):
     """Le robot joue tous les niveaux a la suite."""
-    first, last = {1: (0, 10), 2: (10, 12), 4: (12, 16), 5: (20, 99), 6: (16, 20)}.get(part, (0, 99))
+    first, last = {1: (0, 10), 2: (10, 12), 4: (12, 16), 5: (21, 99), 6: (16, 21)}.get(part, (0, 99))
     random.seed(1)
     g = Game()
     out_dir = os.path.dirname(os.path.abspath(__file__))
@@ -15289,7 +15886,7 @@ def selftest_checks():
     st.players[5]["y"] = 5.0
     g.update(Input())
     assert st.score == [1, 0] and st.goal_t, st.score
-    # niveau 20 : les lettres au bon moment, les fautes, l'echec et la pause
+    # niveau 21 : les lettres au bon moment, les fautes, l'echec et la pause
     g.load_level(LEVEL_KINDS.index("anthem"))
     g.state = "play"
     st = g.stage
@@ -15315,7 +15912,7 @@ def selftest_checks():
         if g.lives != lives:
             break
     assert g.lives == lives - 1, "dix fautes : on perd"
-    # niveau 20 : chaque discours reste affiche tant qu'on n'a pas appuye sur ENTREE
+    # niveau 21 : chaque discours reste affiche tant qu'on n'a pas appuye sur ENTREE
     g.load_level(LEVEL_KINDS.index("anthem"))
     g.state = "play"
     st = g.stage
@@ -15328,7 +15925,7 @@ def selftest_checks():
         inp.start_pressed = True
         g.update(inp)
     assert g.state == "clear", g.state
-    # niveau 21 : une Cara change l'adversaire en coequipier, le velo l'assomme, le soda blesse
+    # niveau 22 : une Cara change l'adversaire en coequipier, le velo l'assomme, le soda blesse
     g.load_level(LEVEL_KINDS.index("cans"))
     g.state = "play"
     st = g.stage
@@ -15380,7 +15977,7 @@ def selftest_checks():
     tune = gen_music()
     assert 40 < len(tune) / RATE < 60 and max(abs(v) for v in tune) < 1.0, (len(tune) / RATE, max(abs(v) for v in tune))
     assert abs(tune[0]) < 0.05 and abs(tune[-1]) < 0.05, "la boucle claque"
-    # niveau 22 : les phrases attendent ENTREE, les lignes se tracent, se rembobinent et se payent
+    # niveau 23 : les phrases attendent ENTREE, les lignes se tracent, se rembobinent et se payent
     for rows in PAL_MAPS:
         assert len(rows["rows"]) == PAL_H and all(len(r) == PAL_W for r in rows["rows"]), rows["title"]
     g.load_level(LEVEL_KINDS.index("palace"))
@@ -15431,7 +16028,7 @@ def selftest_checks():
     for _ in range(3):
         g.update(Input())
     assert st.over, "le roi s'impatiente"
-    # niveau 23 : le concert, ses notes, les fautes, la guitare qui se tait, la fin
+    # niveau 24 : le concert, ses notes, les fautes, la guitare qui se tait, la fin
     g.load_level(LEVEL_KINDS.index("concert"))
     g.state = "play"
     st = g.stage
@@ -15478,6 +16075,47 @@ def selftest_checks():
         if g.state == "win":
             break
     assert g.state == "win" and st.good == len(st.notes) and st.bad == 0, (g.state, st.good, st.bad)
+    # niveau 20 : le bourgmestre attend ENTREE, les fanions, les pigeons, les deux facons de perdre
+    g.load_level(LEVEL_KINDS.index("deco"))
+    g.state = "play"
+    st = g.stage
+    for _ in range(300):
+        g.update(Input())
+    assert st.phase == "intro" and st.talk == 0 and st.total > 25, st.total
+    st.phase = "route"
+
+    def tap(c):
+        inp = Input()
+        inp.typed = [c]
+        g.update(inp)
+        for _ in range(20):
+            g.update(Input())
+    i, side = next(k for k, h in sorted(st.houses.items()) if h["want"])
+    st.z = i * st.SLOT + 0.6 - st.AIM
+    tap("a" if side < 0 else "z")
+    assert st.done == 1 and st.houses[(i, side)]["on"], "la maison est decoree"
+    st.z = i * st.SLOT + 0.6 - st.AIM
+    tap("a" if side < 0 else "z")
+    assert st.done == 1 and st.waste == 1, "une seule fois"
+    b = st.birds[0]
+    st.z = b["z"] - 8
+    press("space_pressed")
+    assert b["fly"] and st.hearts == 3, "le klaxon chasse les pigeons"
+    b = st.birds[1]
+    st.z = b["z"] - st.CAR - 0.3
+    for _ in range(10):
+        g.update(Input())
+    assert st.hearts == 2, "sans klaxon, ils salissent tout"
+    st.birds, st.z = [], (st.N - 1.1) * st.SLOT
+    lives = g.lives = 5
+    for _ in range(400):
+        g.update(Input())
+        if g.lives != lives:
+            break
+    assert g.lives == lives - 1, "pas assez de maisons : on recommence"
+    # niveau 22 : l'accent des visiteurs
+    for lines, foreign in CansStage.TALK:
+        assert not foreign or not any(c in "rR" for ln in lines for c in ln), lines
 
 
 if __name__ == "__main__":
