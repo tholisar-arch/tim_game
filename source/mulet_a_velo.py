@@ -11218,14 +11218,18 @@ class DecoStage(StageBase):
         if z1 < 1.7:
             return
         wall, far, tall = side * self.WALL, z1 > 26, h["h"]
+        plain = z0 > 12  # de loin, on se passe des encadrements et des rangs de briques
+        F, HOR, EYE, cam, poly = self.F, self.HOR, self.EYE, self.x * 0.55, pygame.draw.polygon
 
         def quad(a, b, y0, y1, col, out=0.0):
             """Un rectangle de la facade : de a a b (0 a 1, dans la longueur), de y0 a y1 en hauteur."""
             za, zb = max(1.6, z0 + (z1 - z0) * a), z0 + (z1 - z0) * b
             if zb <= za:
                 return
-            w = wall - side * out
-            pygame.draw.polygon(surf, col, [self.at(w, za, y0), self.at(w, zb, y0), self.at(w, zb, y1), self.at(w, za, y1)])
+            ka, kb, w = F / za, F / zb, wall - side * out - cam
+            xa, xb = W // 2 + w * ka, W // 2 + w * kb
+            if -2 < xb < W + 2:  # hors de l'ecran, on ne dessine rien
+                poly(surf, col, ((xa, HOR + (EYE - y0) * ka), (xb, HOR + (EYE - y0) * kb), (xb, HOR + (EYE - y1) * kb), (xa, HOR + (EYE - y1) * ka)))
         c = h["c"]
         dim = [int(v * 0.62) for v in c]
         if z0 > 1.6:  # le pignon, face a nous
@@ -11234,7 +11238,7 @@ class DecoStage(StageBase):
             top = self.at(wall + side * 0.8, z0, tall + 0.5)
             pygame.draw.polygon(surf, dim, [a, b, top, f, e])
         quad(0, 1, 0, tall, c)
-        if not far:
+        if not plain:
             for q in range(1, 6):  # les rangs de briques
                 y = tall * q / 6.0
                 za, zb = max(1.6, z0), z1
@@ -11249,18 +11253,24 @@ class DecoStage(StageBase):
         for q in range(3):
             a = 0.1 + q * 0.3
             glass = (250, 222, 140) if h["lit"] >> q & 1 else (52, 60, 78)
-            quad(a, a + 0.2, tall * 0.58, tall * 0.9, (216, 212, 204))
+            if not plain:
+                quad(a, a + 0.2, tall * 0.58, tall * 0.9, (216, 212, 204))
             quad(a + 0.025, a + 0.175, tall * 0.61, tall * 0.87, glass)
+        if far:
+            return
         if h["shop"]:
-            quad(0.08, 0.62, tall * 0.12, tall * 0.42, (216, 212, 204))
+            if not plain:
+                quad(0.08, 0.62, tall * 0.12, tall * 0.42, (216, 212, 204))
             quad(0.11, 0.59, tall * 0.15, tall * 0.39, (110, 130, 146))
             quad(0.05, 0.65, tall * 0.42, tall * 0.5, h["door"], 0.12)
         else:
-            quad(0.12, 0.5, tall * 0.16, tall * 0.42, (216, 212, 204))
+            if not plain:
+                quad(0.12, 0.5, tall * 0.16, tall * 0.42, (216, 212, 204))
             quad(0.15, 0.47, tall * 0.19, tall * 0.39, (52, 60, 78))
-        quad(0.7, 0.88, 0, tall * 0.42, (216, 212, 204))
+        if not plain:
+            quad(0.7, 0.88, 0, tall * 0.42, (216, 212, 204))
         quad(0.725, 0.855, 0, tall * 0.39, h["door"])
-        if h["deco"] >= 1 and not far:  # les fanions le long de la facade, et un drapeau
+        if h["deco"] >= 1 and z0 < 18:  # les fanions le long de la facade, et un drapeau
             for q in range(9):
                 a = q / 9.0
                 za, zb = z0 + (z1 - z0) * a, z0 + (z1 - z0) * (a + 0.09)
