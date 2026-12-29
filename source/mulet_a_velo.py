@@ -19398,18 +19398,33 @@ SAX_FIN = (39.13, 49.64)  # la fin des deux morceaux, en secondes
 
 
 def draw_sax(surf, x, y, side=1):
-    """Un saxophone : le bec en (x, y), le pavillon plus bas, du cote side."""
-    k, gold, light = (70, 44, 10), (232, 176, 48), (255, 230, 130)
-    pts = [(x, y), (x + side * 5, y - 1), (x + side * 7, y + 3), (x + side * 9, y + 21), (x + side * 13, y + 25), (x + side * 18, y + 21), (x + side * 20, y + 12)]
-    for w, c in ((7, k), (5, gold)):
-        pygame.draw.lines(surf, c, False, pts[1:], w)
-        pygame.draw.line(surf, c, pts[0], pts[1], w - 3)
-    pygame.draw.polygon(surf, k, [(x + side * 16, y + 14), (x + side * 13, y + 5), (x + side * 27, y + 5), (x + side * 23, y + 14)])
-    pygame.draw.polygon(surf, gold, [(x + side * 17, y + 13), (x + side * 15, y + 6), (x + side * 25, y + 6), (x + side * 22, y + 13)])
-    pygame.draw.line(surf, light, (x + side * 15, y + 6), (x + side * 25, y + 6))
-    for q in range(4):
-        surf.fill(light, (x + side * (8 + q // 2) - 1, y + 5 + q * 4, 2, 2))
-    surf.fill((24, 20, 22), (x - 1, y - 1, 3, 3))
+    """Un saxophone : le bec en (x, y), le corps qui s'elargit, la culasse en U et le grand pavillon qui remonte, du cote side."""
+    k, gold, light, dark = (70, 44, 10), (236, 178, 46), (255, 236, 150), (176, 116, 22)
+    path = [(4, -2, 2), (8, -2, 2), (10, 1, 2), (11, 6, 3), (12, 12, 3), (13, 18, 3), (14, 23, 4), (17, 27, 4), (21, 28, 4), (25, 25, 4), (27, 20, 5), (29, 15, 5)]
+    dots = []
+    for (x0, y0, r0), (x1, y1, r1) in zip(path, path[1:]):
+        for q in range(6):
+            u = q / 6.0
+            dots.append((x + side * (x0 + (x1 - x0) * u), y + y0 + (y1 - y0) * u, r0 + (r1 - r0) * u))
+    bell = [(24, 16), (22, 5), (39, 5), (34, 16)]
+    pygame.draw.polygon(surf, k, [(x + side * a + (side if a > 30 else -side), b + y) for a, b in bell])
+    for px, py, r in dots:
+        pygame.draw.circle(surf, k, (int(px), int(py)), int(r) + 1)
+    for px, py, r in dots:
+        pygame.draw.circle(surf, gold, (int(px), int(py)), int(r))
+    pygame.draw.polygon(surf, gold, [(x + side * a, b + y) for a, b in bell])
+    pygame.draw.line(surf, dark, (x + side * 34, y + 14), (x + side * 37, y + 7), 2)
+    mouth = pygame.Rect(0, 0, 21, 7)  # l'ouverture du pavillon
+    mouth.center = (x + side * 30, y + 5)
+    pygame.draw.ellipse(surf, k, mouth.inflate(2, 2))
+    pygame.draw.ellipse(surf, light, mouth)
+    pygame.draw.ellipse(surf, (110, 66, 14), mouth.inflate(-4, -3))
+    for q in range(5):  # les cles, bien rondes
+        cx, cy = x + side * (11 + q // 2), y + 5 + q * 4
+        pygame.draw.circle(surf, k, (cx, cy), 2)
+        surf.fill(light, (cx - 1, cy - 1, 2, 2))
+    pygame.draw.line(surf, light, (x + side * 26, y + 9), (x + side * 27, y + 15))
+    pygame.draw.line(surf, (24, 20, 22), (x - side, y), (x + side * 5, y - 2), 3)  # le bec noir
 
 
 def draw_sax_hero(surf, x, feet, t, play=0.0):
@@ -19418,16 +19433,19 @@ def draw_sax_hero(surf, x, feet, t, play=0.0):
     feet -= int(abs(math.sin(t * 0.11)) * 2 * play)
     draw_front_hero(surf, x, feet, t, mic=False, arms=False)
     k, top, hx = (24, 20, 22), feet - 35, x + int(round(math.sin(t * 0.08) * 1.5))
-    draw_sax(surf, hx + 1, top - 2)
     tap = int(t // 7 % 2 * (play > 0))  # les doigts bougent sur les cles
-    for shoulder, elbow, hand in (((x + 10, top + 4), (x + 18, top + 13), (hx + 11, top + 14 + tap)), ((x - 10, top + 4), (x - 12, top + 13), (hx + 7, top + 6 + (1 - tap) * (play > 0)))):
-        for w, c in ((6, k), (4, SKIN)):
-            pygame.draw.lines(surf, c, False, [shoulder, elbow, hand], w)
-            pygame.draw.circle(surf, c, elbow, w // 2)
-        pygame.draw.circle(surf, k, hand, 4)
-        pygame.draw.circle(surf, SKIN, hand, 3)
-        for q in (-1, 1):
-            surf.fill((170, 116, 84), (hand[0] + 1, hand[1] + q, 2, 1))
+    high, low = (hx + 11, top + 7), (hx + 13, top + 17)
+    for pts in ([(x + 9, top + 4), (x + 12, top + 12), low], [(x - 9, top + 4), (x - 11, top + 12), high]):
+        for w, c in ((7, k), (5, SKIN)):  # une manche courte puis l'avant-bras
+            pygame.draw.lines(surf, c, False, pts, w)
+            pygame.draw.circle(surf, c, pts[1], w // 2)
+        pygame.draw.line(surf, k, pts[0], ((pts[0][0] + pts[1][0]) // 2, (pts[0][1] + pts[1][1]) // 2), 7)
+        pygame.draw.line(surf, (245, 245, 245), pts[0], ((pts[0][0] + pts[1][0]) // 2, (pts[0][1] + pts[1][1]) // 2), 5)
+    draw_sax(surf, hx + 1, top - 2)
+    for (px, py), n in ((high, tap), (low, 1 - tap)):  # les doigts passent par-dessus
+        for q in range(3):
+            surf.fill(k, (px - 2, py - 3 + q * 3, 6 + (q == n), 3))
+            surf.fill(SKIN, (px - 2, py - 2 + q * 3, 5 + (q == n), 2))
 
 
 def draw_saxophonist(surf, x, feet, t, i):
@@ -20180,28 +20198,28 @@ def make_top_duo(who, frame, turn):
     """Mulet (casquette bleue, mulet au vent, maillot zebre) ou l'amorti (pull noir, training a bande), vus du ciel, a la taille des passants. turn = 0..15."""
     key = (who, frame, turn)
     if key not in _TOP_DUO:
-        s = pygame.Surface((19, 19), pygame.SRCALPHA)  # le meme gabarit que make_top_ped
-        k, d, hero = (22, 18, 22), (0, 3, 0, -3)[frame], who == "hero"
+        s = pygame.Surface((19, 19), pygame.SRCALPHA)
+        k, d, hero = (30, 26, 28), (0, 3, 0, -3)[frame], who == "hero"
         for y, e in ((6, d), (11, -d)):  # les jambes et les chaussures
-            s.fill(SKIN if hero else (84, 94, 140), (min(9, 9 + e), y, 3 + abs(e), 2))
+            s.fill(SKIN if hero else (54, 64, 110), (min(9, 9 + e), y, 3 + abs(e), 2))
             s.fill((240, 240, 240), (10 + e if e >= 0 else 7 + e, y, 3, 2))
         pygame.draw.ellipse(s, k, (4, 1, 11, 17))
-        pygame.draw.ellipse(s, (246, 246, 244) if hero else (62, 60, 70), (5, 2, 9, 15))
+        pygame.draw.ellipse(s, (246, 246, 244) if hero else (66, 64, 76), (5, 2, 9, 15))
         if hero:
-            for y in (4, 7, 11, 14):  # les rayures
-                s.fill((22, 22, 26), (6, y, 7, 1))
-            for y in range(7, 13):  # le mulet, sur la nuque et le dos
-                n = 6 - abs(y - 9) + (y + frame) % 2
-                s.fill(HAIR if y % 2 else HAIR_DK, (9 - n, y, n, 1))
+            for y in (4, 7, 10, 13):
+                s.fill((24, 24, 28), (5, y, 9, 1))
         for y, e in ((2, -d), (15, d)):  # les bras balancent
             s.fill(k, (9 + e, y - 1, 5, 4))
             s.fill(SKIN, (10 + e, y, 3, 2))
+        if hero:  # le mulet, sur la nuque et le dos
+            for y in range(7, 12):
+                n = 7 - abs(y - 9) + (y + frame) % 2
+                s.fill(HAIR if y % 2 else HAIR_DK, (9 - n, y, n, 1))
         pygame.draw.circle(s, k, (9, 9), 4)
         pygame.draw.circle(s, SKIN, (10, 9), 3)
-        pygame.draw.circle(s, (48, 104, 220) if hero else (40, 34, 38), (8, 9), 3)
+        pygame.draw.circle(s, (56, 116, 236) if hero else (36, 30, 34), (9 if hero else 8, 9), 3)
         if hero:
-            s.fill((34, 78, 180), (11, 7, 3, 5))  # la visiere
-            s.fill((120, 170, 250), (7, 7, 2, 1))
+            s.fill((28, 66, 160), (12, 7, 3, 5))  # la visiere
         else:
             s.fill(SKIN, (12, 8, 2, 2))
         _TOP_DUO[key] = pygame.transform.rotate(s, -turn * 22.5)
@@ -20235,7 +20253,7 @@ class NightCity(CityGame):
         ring = [(self.fiesta["x"] + math.cos(a + k * 0.4) * 70, self.fiesta["y"] + math.sin(a + k * 0.4) * 70) for k in range(16)]
         self.zone = next((p for p in ring if self.open_cell((int(p[0]) // 16, int(p[1]) // 16), 11)), (self.fiesta["x"], self.fiesta["y"]))  # pres d'elle, dans la rue
         self.foot = dict(zip(("x", "y"), cw(self.START)), a=0.0, walk=0)
-        self.pal = {"x": self.foot["x"] - 13, "y": self.foot["y"] + 5, "a": 0.0, "walk": 0}
+        self.pal = {"x": self.foot["x"] - 16, "y": self.foot["y"] + 8, "a": 0.0, "walk": 0}
         self.found, self.stolen, self.said, self.near, self.home = False, 0, 0, None, 0
         self.lamps = [(cw(p)[0] + dx, cw(p)[1] + dy) for _n, w, pts in CITY_ROADS for p, dx, dy in
                       [((a_[0] + (b_[0] - a_[0]) * u_, a_[1] + (b_[1] - a_[1]) * u_), 0, 0) for a_, b_ in zip(pts, pts[1:]) for u_ in (0.0, 0.5)]]
@@ -20521,10 +20539,8 @@ class ShopStage(TaleStage):
     GOAL, GRAB = 31, 22
     GOODS = [("Fromage", 5, 88), ("Pain au chocolat", 2, 168), ("Hamburger", 8, 251)]
     TALKS = {"intro": [("dame", ["Bonsoir ! Je suis à vous", "dans une minute."]), ("amorti", ["Trente et un euros. Pas un de plus.", "Attends qu'elle serve quelqu'un..."])],
-             "fin": [("amorti", ["Trente et un euros tout juste !", "Han ouais !"]), ("hero", ["Et asteure, ti, tu vas dormir !"]), ("amorti", ["Zzz... han ouais... zzz..."])],
-             "dehors": [("roi", ["Mulet ! Enfin, te voilà !", "L'heure est grave..."]), ("roi", ["Le pays est assoiffé : il n'y a plus", "une goutte de bière au royaume !"]), ("hero", ["Plus d'bière ? Nondédjeu !"]),
-                        ("roi", ["Nous comptons sur toi. Nous t'envoyons", "à la brasserie de Charleroi !"]), ("roi", ["Brasse de la bière, Mulet,", "et sauve le pays !"]), ("hero", ["J'y vais, Majesté !"])]}
-    SPOTS = {"dame": (190, 66), "amorti": (32, 146), "hero": (74, 152), "roi": (262, 112)}
+             "fin": [("amorti", ["Trente et un euros tout juste !", "Han ouais !"]), ("hero", ["Et asteure, ti, tu vas dormir !"]), ("amorti", ["Zzz... han ouais... zzz..."])]}
+    SPOTS = {"dame": (190, 66), "amorti": (32, 146), "hero": (74, 152)}
 
     def __init__(self, game):
         super().__init__(game)
@@ -20533,7 +20549,7 @@ class ShopStage(TaleStage):
         self.client, self.cx, self.served, self.why_text = 0, 420.0, 0, ""
         self.han, self.seen = 0, 0
         self.hx, self.wish = 66.0, ""  # wish : ce qu'il fera une fois devant la vitrine
-        self.bg, self.street, self.king = self.make_shop(), None, 420.0
+        self.bg = self.make_shop()
 
     def make_shop(self):
         g = self.g
@@ -20563,14 +20579,16 @@ class ShopStage(TaleStage):
                         s.fill((250, 250, 246), (x + 1, y + 14, w - 3, 4))
                     x += w + 1
                 s.fill((226, 226, 230), (x0 + 2, y + 23, x1 - x0 - 4, 2))
+        s.fill((44, 48, 58), (7, 60, 102, 23))  # le rayon des bieres : vide
+        for q in range(5):
+            s.fill((60, 64, 76), (14 + q * 20, 80, 12, 2))
+        for x in (30, 86):
+            pygame.draw.line(s, (200, 190, 170), (x, 58), (x, 64))
+        pygame.draw.rect(s, (60, 40, 26), (11, 62, 94, 19))
+        pygame.draw.rect(s, (252, 240, 196), (12, 63, 92, 17))
+        g.text(s, "BEER SOLD OUT", g.font_s, 58, 71, (196, 26, 34), center=True, shadow=False)
         pygame.draw.rect(s, (22, 24, 40), (120, 26, 144, 20), border_radius=3)  # l'enseigne au neon
         g.text(s, "MAGASIN DE NUIT", g.font_m, 192, 36, (120, 255, 190), center=True)
-        for q in (128, 162):  # l'ecriteau : plus une seule biere
-            pygame.draw.line(s, (90, 80, 70), (q, 47), (q, 57))
-        pygame.draw.rect(s, (60, 34, 24), (113, 56, 70, 30), border_radius=2)
-        pygame.draw.rect(s, (255, 250, 230), (115, 58, 66, 26))
-        g.text(s, "BEER", g.font_s, 148, 65, (200, 30, 40), center=True, shadow=False)
-        g.text(s, "SOLD OUT", g.font_s, 148, 77, (200, 30, 40), center=True, shadow=False)
         for x in (40, 176, 312):
             s.fill((250, 252, 240), (x, 22, 40, 3))
         for y in range(150, H, 11):
@@ -20664,81 +20682,7 @@ class ShopStage(TaleStage):
         return self.why_text
 
     def do_fin(self, inp):
-        if self.chat(inp):
-            self.go("dehors")
-            self.SPOTS = dict(self.SPOTS, hero=(170, 142))
-
-    def do_dehors(self, inp):
-        """Le heros sort, le magasin derriere lui ; le roi arrive a pied."""
-        if self.king > 262:
-            self.king, self.pt = max(262.0, self.king - 1.7), 0
-            return None
         return "clear" if self.chat(inp) else None
-
-    def make_street(self):
-        """La facade du magasin, rue de la Montagne, la nuit."""
-        g = self.g
-        s = pygame.Surface((W, H))
-        shade_sky(s, (14, 16, 40), (52, 46, 84), 160)
-        rnd = random.Random(5)
-        for _ in range(40):
-            s.fill((220, 224, 250), (rnd.randrange(W), rnd.randrange(50), 1, 1))
-        for x, w, h, c in ((-8, 62, 128, (84, 48, 48)), (330, 62, 120, (74, 52, 60))):  # les maisons voisines
-            s.fill(c, (x, 164 - h, w, h))
-            pygame.draw.polygon(s, (38, 34, 48), [(x - 3, 164 - h), (x + w + 3, 164 - h), (x + w // 2, 144 - h)])
-            for q in range(6):
-                s.fill((250, 214, 120) if q in (1, 4) else (34, 36, 56), (x + 12 + q % 2 * 26, 174 - h + q // 2 * 34, 13, 19))
-        s.fill((112, 60, 50), (54, 22, 276, 142))
-        for y in range(22, 164, 6):
-            s.fill((94, 48, 42), (54, y, 276, 1))
-        for x in (76, 124, 246, 294):  # l'etage
-            s.fill((214, 206, 190), (x - 2, 28, 20, 24))
-            s.fill((38, 42, 64), (x, 30, 16, 20))
-        pygame.draw.rect(s, (22, 24, 40), (92, 56, 200, 24), border_radius=4)
-        pygame.draw.rect(s, (120, 255, 190), (92, 56, 200, 24), 1, border_radius=4)
-        g.text(s, "MAGASIN DE NUIT", g.font_big, 192, 69, (120, 255, 190), center=True)
-        for x0, x1 in ((62, 154), (230, 322)):  # les vitrines
-            s.fill((40, 34, 40), (x0 - 2, 86, x1 - x0 + 4, 66))
-            s.fill((255, 236, 176), (x0, 88, x1 - x0, 62))
-            for y in (108, 128, 148):
-                x = x0 + 4
-                while x < x1 - 10:
-                    w, h = rnd.randrange(5, 10), rnd.randrange(8, 15)
-                    s.fill(rnd.choice(((206, 60, 56), (240, 190, 60), (70, 130, 190), (90, 160, 90), (230, 130, 60))), (x, y - h, w, h))
-                    x += w + 3
-                s.fill((130, 90, 60), (x0, y, x1 - x0, 2))
-        s.fill((40, 34, 40), (164, 86, 56, 78))  # la porte
-        s.fill((255, 240, 190), (168, 90, 48, 74))
-        s.fill((40, 34, 40), (191, 90, 2, 74))
-        pygame.draw.rect(s, (255, 250, 230), (171, 96, 42, 21))
-        for q, word in enumerate(("BEER", "SOLD OUT")):
-            g.text(s, word, g.font_t, 192, 102 + q * 9, (200, 30, 40), center=True, shadow=False)
-        s.fill((96, 96, 112), (0, 164, W, 34))
-        for x in range(0, W, 26):
-            s.fill((80, 80, 96), (x, 164, 1, 34))
-        s.fill((140, 140, 154), (0, 196, W, 3))
-        s.fill((50, 50, 64), (0, 199, W, 17))
-        light = pygame.Surface((W, H), pygame.SRCALPHA)
-        pygame.draw.polygon(light, (255, 236, 170, 46), [(150, 164), (234, 164), (270, 199), (114, 199)])
-        s.blit(light, (0, 0))
-        return s
-
-    def draw_dehors(self, surf):
-        t = self.t
-        if self.street is None:
-            self.street = self.make_street()
-        surf.blit(self.street, (0, 0))
-        draw_amorti(surf, 120, 198, t)
-        self.g.text(surf, "zzz"[:1 + t // 24 % 3], self.g.font_s, 132, 128 - t // 12 % 6, (210, 220, 255))
-        draw_front_hero(surf, 170, 202, t, mic=False)
-        pygame.draw.polygon(surf, (30, 26, 30), [(180, 182), (200, 182), (203, 204), (177, 204)])  # le butin
-        pygame.draw.polygon(surf, (90, 110, 160), [(181, 183), (199, 183), (202, 203), (178, 203)])
-        for i in range(3):
-            self.draw_good(surf, i, 184 + i * 6, 180)
-        walking = self.king > 262
-        draw_king(surf, int(self.king), 204 - (int(abs(math.sin(t * 0.2)) * 2) if walking else 0), t)
-        if not walking:
-            self.draw_talk(surf, 12)
 
     # ------------------------------------------ dessin
     def draw_good(self, surf, i, x, y):
@@ -20882,735 +20826,752 @@ class ShopStage(TaleStage):
             inp.space_pressed = True
 
 
-# ================================================================== NIVEAUX 40 ET 41 : LA BRASSERIE, LE BANQUET
-MULET_BEERS = [("BLONDE", (240, 186, 66), (1, 1), 1), ("BRUNE", (122, 62, 30), (1, 2), 1), ("IPA", (226, 128, 40), (1, 1), 3)]  # (nom, couleur, malts, houblons)
-_BOTTLES = {}
+# ================================================================== NIVEAUX 40 ET 41 : LA BIERE DU MULET ET LE BANQUET
+BEERS = [("BLONDE", (244, 190, 60)), ("BRUNE", (112, 54, 26)), ("IPA", (224, 128, 40))]
+_LABELS = {}
 
 
-def mulet_letters(surf, font, word, cx, y):
-    """Le lettrage special de l'etiquette : lettres dorees au contour sombre, posees en arc."""
-    wide = [font.size(c)[0] for c in word]
-    x = cx - sum(wide) // 2
-    for i, c in enumerate(word):
-        d = abs(i - (len(word) - 1) / 2.0)
-        yy = int(y + d * d * 0.9)
-        for ox, oy in ((-1, 0), (1, 0), (0, -1), (0, 1), (1, 1)):
-            surf.blit(font.render(c, False, (90, 16, 24)), (x + ox, yy + oy))
-        surf.blit(font.render(c, False, (255, 214, 70)), (x, yy))
-        x += wide[i]
+def draw_mulet_head(surf, x, y):
+    """La tete de Mulet pour les etiquettes (34 x 34), centree en (x, y)."""
+    k = (36, 22, 18)
+    for side in (-1, 1):  # le mulet, bien fourni
+        pygame.draw.polygon(surf, k, [(x + side * 7, y - 6), (x + side * 15, y + 6), (x + side * 17, y + 17), (x + side * 6, y + 14)])
+        pygame.draw.polygon(surf, HAIR, [(x + side * 8, y - 4), (x + side * 13, y + 6), (x + side * 15, y + 15), (x + side * 7, y + 12)])
+        pygame.draw.line(surf, HAIR_DK, (x + side * 10, y), (x + side * 11, y + 12))
+    pygame.draw.circle(surf, k, (x, y + 1), 12)
+    pygame.draw.circle(surf, SKIN, (x, y + 1), 11)
+    pygame.draw.ellipse(surf, k, (x - 13, y - 15, 26, 14))
+    pygame.draw.ellipse(surf, (40, 90, 200), (x - 12, y - 14, 24, 12))
+    pygame.draw.rect(surf, (26, 60, 146), (x - 13, y - 6, 26, 4), border_radius=2)
+    for q in (-6, 3):
+        surf.fill((255, 255, 255), (x + q, y - 1, 4, 3))
+        surf.fill(k, (x + q + 1, y - 1, 2, 3))
+    surf.fill((222, 150, 115), (x - 1, y + 1, 3, 4))
+    for side in (-1, 1):
+        pygame.draw.line(surf, (70, 34, 12), (x, y + 5), (x + side * 8, y + 8), 4)
+        pygame.draw.line(surf, (70, 34, 12), (x + side * 8, y + 8), (x + side * 11, y + 2), 3)
 
 
-def make_mulet_bottle(kind, g=None):
-    """La biere du Mulet. Sans g : la petite bouteille (12x28) ; avec g : la grande (76x152) et sa belle etiquette."""
-    key = (kind, g is not None)
-    if key in _BOTTLES:
-        return _BOTTLES[key]
-    name, col = MULET_BEERS[kind][:2]
-    k, glass, shine = (30, 18, 14), (104, 56, 26), (160, 98, 50)
-    if g is None:
-        s = pygame.Surface((12, 28), pygame.SRCALPHA)
-        s.fill(k, (3, 0, 6, 12))
-        pygame.draw.rect(s, k, (0, 9, 12, 19), border_radius=3)
-        s.fill((236, 190, 60), (4, 1, 4, 2))
-        s.fill(glass, (4, 3, 4, 8))
-        pygame.draw.rect(s, glass, (1, 10, 10, 17), border_radius=2)
-        s.fill(shine, (2, 12, 1, 13))
-        s.fill((255, 246, 220), (1, 13, 10, 11))
-        s.fill(col, (1, 23, 10, 2))
-        s.fill((40, 90, 200), (3, 14, 6, 2))  # la tete de Mulet : casquette, visage, moustache, mulet
-        s.fill(HAIR, (2, 16, 8, 5))
-        s.fill(SKIN, (3, 16, 6, 5))
-        s.fill((70, 34, 12), (3, 19, 6, 1))
-        s.fill(k, (4, 17, 1, 1))
-        s.fill(k, (7, 17, 1, 1))
-    else:
-        s = pygame.Surface((76, 152), pygame.SRCALPHA)
-        for d, c in ((2, k), (0, glass)):
-            pygame.draw.rect(s, c, (28 - d, 10 - d, 20 + d * 2, 44 + d))
-            pygame.draw.polygon(s, c, [(28 - d, 36), (48 + d, 36), (70 + d, 62), (6 - d, 62)])
-            pygame.draw.rect(s, c, (6 - d, 58, 64 + d * 2, 90 + d), border_radius=6)
-        pygame.draw.rect(s, k, (25, 2, 26, 10), border_radius=3)
-        pygame.draw.rect(s, (236, 190, 60), (27, 4, 22, 6), border_radius=2)
-        s.fill(shine, (32, 14, 2, 24))
-        s.fill(col, (28, 26, 20, 11))
-        g.text(s, name, g.font_s, 38, 51, (255, 255, 255), center=True)
-        pygame.draw.rect(s, (90, 16, 24), (7, 58, 62, 86), border_radius=4)
-        pygame.draw.rect(s, (255, 214, 70), (8, 59, 60, 84), border_radius=4)
-        pygame.draw.rect(s, (255, 246, 220), (10, 61, 56, 80), border_radius=3)
-        pygame.draw.circle(s, col, (38, 95), 23)
-        for q in range(16):  # des rayons autour de la tete
-            a = q * math.pi / 8
-            pygame.draw.line(s, (255, 236, 160), (38 + math.cos(a) * 16, 95 + math.sin(a) * 16), (38 + math.cos(a) * 22, 95 + math.sin(a) * 22))
-        big = pygame.Surface((60, 70), pygame.SRCALPHA)
-        draw_front_hero(big, 30, 60, 0, mic=False)
-        head = big.subsurface((16, 6, 28, 21))
-        s.blit(pygame.transform.scale(head, (56, 42)), (10, 74))
-        g.text(s, "BIÈRE DU", g.font_s, 38, 69, (90, 16, 24), center=True, shadow=False)
-        mulet_letters(s, g.font_m, "MULET", 38, 119)
-    _BOTTLES[key] = s
-    return s
+def make_mulet_label(g, i):
+    """La grande etiquette : « Bière du Mulet » en lettres qui dansent, la tete au milieu, la sorte en bas."""
+    if i not in _LABELS:
+        name, col = BEERS[i]
+        s = pygame.Surface((132, 104), pygame.SRCALPHA)
+        for w, c in ((0, (50, 28, 16)), (2, (255, 214, 90)), (5, (50, 28, 16)), (6, (252, 244, 220))):
+            pygame.draw.ellipse(s, c, (w, w, 132 - 2 * w, 104 - 2 * w))
+        for q in range(24):  # des rayons derriere la tete
+            a = q * math.pi / 12
+            if q % 2:
+                pygame.draw.polygon(s, [min(255, v + 60) for v in col], [(66, 54), (66 + math.cos(a) * 34, 54 + math.sin(a) * 26), (66 + math.cos(a + 0.26) * 34, 54 + math.sin(a + 0.26) * 26)])
+        text = "Bière du Mulet"
+        for q, ch in enumerate(text):  # les lettres suivent l'arrondi
+            a = -math.pi / 2 + (q - (len(text) - 1) / 2.0) * 0.175
+            img = g.font_m.render(ch, False, (190, 30, 36) if q < 5 or q > 8 else (50, 28, 16))
+            img = pygame.transform.rotate(img, -math.degrees(a + math.pi / 2) * 0.8)
+            s.blit(img, img.get_rect(center=(66 + math.cos(a) * 49, 55 + math.sin(a) * 38)))
+        draw_mulet_head(s, 66, 53)
+        pygame.draw.polygon(s, (50, 28, 16), [(22, 74), (110, 74), (104, 82), (110, 91), (22, 91), (28, 82)])
+        pygame.draw.polygon(s, (190, 30, 36), [(24, 75), (107, 75), (102, 82), (107, 90), (24, 90), (30, 82)])
+        g.text(s, name, g.font_m, 66, 82, (255, 250, 230), center=True)
+        _LABELS[i] = s
+    return _LABELS[i]
 
 
-class Walker(TaleStage):
-    """Le heros va et vient a pied ; une touche 1 a 4 l'envoie tout seul vers la bonne reserve."""
-    SPEED, LIMITS, STOCK = 2.7, (14, 370), ()
-
-    def __init__(self, game):
-        super().__init__(game)
-        self.x, self.hand, self.wish, self.move = 190.0, 0, 0, 0  # hand : ce qu'il porte, de 1 a 4 (0 : rien)
-
-    def stroll(self, inp):
-        """Avance d'un pas. Renvoie vrai si on vient de prendre quelque chose."""
-        way = int(inp.right) - int(inp.left)
-        if way:
-            self.wish = 0
-        if 1 <= inp.digit <= 4:
-            self.wish = inp.digit
-        if self.wish:
-            gap = self.STOCK[self.wish - 1] - self.x
-            if abs(gap) < 3:
-                self.hand, self.wish = self.wish, 0
-                self.g.audio.play("key")
-                return True
-            way = 1 if gap > 0 else -1
-        self.move = way
-        self.x = clamp(self.x + way * self.SPEED, *self.LIMITS)
-        return False
-
-    def near_stock(self, reach):
-        k = min(range(4), key=lambda i: abs(self.STOCK[i] - self.x))
-        return k + 1 if abs(self.STOCK[k] - self.x) < reach else 0
-
-    def draw_walker(self, surf, feet):
-        x = int(self.x)
-        hop = int(abs(math.sin(self.t * 0.3)) * 2) if self.move else 0
-        draw_front_hero(surf, x, feet - hop, self.t, mic=False, hands_up=bool(self.hand))
-        if self.hand:
-            self.draw_item(surf, self.hand, x, feet - 62 - hop)
-
-    def draw_chip(self, surf, no, x, y, on=True):
-        """La touche a presser."""
-        pygame.draw.rect(surf, (24, 22, 34), (x - 7, y - 7, 14, 14), border_radius=3)
-        pygame.draw.rect(surf, (255, 226, 90) if on else (120, 120, 136), (x - 6, y - 6, 12, 12), border_radius=2)
-        self.g.text(surf, str(no), self.g.font_s, x, y + 1, (30, 24, 30), center=True, shadow=False)
+def draw_mulet_bottle(surf, x, feet, i=0):
+    """Une bouteille de Biere du Mulet : le verre, la capsule, et l'etiquette avec sa petite tete."""
+    k = (30, 18, 14)
+    pygame.draw.rect(surf, k, (x - 6, feet - 22, 13, 23), border_radius=3)
+    pygame.draw.rect(surf, k, (x - 3, feet - 32, 7, 13))
+    glass = (104, 58, 26) if i != 0 else (134, 82, 30)
+    pygame.draw.rect(surf, glass, (x - 5, feet - 21, 11, 21), border_radius=2)
+    surf.fill(glass, (x - 2, feet - 30, 5, 11))
+    surf.fill((190, 130, 70), (x - 4, feet - 19, 1, 16))
+    surf.fill(BEERS[i][1], (x - 3, feet - 33, 7, 3))
+    surf.fill((252, 244, 220), (x - 5, feet - 16, 11, 12))
+    surf.fill(HAIR, (x - 4, feet - 12, 9, 6))
+    surf.fill(SKIN, (x - 2, feet - 12, 5, 6))
+    surf.fill((40, 90, 200), (x - 3, feet - 15, 7, 3))
+    surf.fill((70, 34, 12), (x - 3, feet - 9, 7, 2))
+    surf.fill((190, 30, 36), (x - 5, feet - 5, 11, 1))
 
 
-# ------------------------------------------------------------------ niveau 40 : la brasserie de Charleroi
-class BrewStage(Walker):
-    """Trois bieres, trois cuves : empatage a 67 degres, ebullition avec le houblon, puis fermentation a 20 degres."""
-    name = "Niveau 40 - La brasserie de Charleroi"
-    tips = ["Suis les recettes : 1 malt blond, 2 malt brun, 3 houblon, 4 levure.",
-            "Gauche / Droite : marcher    ESPACE : verser, vider la cuve",
-            "Devant une cuve : HAUT pour chauffer, BAS pour refroidir.",
-            "Trois cuves, trois bières : brasse tout en même temps !"]
-    fail = "La bière est ratée !"
-    STOCK, VATS = (20, 52, 84, 116), (176, 252, 328)
-    STEPS = [("EMPÂTAGE", 63, 71, "67°", 480), ("CUISSON", 96, 100, "100°", 420), ("FERMENTATION", 18, 24, "20°", 540)]  # nom, mini, maxi, cible, duree
-    NAMES = [("Malt", "blond"), ("Malt", "brun"), ("Houblon",), ("Levure",)]
-    TALKS = {"intro": [("brasseur", ["Mulet ! Le roi m'a prévenu.", "Trois bières à brasser, et vite !"]),
-                       ("brasseur", ["D'abord l'eau et le malt concassé,", "à 67 degrés : c'est l'empâtage."]),
-                       ("brasseur", ["On filtre, puis on fait bouillir", "à 100 degrés avec le houblon."]),
-                       ("brasseur", ["On refroidit à 20 degrés, et là", "seulement, la levure. Une seule fois !"]),
-                       ("hero", ["Han ! Et après, on goûte ?"])],
-             "fin": [("hero", ["La bière du Mulet !", "Avec m'tête dessus !"]), ("roi", ["Félicitations ! Bravo, Mulet,", "mon brave chevalier !"]),
-                     ("roi", ["Grâce à toi, le pays va boire !", "Rentrons au palais..."]), ("roi", ["J'y donne un grand banquet :", "on va boire et manger !"]), ("hero", ["Boire ET manger ? J'arrive !"])]}
-    SPOTS = {"brasseur": (292, 146), "hero": (190, 142), "roi": (300, 116)}
+class BreweryStage(TaleStage):
+    name = "Niveau 40 - La brasserie"
+    tips = ["Plus une goutte de bière dans le pays : le roi compte sur toi !",
+            "Gauche / Droite : marcher   ESPACE : agir devant une cuve",
+            "1 malt blond   2 malt brun   3 houblon   4 levure",
+            "Trois cuves, trois bières : avance-les en même temps !"]
+    first = "roi"
+    fail = "Brassin raté !"
+    TALKS = {"roi": [("roi", ["Mulet ! Mon chevalier !", "Le pays est assoiffé..."]), ("roi", ["Il n'y a plus une goutte de bière", "dans tout le royaume !"]),
+                     ("hero", ["Plus de bière ?!", "Mais c'est la fin du monde, té !"]), ("roi", ["Nous comptons sur toi. File à la", "brasserie de Charleroi !"]),
+                     ("hero", ["J'y cours, Majesté.", "On va soigner ça !"])],
+             "bravo": [("roi", ["Félicitations ! Bravo Mulet,", "mon chevalier de la mousse !"]), ("roi", ["Le pays est sauvé.", "Viens au palais, tout le monde t'attend !"]),
+                       ("roi", ["Un grand banquet :", "à boire et à manger pour tous !"]), ("hero", ["À manger aussi ?", "J'arrive, Majesté !"])]}
+    SPOTS = {"roi": (262, 96), "hero": (122, 146)}
+    # sorte : malts (1 blond, 2 brun), degres de l'empatage, nombre de houblons
+    RECIPES = [((1, 1), 65, 1), ((1, 2, 2), 68, 1), ((1, 1, 2), 66, 3)]
+    ITEMS = {1: "MALT BLOND", 2: "MALT BRUN", 3: "HOUBLON", 4: "LEVURE"}
+    BINS = {1: 24, 2: 56, 3: 88, 4: 120}
+    VATS = (186, 264, 342)
+    LIMIT = 200 * FPS
 
     def __init__(self, game):
         super().__init__(game)
-        self.vats = [None, None, None]
-        self.log = [{"eau": 0, "malt": [], "hop": 0, "lev": 0, "ok": False} for _ in MULET_BEERS]
-        self.next, self.heat, self.why_text = 0, 0, ""
-        self.bg = self.make_hall()
+        self.x, self.goal, self.hold, self.walk, self.face = 150.0, None, 0, 0, 1
+        self.left, self.next, self.done, self.why_text = self.LIMIT, 1, [], ""
+        self.v1 = {"beer": 0, "eau": False, "got": [], "temp": 15.0, "feu": False, "ok": False}
+        self.v2 = self.v3 = None
+        self.show = 0
+        self.front, self.room = self.make_front(), self.make_room()
 
-    def make_hall(self):
-        s = pygame.Surface((W, H))
-        for y in range(0, 172, 8):  # les briques de Charleroi
-            for x in range(-(y // 8 % 2) * 8, W, 16):
-                s.fill([(140, 70, 52), (148, 76, 56), (132, 64, 48)][(x * 5 + y * 3) // 8 % 3], (x, y, 15, 7))
-                s.fill((104, 52, 42), (x, y + 7, 16, 1))
-        for x in (138, 214, 290, 366):  # les colonnes de fonte
-            s.fill((44, 50, 56), (x - 4, 58, 7, 114))
-            s.fill((84, 94, 102), (x - 3, 58, 2, 114))
-        s.fill((62, 38, 24), (4, 88, 128, 80))  # l'etagere des ingredients
-        s.fill((92, 58, 36), (6, 90, 124, 76))
-        s.fill((62, 38, 24), (4, 120, 128, 4))
-        for i in range(8):  # des verres et des tonneaux, en haut de l'etagere
-            x = 13 + i * 15
-            if i % 3:
-                pygame.draw.rect(s, (30, 20, 16), (x - 5, 103, 11, 17), border_radius=3)
-                pygame.draw.rect(s, (168, 108, 58), (x - 4, 104, 9, 15), border_radius=3)
-                s.fill((80, 84, 92), (x - 5, 107, 11, 1))
-                s.fill((80, 84, 92), (x - 5, 115, 11, 1))
-            else:
-                s.fill((214, 230, 238), (x - 3, 109, 6, 11))
-                s.fill((240, 180, 60), (x - 2, 112, 4, 7))
-        for a, b in zip(self.VATS, self.VATS[1:]):  # la tuyauterie de cuivre
-            pygame.draw.line(s, (60, 28, 16), (a + 24, 140), (b - 24, 140), 7)
-            pygame.draw.line(s, (214, 128, 72), (a + 24, 139), (b - 24, 139), 4)
-        s.fill((94, 88, 92), (0, 172, W, H - 172))
-        for x in range(0, W, 24):
-            for y in range(172, H, 12):
-                s.fill((108, 102, 106), (x + (y // 12 % 2) * 12, y, 23, 11))
-        s.fill((56, 50, 54), (0, 171, W, 2))
+    # ------------------------------------------ les decors
+    def make_front(self):
+        """Dehors, la nuit finit : le magasin de nuit derriere eux."""
+        g, s = self.g, pygame.Surface((W, H))
+        shade_sky(s, (38, 40, 88), (232, 140, 96), 150)
+        for x, w, h in ((0, 74, 120), (310, 74, 128)):
+            s.fill((116, 56, 44), (x, 164 - h, w, h))
+            for y in range(164 - h, 164, 5):
+                s.fill((92, 42, 36), (x, y, w, 1))
+                for q in range(x + (y // 5 % 2) * 5, x + w, 10):
+                    s.fill((92, 42, 36), (q, y, 1, 5))
+            for q in (12, 44):
+                for y in (174 - h, 210 - h):
+                    s.fill((40, 34, 40), (x + q - 1, y - 1, 20, 26))
+                    s.fill((255, 214, 120) if (q + y) % 3 else (60, 74, 104), (x + q, y, 18, 24))
+                    s.fill((230, 226, 214), (x + q - 2, y + 25, 22, 3))
+        s.fill((196, 186, 168), (74, 40, 236, 124))
+        for y in range(40, 164, 8):
+            s.fill((180, 170, 152), (74, y, 236, 1))
+        pygame.draw.rect(s, (22, 24, 40), (92, 48, 200, 26), border_radius=4)
+        g.text(s, "MAGASIN DE NUIT", g.font_big, 192, 61, (120, 255, 190), center=True)
+        for x, w in ((88, 70), (226, 70)):
+            s.fill((40, 38, 46), (x - 2, 82, w + 4, 62))
+            s.fill((206, 232, 214), (x, 84, w, 58))
+            for y in (102, 122, 141):
+                s.fill((110, 100, 90), (x, y, w, 2))
+                for q in range(x + 3, x + w - 6, 8):
+                    c = ((206, 60, 56), (240, 190, 60), (70, 130, 190), (90, 160, 90))[(q + y) % 4]
+                    s.fill(c, (q, y - 9 - (q % 3) * 2, 6, 9 + (q % 3) * 2))
+            pygame.draw.line(s, (240, 252, 246), (x + 8, 84), (x - 0, 100), 2)
+        s.fill((40, 38, 46), (168, 82, 48, 82))
+        s.fill((150, 196, 190), (171, 85, 20, 79))
+        s.fill((150, 196, 190), (193, 85, 20, 79))
+        pygame.draw.rect(s, (240, 230, 200), (231, 96, 60, 24))
+        g.text(s, "BEER", g.font_s, 261, 103, (190, 30, 36), center=True, shadow=False)
+        g.text(s, "SOLD OUT", g.font_s, 261, 113, (190, 30, 36), center=True, shadow=False)
+        s.fill((150, 146, 144), (0, 164, W, H - 164))
+        for y in (164, 178, 198):
+            s.fill((122, 118, 118), (0, y, W, 1))
+        for x in range(-40, W + 60, 34):
+            pygame.draw.line(s, (122, 118, 118), (x + 10, 164), (x - 14, H))
+        return s
+
+    def make_room(self):
+        """La brasserie : murs de briques, voutes, tuyaux de cuivre, casiers et sacs."""
+        g, s = self.g, pygame.Surface((W, H))
+        s.fill((132, 66, 50))
+        for y in range(0, 168, 6):
+            s.fill((106, 50, 40), (0, y, W, 1))
+            for x in range((y // 6 % 2) * 7, W, 14):
+                s.fill((106, 50, 40), (x, y, 1, 6))
+                if (x * 7 + y * 3) % 11 == 0:
+                    s.fill((150, 80, 60), (x + 1, y + 1, 13, 5))
+        for x in (222, 306):  # des fenetres en arc
+            pygame.draw.circle(s, (60, 40, 34), (x, 52), 17)
+            s.fill((60, 40, 34), (x - 17, 52, 35, 30))
+            pygame.draw.circle(s, (170, 210, 232), (x, 52), 14)
+            s.fill((170, 210, 232), (x - 14, 52, 29, 27))
+            s.fill((60, 40, 34), (x - 1, 38, 2, 42))
+            s.fill((60, 40, 34), (x - 14, 58, 29, 2))
+        for y, c in ((86, (188, 104, 54)), (92, (150, 78, 40))):  # les tuyaux de cuivre
+            s.fill((60, 34, 24), (140, y - 1, 244, 5))
+            s.fill(c, (140, y, 244, 3))
+            s.fill((240, 170, 110), (140, y, 244, 1))
+        s.fill((70, 44, 28), (4, 124, 134, 4))  # l'etagere des ingredients
+        s.fill((150, 100, 60), (4, 120, 134, 4))
+        for x in (12, 130):
+            s.fill((70, 44, 28), (x, 124, 4, 46))
+        for i, x in self.BINS.items():
+            pygame.draw.rect(s, (50, 30, 20), (x - 14, 94, 28, 27), border_radius=3)
+            pygame.draw.rect(s, ((222, 196, 146), (190, 160, 112), (196, 210, 160), (214, 214, 220))[i - 1], (x - 13, 95, 26, 25), border_radius=3)
+            for q in range(26):
+                c = ((250, 214, 110), (96, 50, 24), (92, 160, 60), (250, 240, 214))[i - 1]
+                pygame.draw.circle(s, [max(0, v - (q % 3) * 18) for v in c], (x - 10 + (q * 7) % 21, 95 + (q * 5) % 7), 2)
+            pygame.draw.circle(s, (30, 30, 50), (x, 111), 7)
+            g.text(s, str(i), g.font_m, x, 111, (255, 236, 130), center=True, shadow=False)
+        s.fill((104, 98, 98), (0, 168, W, H - 168))  # le carrelage mouille
+        for y in range(168, H, 10):
+            s.fill((84, 80, 84), (0, y, W, 1))
+            for x in range((y // 10 % 2) * 10, W, 20):
+                s.fill((84, 80, 84), (x, y, 1, 10))
+        for q in range(9):
+            s.fill((132, 128, 130), (20 + q * 43, 176 + (q % 4) * 9, 11, 1))
         return s
 
     # ------------------------------------------ le jeu
-    def do_intro(self, inp):
+    def do_roi(self, inp):
         if self.chat(inp):
             self.go("brasse")
 
-    def do_fin(self, inp):
-        return "clear" if self.chat(inp) else None
+    def near(self):
+        d, n = min((abs(self.x - v), i) for i, v in enumerate(self.VATS))
+        return n if d < 32 else None
+
+    def need(self):
+        """Ce que chaque cuve attend : (mot affiche, urgence). Sert au dessin, au joueur et au robot."""
+        out = []
+        v = self.v1
+        if not v:
+            out.append(("", 0))
+        elif not v["eau"]:
+            out.append(("DE L'EAU", 1))
+        elif self.malts():
+            out.append((self.ITEMS[self.malts()[0]], 1))
+        elif v["ok"]:
+            out.append(("VERSER", 1) if not self.v2 else ("ATTENDRE", 0))
+        elif not v["feu"]:
+            out.append(("ALLUMER", 1))
+        else:
+            out.append(("ARRÊTER !" if v["temp"] >= self.mash() - 2 else "ÇA CHAUFFE", int(v["temp"] >= self.mash() - 2)))
+        v = self.v2
+        if not v:
+            out.append(("", 0))
+        elif v["hop"] < self.RECIPES[v["beer"]][2]:
+            out.append(("HOUBLON", 1))
+        elif v["boil"] < 240:
+            out.append(("ÇA BOUT", 0) if v["temp"] >= 100 else ("ÇA CHAUFFE", 0))
+        else:
+            out.append(("VERSER", 1) if not self.v3 else ("ATTENDRE", 0))
+        v = self.v3
+        if not v:
+            out.append(("", 0))
+        elif v["froid"]:
+            out.append(("ARRÊTER !" if v["temp"] <= 22 else "ÇA REFROIDIT", int(v["temp"] <= 22)))
+        elif not v["yeast"]:
+            out.append(("LEVURE", 1))
+        else:
+            out.append(("ÇA FERMENTE", 0))
+        return out
+
+    def mash(self):
+        return self.RECIPES[self.v1["beer"]][1]
+
+    def malts(self):
+        left = list(self.RECIPES[self.v1["beer"]][0])
+        for q in self.v1["got"]:
+            left.remove(q)
+        return left
+
+    def oops(self, text, why, x):
+        self.why_text = why
+        self.ouch(text, x, 110)
+
+    def act(self):
+        g, n = self.g, self.near()
+        if n is None:
+            return
+        x, v = self.VATS[n], (self.v1, self.v2, self.v3)[n]
+        if not v:
+            g.audio.play("wrong")
+            return
+        if n == 0:
+            if not v["eau"]:
+                v["eau"] = True
+                self.spray(x, 112, (120, 190, 250), 24)
+                g.audio.play("beer")
+            elif self.malts():
+                if not self.hold:
+                    self.pop("Il manque : %s" % self.ITEMS[self.malts()[0]], x, 104, (255, 236, 120))
+                elif self.hold in self.malts():
+                    v["got"].append(self.hold)
+                    self.pour(x)
+                else:
+                    self.oops("Pas ça !", "Regarde bien la recette affichée.", x)
+                    self.hold = 0
+            elif v["ok"]:
+                if self.v2:
+                    self.pop("La cuve d'après est occupée", x, 104, (255, 236, 120))
+                else:
+                    self.v2 = {"beer": v["beer"], "temp": v["temp"], "hop": 0, "boil": 0}
+                    self.v1 = {"beer": self.next, "eau": False, "got": [], "temp": 15.0, "feu": False, "ok": False} if self.next < 3 else None
+                    self.next += 1
+                    g.audio.play("swing")
+            elif not v["feu"]:
+                v["feu"] = True
+                g.audio.play("go")
+            elif v["temp"] >= self.mash() - 3:
+                v["ok"], v["feu"] = True, False
+                self.pop("Parfait : %d° !" % int(v["temp"]), x, 104, (150, 240, 150))
+                g.audio.play("bell")
+            else:
+                self.pop("Pas encore : il faut %d°" % self.mash(), x, 104, (255, 236, 120))
+        elif n == 1:
+            if v["hop"] < self.RECIPES[v["beer"]][2]:
+                if self.hold == 3:
+                    v["hop"] += 1
+                    self.pour(x)
+                elif self.hold:
+                    self.oops("Pas ça !", "Ici, il faut du houblon.", x)
+                    self.hold = 0
+                else:
+                    self.pop("Il manque : HOUBLON", x, 104, (255, 236, 120))
+            elif v["boil"] < 240:
+                self.pop("Laisse bouillir !", x, 104, (255, 236, 120))
+            elif self.v3:
+                self.pop("La cuve d'après est occupée", x, 104, (255, 236, 120))
+            else:
+                self.v3, self.v2 = {"beer": v["beer"], "temp": 100.0, "froid": True, "yeast": False, "age": 0}, None
+                g.audio.play("swing")
+        elif v["froid"]:
+            if v["temp"] <= 24:
+                v["froid"] = False
+                self.pop("Parfait : %d° !" % int(v["temp"]), x, 104, (150, 240, 150))
+                g.audio.play("bell")
+            else:
+                self.pop("Trop chaud pour la levure !", x, 104, (255, 236, 120))
+        elif not v["yeast"]:
+            if self.hold == 4:
+                v["yeast"] = True
+                self.pour(x)
+            elif self.hold:
+                self.oops("Pas ça !", "Ici, il faut de la levure.", x)
+                self.hold = 0
+            else:
+                self.pop("Il manque : LEVURE", x, 104, (255, 236, 120))
+
+    def pour(self, x):
+        c = ((250, 214, 110), (96, 50, 24), (92, 160, 60), (250, 240, 214))[self.hold - 1]
+        self.spray(x, 112, c, 20)
+        self.pop("+ " + self.ITEMS[self.hold], x, 104, (255, 255, 255))
+        self.hold = 0
+        self.g.audio.play("block")
+
+    def do_brasse(self, inp):
+        g = self.g
+        if self.show:  # la bouteille finie, en grand
+            self.show -= 1
+            if not self.show and len(self.done) == 3:
+                g.add_beer(10)
+                g.audio.play("clear")
+                self.go("bravo")
+            return None
+        self.left -= 1
+        if self.left <= 0:
+            self.why_text = "Le pays a trop soif : fais avancer plusieurs cuves à la fois."
+            self.lose()
+            return None
+        d = int(inp.right) - int(inp.left)
+        if d:
+            self.goal = None
+        if 1 <= inp.digit <= 4:  # 1 a 4 : il va chercher l'ingredient lui-meme
+            self.goal = inp.digit
+        if self.goal:
+            q = self.BINS[self.goal] - self.x
+            if abs(q) < 3:
+                self.hold, self.goal = self.goal, None
+                g.audio.play("key")
+            else:
+                d = 1 if q > 0 else -1
+        if d:
+            self.x, self.face = clamp(self.x + d * 2.4, 16, W - 14), d
+            self.walk += 1
+        if inp.space_pressed:
+            self.act()
+        v = self.v1
+        if v and v["feu"]:
+            v["temp"] += 0.15 if v["temp"] < self.mash() - 3 else 0.06  # pres du but, il ralentit
+            if v["temp"] > self.mash() + 9:
+                v["temp"], v["feu"] = self.mash() - 14.0, False
+                self.oops("Trop chaud !", "Coupe le feu à %d degrés." % self.mash(), self.VATS[0])
+        v = self.v2
+        if v:
+            v["temp"] = min(100.0, v["temp"] + 0.15)
+            if v["temp"] >= 100 and v["hop"] >= self.RECIPES[v["beer"]][2]:
+                v["boil"] += 1
+        v = self.v3
+        if v:
+            if v["froid"]:
+                v["temp"] -= 0.17 if v["temp"] > 24 else 0.06
+                if v["temp"] < 11:
+                    v["temp"] = 34.0
+                    self.oops("Trop froid !", "La levure aime 20 degrés.", self.VATS[2])
+            elif v["yeast"]:
+                v["age"] += 1
+                if v["age"] > 200:
+                    self.done.append(v["beer"])
+                    self.v3, self.show = None, 130
+                    g.audio.play("bell")
+        return None
 
     def why(self):
         return self.why_text
 
-    def near_vat(self):
-        i = min(range(3), key=lambda q: abs(self.VATS[q] - self.x))
-        return i if abs(self.VATS[i] - self.x) < 32 else None
-
-    def lacks(self, i):
-        """Les ingredients qui manquent encore dans la cuve i (de 1 a 4)."""
-        v = self.vats[i]
-        if v is None:
-            return []
-        log, beer = self.log[v["b"]], MULET_BEERS[v["b"]]
-        if i == 0:
-            left = list(beer[2])
-            for m in log["malt"]:
-                left.remove(m)
-            return left
-        return [3] * (beer[3] - log["hop"]) if i == 1 else [4] * (1 - log["lev"])
-
-    def ready(self, i):
-        v = self.vats[i]
-        return v is not None and v["done"] >= self.STEPS[i][4]
-
-    def oops(self, text):
-        self.why_text = text
-        self.ouch(text, int(self.x), 134)
-
-    def do_brasse(self, inp):
-        g = self.g
-        self.heat = 0
-        if self.stroll(inp):
-            self.pop("Crac ! Malt concassé" if self.hand < 3 else "Houblon !" if self.hand == 3 else "Levure !", self.x + 20, 128, (255, 240, 170), 40)
-        i = self.near_vat()
-        if i is not None and self.vats[i] and not self.wish:
-            self.heat = int(inp.up) - int(inp.down)
-        for q, v in enumerate(self.vats):
-            if v is None:
-                continue
-            _n, lo, hi, _c, need = self.STEPS[q]
-            v["temp"] += (20 - v["temp"]) * 0.00022  # la cuve refroidit toute seule
-            if q == i and self.heat:
-                v["temp"] = clamp(v["temp"] + self.heat * (0.3 if q == 0 else 0.4), 8, 100)
-            if q == 0 and v["temp"] >= 78:
-                v["temp"] = 71.0
-                self.oops("Trop chaud ! Pas plus de 71 degrés.")
-            if not self.lacks(q) and lo <= v["temp"] <= hi and v["done"] < need:
-                v["done"] += 1
-                if v["done"] == need:
-                    g.audio.play("bell")
-                    self.pop(("Empâtage fini !", "C'est bien bouilli !", "La bière est prête !")[q], self.VATS[q], 88, (150, 240, 160), 80)
-        if inp.space_pressed and not self.over and not self.wish:
-            if i is None:
-                k = self.near_stock(17)
-                if k:
-                    self.wish = k
-            elif self.hand:
-                self.pour(i)
-            else:
-                self.empty(i)
-        if all(log["ok"] for log in self.log):
-            g.audio.play("clear")
-            self.hand = 0
-            self.go("fin")
-
-    def pour(self, i):
-        """Verse dans la cuve i ce qu'on a dans les mains."""
-        v, k = self.vats[i], self.hand
-        if v is None:
-            self.pop("D'abord l'eau ! Pose ça..." if i == 0 else "Cette cuve est vide !", self.x, 134, (255, 220, 150))
-            if i == 0:
-                self.hand = 0
-            return
-        self.hand = 0
-        log = self.log[v["b"]]
-        if k not in self.lacks(i):
-            self.oops("La levure, une seule fois !" if k == 4 and i == 2 else "Pas ça ici : regarde la recette !")
-        elif k == 4 and v["temp"] > 30:
-            self.oops("Trop chaud : la levure est morte !")
-        else:
-            if k < 3:
-                log["malt"].append(k)
-            elif k == 3:
-                log["hop"] += 1
-            else:
-                log["lev"] = 1
-            self.g.audio.play("splash")
-            self.spray(self.VATS[i], 98, ((232, 196, 110), (110, 62, 34), (110, 180, 70), (246, 236, 200))[k - 1], 14)
-
-    def empty(self, i):
-        """Les mains vides : l'eau dans la premiere cuve, ou une cuve prete qu'on vide dans la suivante."""
-        v = self.vats[i]
-        if v is None:
-            if i == 0 and self.next < len(MULET_BEERS):
-                self.vats[0] = {"b": self.next, "temp": 20.0, "done": 0}
-                self.log[self.next]["eau"] = 1
-                self.next += 1
-                self.g.audio.play("splash")
-                self.spray(self.VATS[0], 98, (120, 180, 240), 18)
-            return
-        if not self.ready(i):
-            return
-        if i == 2:
-            self.vats[2] = None
-            self.log[v["b"]]["ok"] = True
-            self.pop("En bouteilles : %s !" % MULET_BEERS[v["b"]][0], self.VATS[2], 100, (255, 226, 90), 90)
-            self.g.add_beer(2)
-        elif self.vats[i + 1]:
-            self.pop("La cuve suivante est pleine !", self.x, 134, (255, 220, 150))
-        else:
-            self.vats[i], self.vats[i + 1] = None, dict(v, done=0)
-            self.g.audio.play("splash")
-            self.pop("Filtré : la drêche, c'est pour les vaches !" if i == 0 else "Vite, refroidis à 20 degrés !", self.VATS[i], 120, (200, 226, 255), 100)
-
-    def advice(self):
-        """Ce qu'on peut faire ici, en une ligne."""
-        i = self.near_vat()
-        if i is None:
-            k = self.near_stock(17)
-            return "ESPACE : prendre" if k and k != self.hand else ""
-        v = self.vats[i]
-        if v is None:
-            if i or self.next >= len(MULET_BEERS):
-                return ""
-            return "Pose d'abord ça : il faut de l'eau" if self.hand else "ESPACE : verser l'eau (%s)" % MULET_BEERS[self.next][0]
-        if self.ready(i):
-            return "Les mains sont pleines !" if self.hand else "ESPACE : mettre en bouteilles" if i == 2 else "La cuve suivante est encore pleine..." if self.vats[i + 1] else "ESPACE : filtrer vers l'ébullition" if i == 0 else "ESPACE : vers la fermentation"
-        lack, (_n, lo, hi, _c, _d) = self.lacks(i), self.STEPS[i]
-        if i == 2 and lack and v["temp"] > 30:
-            return "BAS : refroidir d'abord, sinon la levure meurt"
-        if self.hand and self.hand in lack:
-            return "ESPACE : verser"
-        if v["temp"] < lo:
-            return "HAUT : chauffer"
-        if v["temp"] > hi:
-            return "BAS : refroidir"
-        return "Il manque : touche %s" % " + ".join(str(k) for k in lack) if lack else "Ça travaille... occupe-toi des autres cuves !"
+    def do_bravo(self, inp):
+        if self.pt % 40 == 1 and self.live():
+            self.spray(self.rnd.randrange(60, 320), 60, self.rnd.choice(((255, 214, 70), (255, 255, 255), (226, 60, 60))), 20, 3)
+        return "clear" if self.chat(inp) else None
 
     # ------------------------------------------ dessin
-    def draw_item(self, surf, k, x, y):
-        dark = (34, 24, 20)
-        if k in (1, 2):  # un sac de malt
-            c = (226, 186, 96) if k == 1 else (106, 58, 32)
-            pygame.draw.rect(surf, dark, (x - 9, y - 9, 18, 19), border_radius=5)
-            pygame.draw.rect(surf, (206, 180, 136), (x - 8, y - 8, 16, 17), border_radius=4)
-            pygame.draw.ellipse(surf, c, (x - 7, y - 9, 14, 7))
-            for q in range(4):
-                surf.fill([min(255, n + 34) for n in c], (x - 5 + q * 3, y - 7 + q % 2 * 2, 2, 1))
-            pygame.draw.ellipse(surf, c, (x - 3, y + 1, 6, 5))
-        elif k == 3:  # un cone de houblon
-            for q, w in enumerate((5, 8, 9, 7, 4)):
-                pygame.draw.ellipse(surf, dark, (x - w - 1, y - 10 + q * 4, w * 2 + 2, 8))
-            for q, w in enumerate((5, 8, 9, 7, 4)):
-                pygame.draw.ellipse(surf, (120, 190, 76) if q % 2 else (92, 160, 60), (x - w, y - 9 + q * 4, w * 2, 6))
-            pygame.draw.line(surf, (60, 110, 44), (x, y - 9), (x + 3, y - 13), 2)
-        else:  # un bocal de levure
-            pygame.draw.rect(surf, dark, (x - 8, y - 9, 16, 19), border_radius=4)
-            pygame.draw.rect(surf, (212, 230, 236), (x - 7, y - 6, 14, 15), border_radius=3)
-            surf.fill((240, 222, 170), (x - 6, y, 12, 8))
-            surf.fill((200, 60, 56), (x - 7, y - 8, 14, 3))
-            for q in range(3):
-                surf.fill((255, 250, 230), (x - 4 + q * 4, y - 1 - (self.t // 12 + q) % 3, 2, 2))
-
-    def draw_vat(self, surf, i):
-        g, t, x, v = self.g, self.t, self.VATS[i], self.vats[i]
-        name, lo, hi, goal, need = self.STEPS[i]
-        k, body, light, dark = (48, 24, 16), (200, 112, 62), (240, 168, 112), (146, 74, 42)
-        if i == 2:
-            body, light, dark = (172, 180, 190), (226, 232, 238), (116, 124, 136)
-        for q in (-20, 16):
-            surf.fill(k, (x + q, 158, 5, 16))
-        pygame.draw.ellipse(surf, k, (x - 29, 92, 58, 28))
-        pygame.draw.ellipse(surf, body, (x - 28, 93, 56, 26))
-        surf.fill(k, (x - 5, 84, 10, 12))
-        surf.fill(light, (x - 3, 85, 3, 11))
-        pygame.draw.rect(surf, k, (x - 29, 106, 58, 56), border_bottom_left_radius=16, border_bottom_right_radius=16)
-        pygame.draw.rect(surf, body, (x - 28, 106, 56, 55), border_bottom_left_radius=15, border_bottom_right_radius=15)
-        surf.fill(light, (x - 24, 104, 4, 46))
-        surf.fill(dark, (x + 22, 106, 4, 42))
-        r = pygame.Rect(x - 15, 110, 30, 28)  # la fenetre
-        pygame.draw.rect(surf, k, r.inflate(4, 4), border_radius=5)
-        pygame.draw.rect(surf, (34, 30, 38), r, border_radius=4)
-        if v:
-            log = self.log[v["b"]]
-            col = MULET_BEERS[v["b"]][1] if log["malt"] else (110, 170, 230)
-            surf.fill(col, (r.x + 1, r.y + 8, 28, 19))
-            surf.fill((255, 250, 232) if i else [min(255, c + 40) for c in col], (r.x + 1, r.y + 6, 28, 3))
-            busy = v["temp"] > 90 or self.ready(i) is False and v["done"] and lo <= v["temp"] <= hi
-            for q in range(7 if busy else 2):
-                surf.fill([min(255, c + 60) for c in col], (r.x + 3 + (q * 11 + i * 5) % 24, r.bottom - 3 - (t // 2 + q * 7) % 17, 2, 2))
-            if v["temp"] > 55:  # la vapeur
+    def draw_vat(self, surf, n):
+        """Une cuve de cuivre sur son feu, avec un hublot : la couleur, la vapeur, le thermometre."""
+        g, t, x = self.g, self.t, self.VATS[n]
+        v, k = (self.v1, self.v2, self.v3)[n], (50, 26, 18)
+        body, dark, light = ((206, 112, 60), (156, 78, 42), (250, 184, 124)) if n < 2 else ((176, 186, 196), (128, 138, 152), (236, 242, 246))
+        for q in (-20, 14):
+            surf.fill(k, (x + q, 160, 7, 12))
+        pygame.draw.rect(surf, k, (x - 4, 88, 9, 22))
+        surf.fill(body, (x - 3, 88, 7, 22))
+        pygame.draw.ellipse(surf, k, (x - 31, 102, 62, 28))
+        pygame.draw.ellipse(surf, light, (x - 29, 104, 58, 24))
+        pygame.draw.rect(surf, k, (x - 31, 116, 62, 47), border_radius=9)
+        pygame.draw.rect(surf, body, (x - 29, 117, 58, 44), border_radius=8)
+        surf.fill(dark, (x + 17, 120, 9, 38))
+        surf.fill(light, (x - 24, 120, 3, 36))
+        for q in (124, 154):
+            surf.fill(dark, (x - 29, q, 58, 2))
+        pygame.draw.circle(surf, k, (x - 4, 140), 12)  # le hublot
+        pygame.draw.circle(surf, (40, 44, 54), (x - 4, 140), 10)
+        if v and (n or v["eau"]):
+            c = BEERS[v["beer"]][1] if n or v["got"] else (120, 190, 240)
+            h = 13
+            lens = pygame.Surface((21, 21), pygame.SRCALPHA)
+            pygame.draw.circle(lens, c, (10, 10), 10)
+            lens.fill((0, 0, 0, 0), (0, 0, 21, 21 - h))
+            surf.blit(lens, (x - 14, 130))
+            hot = n == 1 and v["temp"] >= 100 or n == 2 and v["yeast"]
+            for q in range(6 if hot else 2):
+                surf.fill((255, 250, 226), (x - 11 + (q * 5 + t // 9) % 14, 146 - (t // 3 + q * 4) % 8, 2, 2))
+            if n < 2 and (n or v["feu"]):  # le feu dessous
+                for q in range(-3, 4):
+                    h = 6 + (t // 4 + q * 3) % 5
+                    pygame.draw.polygon(surf, (240, 110, 40), [(x + q * 7 - 4, 172), (x + q * 7 + 4, 172), (x + q * 7, 172 - h)])
+                    pygame.draw.polygon(surf, (255, 220, 90), [(x + q * 7 - 2, 172), (x + q * 7 + 2, 172), (x + q * 7, 175 - h)])
+            if v["temp"] > 55:
                 for q in range(3):
-                    u = (t * 0.6 + q * 13) % 40
-                    pygame.draw.circle(surf, (226, 226, 230), (int(x + math.sin(t * 0.05 + q) * 5), int(84 - u * 0.4)), max(1, 4 - int(u / 12)))
-            # le thermometre, avec la bonne zone en vert
-            y0, tall = 157, 48
-            pygame.draw.rect(surf, k, (x + 30, y0 - tall - 2, 7, tall + 4), border_radius=3)
-            surf.fill((240, 240, 236), (x + 31, y0 - tall, 5, tall))
-            a, b = int(y0 - tall * hi / 100.0), int(y0 - tall * lo / 100.0)
-            surf.fill((90, 200, 110), (x + 31, a, 5, max(3, b - a)))
-            n = int(tall * v["temp"] / 100.0)
-            surf.fill((220, 40, 40), (x + 33, y0 - n, 2, n))
-            surf.fill(k, (x - 23, 98, 46, 6))  # l'avancement
-            surf.fill(((130, 240, 150) if (t // 12) % 2 else (230, 255, 230)) if self.ready(i) else (255, 214, 70), (x - 22, 99, int(44 * v["done"] / float(need)), 4))
-            if self.near_vat() == i and self.heat > 0:
-                for q in range(5):
-                    h = 6 + int(math.sin(t * 0.6 + q * 2) * 3)
-                    pygame.draw.polygon(surf, (255, 150 + q % 2 * 60, 40), [(x - 18 + q * 8, 172), (x - 12 + q * 8, 172), (x - 15 + q * 8, 170 - h)])
-            elif self.near_vat() == i and self.heat < 0:
-                for q in range(4):
-                    surf.fill((150, 210, 255), (x - 18 + q * 11, 162 + (t // 3 + q * 3) % 9, 3, 3))
-            g.text(surf, MULET_BEERS[v["b"]][0], g.font_s, x, 117, (255, 255, 255), center=True)
-        g.text(surf, name, g.font_s, x, 67, (255, 236, 170), center=True)
-        good = v and lo <= v["temp"] <= hi
-        g.text(surf, "%d° / %s" % (round(v["temp"]), goal) if v else goal, g.font_s, x, 78, (150, 250, 160) if good else (255, 200, 110) if v else (190, 220, 255), center=True)
+                    y = (t // 2 + q * 14) % 40
+                    pygame.draw.circle(surf, (236, 232, 228), (x + int(math.sin(t * 0.05 + q) * 5) + q * 6 - 6, 100 - y // 2), 4 - y // 12)
+            g.text(surf, "%d°" % int(v["temp"]), g.font_m, x + 18, 140, (255, 255, 255), center=True)
+        word, now = self.need()[n]
+        g.text(surf, ("Empâtage", "Ébullition", "Fermentation")[n], g.font_s, x, 182, (240, 226, 200), center=True)
+        if word and self.phase == "brasse" and self.live():
+            w = g.font_s.size(word)[0] + 10
+            pygame.draw.rect(surf, k, (x - w // 2 - 1, 65, w + 2, 15), border_radius=4)
+            pygame.draw.rect(surf, ((255, 226, 90) if (t // 12) % 2 else (255, 246, 190)) if now else (190, 190, 190), (x - w // 2, 66, w, 13), border_radius=4)
+            g.text(surf, word, g.font_s, x, 72, (50, 26, 18), center=True, shadow=False)
 
-    def draw_cards(self, surf):
-        """Les trois recettes : ce qui est deja verse passe au vert."""
-        g = self.g
-        for b, (name, col, malts, hops) in enumerate(MULET_BEERS):
-            log, x = self.log[b], 3 + b * 127
-            pygame.draw.rect(surf, (30, 22, 24), (x, 24, 124, 35), border_radius=4)
-            pygame.draw.rect(surf, (222, 246, 214) if log["ok"] else (250, 242, 220), (x + 1, 25, 122, 33), border_radius=3)
-            surf.fill(col, (x + 4, 28, 9, 9))
-            g.text(surf, name, g.font_s, x + 17, 28, (60, 34, 24), shadow=False)
-            if log["ok"]:
-                g.text(surf, "prête !", g.font_s, x + 78, 28, (30, 130, 60), shadow=False)
-            left, row = list(log["malt"]), [("eau", log["eau"])]
-            for m in malts:
-                done = m in left
-                if done:
-                    left.remove(m)
-                row.append((m, done))
-            row += [(3, q < log["hop"]) for q in range(hops)] + [(4, log["lev"])]
-            for q, (what, done) in enumerate(row):
-                cx, cy = x + 11 + q * 16, 49
-                pygame.draw.rect(surf, (50, 150, 80) if done else (70, 60, 66), (cx - 7, cy - 7, 14, 14), border_radius=3)
-                if what == "eau":
-                    pygame.draw.circle(surf, (130, 196, 250), (cx, cy + 1), 4)
-                    pygame.draw.polygon(surf, (130, 196, 250), [(cx - 3, cy), (cx + 3, cy), (cx, cy - 6)])
-                else:
-                    g.text(surf, str(what), g.font_s, cx, cy + 1, (255, 255, 255), center=True, shadow=False)
-
-    def room(self, surf):
-        g = self.g
-        surf.blit(self.bg, (0, 0))
-        for i, x in enumerate(self.STOCK):
-            self.draw_item(surf, i + 1, x, 136)
-            for q, word in enumerate(self.NAMES[i]):
-                g.text(surf, word, g.font_t, x, 151 + q * 8, (255, 240, 210), center=True)
-            self.draw_chip(surf, i + 1, x, 118, self.hand != i + 1)
-        for i in range(3):
-            self.draw_vat(surf, i)
-        for b, log in enumerate(self.log):
-            if log["ok"]:
-                for q in range(2):
-                    surf.blit(make_mulet_bottle(b), (360 - b * 5 + q * 11 - 4, 178 + b * 5))
+    def draw_item(self, surf, i, x, y):
+        """L'ingredient porte : un petit sac, ou un cone de houblon."""
+        c = ((250, 214, 110), (96, 50, 24), (92, 160, 60), (250, 240, 214))[i - 1]
+        pygame.draw.rect(surf, (50, 30, 20), (x - 8, y - 7, 16, 15), border_radius=4)
+        pygame.draw.rect(surf, (222, 196, 146), (x - 7, y - 6, 14, 13), border_radius=4)
+        surf.fill(c, (x - 5, y - 8, 10, 6))
+        for q in range(4):
+            surf.fill([v * 4 // 5 for v in c], (x - 4 + q * 3 % 8, y - 7 + q % 2 * 2, 2, 1))
 
     def draw_brasse(self, surf):
-        g = self.g
-        self.room(surf)
-        self.draw_walker(surf, 200)
-        surf.fill((18, 16, 22), (0, 0, W, 22))
-        self.draw_hud(surf, "Bières prêtes : %d / 3" % sum(log["ok"] for log in self.log))
-        self.draw_cards(surf)
-        text = self.advice()
-        if text and self.live() and not self.over:
-            g.text(surf, text, g.font_m, W // 2, 208, (255, 244, 170), center=True)
+        g, t = self.g, self.t
+        surf.blit(self.room, (0, 0))
+        for n in range(3):
+            self.draw_vat(surf, n)
+        for q, i in enumerate(self.done):
+            draw_mulet_bottle(surf, 20 + q * 18, 166, i)
+        x = int(self.x)
+        hop = int(abs(math.sin(self.walk * 0.3)) * 2)
+        draw_front_hero(surf, x, 210 - hop, t, mic=False, hands_up=bool(self.hold))
+        if self.hold:
+            self.draw_item(surf, self.hold, x, 158 - hop)
+        surf.fill((22, 18, 26), (0, 0, W, 22))
+        self.draw_hud(surf)
+        sec = max(0, self.left // FPS)
+        g.text(surf, "%d:%02d" % (sec // 60, sec % 60), g.font_m, 340, 4, (255, 130, 110) if sec < 30 else (255, 255, 255))
+        pygame.draw.rect(surf, (50, 30, 20), (4, 23, 376, 40), border_radius=3)  # l'ardoise des recettes
+        pygame.draw.rect(surf, (36, 60, 50), (6, 25, 372, 36))
+        live = {v["beer"]: n for n, v in enumerate((self.v1, self.v2, self.v3)) if v}
+        for i, (name, col) in enumerate(BEERS):
+            y, malts = 31 + i * 11, self.RECIPES[i][0]
+            on = i in live
+            surf.fill(col, (11, y - 2, 6, 6))
+            line = "%s : %s, %d°, %d houblon%s, levure" % (name, " + ".join("%d malt%s %s%s" % (malts.count(q), "s" * (malts.count(q) > 1), w, "s" * (malts.count(q) > 1)) for q, w in ((1, "blond"), (2, "brun")) if q in malts),
+                                                            self.RECIPES[i][1], self.RECIPES[i][2], "s" if self.RECIPES[i][2] > 1 else "")
+            g.text(surf, line, g.font_s, 21, y - 4, (150, 240, 150) if i in self.done else (255, 246, 190) if on else (150, 164, 156), shadow=False)
+        if self.show and self.live():
+            veil = pygame.Surface((W, H), pygame.SRCALPHA)
+            veil.fill((10, 8, 14, 170))
+            surf.blit(veil, (0, 0))
+            i = self.done[-1]
+            img = make_mulet_label(g, i)
+            big = pygame.transform.rotate(img, math.sin(t * 0.08) * 4)
+            surf.blit(big, big.get_rect(center=(W // 2, 98)))
+            for q in (-104, 104):
+                draw_mulet_bottle(surf, W // 2 + q, 118, i)
+            g.text(surf, "%s réussie !   %d / 3" % (("La blonde", "La brune", "L'IPA")[i], len(self.done)), g.font_big, W // 2, 172, (255, 226, 90), center=True)
 
-    def draw_intro(self, surf):
-        self.room(surf)
-        draw_person(surf, 292, 204, self.t, (240, 240, 236), (120, 74, 40), apron=True, big=True, cap=(244, 244, 240))
-        draw_front_hero(surf, 190, 204, self.t, mic=False)
-        self.draw_talk(surf, 12)
+    def draw_roi(self, surf):
+        surf.blit(self.front, (0, 0))
+        who = self.TALKS[self.phase][min(self.talk, len(self.TALKS[self.phase]) - 1)][0]
+        come = max(0, 60 - self.pt * 2) if self.talk == 0 else 0  # le roi arrive par la droite
+        draw_king(surf, 270 + come * 2, 206 - int(abs(math.sin(self.t * 0.2)) * 3 * (come > 0)), self.t)
+        draw_front_hero(surf, 122, 206, self.t, mic=False, hands_up=self.talk == 2 and who == "hero")
+        if not come:
+            self.draw_talk(surf, 12)
 
-    def draw_fin(self, surf):
-        self.room(surf)
-        k = clamp(self.pt / 40.0, 0, 1) if self.talk == 0 else 1
-        draw_king(surf, 300, 206, self.t, "joie" if self.talk < 2 else "calme")
-        draw_front_hero(surf, 190, 206, self.t, mic=False, hands_up=self.talk == 0)
-        pygame.draw.circle(surf, (255, 236, 150), (74, 122), int(66 * k) + int(math.sin(self.t * 0.1) * 2))
-        for b in (1, 2, 0):  # la vedette : la biere du Mulet
-            img = make_mulet_bottle(b, self.g)
-            surf.blit(img, (36 + (0, -30, 30)[b], int(H - (H - 50 - (0, 8, 8)[b]) * k)))
+    def draw_bravo(self, surf):
+        surf.blit(self.room, (0, 0))
+        for i in range(3):
+            surf.blit(pygame.transform.scale(make_mulet_label(self.g, i), (76, 60)), (156 + i * 75, 108))
+            draw_mulet_bottle(surf, 194 + i * 75, 206, i)
+        self.SPOTS = {"roi": (118, 96), "hero": (46, 142)}
+        draw_king(surf, 118, 210, self.t, "joie")
+        draw_front_hero(surf, 46, 208, self.t, mic=False, hands_up=True)
         self.draw_talk(surf, 12)
 
     def bot_brasse(self, inp):
-        def at(i):
-            gap = self.VATS[i] - self.x
-            inp.right, inp.left = gap > 6, gap < -6
-            return abs(gap) <= 6
-
-        if self.wish:
+        if self.show or self.goal or self.pt % 3:
             return
-        if self.hand:
-            i = 0 if self.hand < 3 else self.hand - 2
-            if at(i):
-                if i == 2 and self.vats[2]["temp"] > 23:
-                    inp.down = True
-                else:
-                    inp.space_pressed = self.pt % 8 == 0
-            return
-        for i in (2, 1, 0):
-            v = self.vats[i]
-            if v is None:
+        words = self.need()
+        for n in sorted((2, 1, 0), key=lambda q: "ARR" not in words[q][0]):
+            word, now = words[n]
+            if not now:
                 continue
-            lo, hi = self.STEPS[i][1:3]
-            if self.ready(i):
-                if i == 2 or self.vats[i + 1] is None:
-                    if at(i):
-                        inp.space_pressed = self.pt % 8 == 0
-                    return
-            elif self.lacks(i):
-                inp.digit = self.lacks(i)[0]
+            item = next((i for i, w in self.ITEMS.items() if w == word), 0)
+            if item and self.hold != item:
+                inp.digit = item
                 return
-            elif v["temp"] < lo + (3 if self.near_vat() == i else 0.6):
-                if at(i):
-                    inp.up = True
-                return
-            elif v["temp"] > hi:
-                if at(i):
-                    inp.down = True
-                return
-        if self.vats[0] is None and self.next < 3 and at(0):
-            inp.space_pressed = self.pt % 8 == 0
+            d = self.VATS[n] - self.x
+            if abs(d) > 8:
+                self.goal = None
+                inp.right, inp.left = d > 0, d < 0
+                self.x += 4 if d > 0 else -4  # le robot n'avance qu'une image sur trois
+            else:
+                inp.space_pressed = True
+            return
 
 
-# ------------------------------------------------------------------ niveau 41 : le grand banquet
-class BanquetStage(Walker):
-    """Sur scene, au palais : la foule a faim et soif, on va chercher et on sert."""
-    name = "Niveau 41 - Le grand banquet du roi"
-    tips = ["La foule a faim et soif : regarde ce que chacun demande !",
-            "1 bière, 2 fromage, 3 pain au chocolat, 4 hamburger",
-            "Gauche / Droite : marcher    ESPACE : prendre, puis servir",
-            "Sers 16 personnes. Ne les fais pas trop attendre !"]
-    fail = "La foule a trop faim !"
-    STOCK, SEATS, NEED = (78, 154, 230, 306), (44, 118, 192, 266, 340), 16
-    FOODS = ["Bière du Mulet", "Fromage", "Pain au chocolat", "Hamburger"]
-    ASKS = ["Moi, je veux une bière !", "Moi, je veux du fromage !", "Moi, un pain au chocolat !", "Moi, je veux un hamburger !"]
-    TALKS = {"intro": [("roi", ["Bienvenue au palais, Mulet !", "Que le grand banquet commence !"]),
-                       ("amorti", ["Han ouais ! Voilà le fromage,", "les pains au chocolat, les hamburgers !"]),
-                       ("hero", ["Et mi, j'amène l'bière du Mulet !"]), ("roi", ["Le peuple a faim, le peuple a soif :", "monte sur scène et sers-le !"])],
-             "fin": [("roi", ["Un toast ! À Mulet,", "le chevalier de la bière !"]), ("foule", ["VIVE MULET ! VIVE MULET !"]), ("amorti", ["Han ouais... Asteure,", "j'vais dormir. Zzz..."]), ("hero", ["Santé, tertous !"])]}
-    SPOTS = {"roi": (360, 58), "amorti": (34, 86), "hero": (190, 88), "foule": (192, 172)}
+class BanquetStage(TaleStage):
+    name = "Niveau 41 - Le banquet du roi"
+    tips = ["Le peuple a faim et soif : à toi de servir tout le monde !",
+            "1 bière   2 hamburger   3 pain au chocolat   4 fromage",
+            "Gauche / Droite : choisir quelqu'un    ESPACE : servir",
+            "Sers avant qu'ils ne s'énervent !"]
+    fail = "Le peuple a encore faim !"
+    TALKS = {"intro": [("roi", ["Que la fête commence !", "Mais... où est le repas ?"]), ("amorti", ["Han ouais... j'arrive...", "J'ai tout ramené du magasin."]),
+                       ("amorti", ["Les pains au chocolat, le fromage", "et les hamburgers."]), ("hero", ["Miam ! Avec une Bière du Mulet,", "c'est parfait, té !"]),
+                       ("roi", ["Et maintenant, Mulet,", "nourris mon peuple !"])],
+             "fin": [("roi", ["Tout le monde a bu, tout le monde", "a mangé. Quel banquet !"]), ("hero", ["Santé Charleroi !", "Et vive la Bière du Mulet !"]), ("amorti", ["Han ouais... zzz..."])]}
+    SPOTS = {"roi": (312, 84), "amorti": (66, 120), "hero": (190, 112)}
+    WANTS = ["bière", "hamburger", "pain au chocolat", "fromage"]
+    SEATS = [44, 118, 192, 266, 340]
+    GOAL = 16
 
     def __init__(self, game):
         super().__init__(game)
-        self.LIMITS = (24, 362)
-        self.seats = [{"ask": 0, "wait": 0, "max": 1, "joy": 0, "look": i} for i in range(5)]
-        self.served, self.gap, self.last = 0, 30, 0
-        self.looks = [((206, 60, 56), (60, 40, 30)), ("zebre", (190, 140, 70)), ((70, 120, 180), (30, 26, 28)), ((90, 150, 90), (150, 80, 40)), ((236, 190, 70), (110, 60, 40)), ((150, 90, 160), (200, 196, 190)), ((230, 130, 60), (40, 34, 38))]
-        self.bg = self.make_stage()
+        self.at, self.hold, self.fed, self.wait, self.x = 2, 0, 0, 20, 192.0
+        self.guests = [None] * 5
+        self.last, self.why_text, self.throw = -1, "", 0
+        self.bg = self.make_hall()
 
-    def make_stage(self):
-        g = self.g
+    def make_hall(self):
         s = make_throne_room()
-        for y in range(144, 164, 5):  # la scene, en planches
-            s.fill((150, 98, 58), (0, y, W, 4))
-            s.fill((106, 66, 38), (0, y + 4, W, 1))
-        s.fill((236, 190, 70), (0, 163, W, 2))
-        s.fill((130, 20, 40), (0, 165, W, 51))
-        for x in range(0, W, 16):
-            s.fill((104, 14, 32), (x, 165, 6, 51))
-        s.fill((60, 36, 24), (46, 104, 292, 40))  # la grande table
-        s.fill((250, 248, 240), (44, 100, 296, 27))
-        s.fill((214, 208, 200), (44, 124, 296, 3))
-        for x in range(44, 340, 16):
-            pygame.draw.circle(s, (250, 248, 240), (x + 8, 127), 7)
-        pygame.draw.rect(s, (90, 16, 24), (74, 26, 236, 21), border_radius=4)
-        pygame.draw.rect(s, (236, 190, 70), (74, 26, 236, 21), 1, border_radius=4)
-        g.text(s, "LE GRAND BANQUET DU ROI", g.font_m, 192, 37, (255, 226, 130), center=True)
+        for x in range(0, W, 48):  # des guirlandes belges
+            for q in range(6):
+                y = 8 + int(math.sin((q + 0.5) / 6 * math.pi) * 9)
+                pygame.draw.polygon(s, ((30, 28, 32), (252, 212, 40), (226, 38, 48))[q % 3], [(x + q * 8, y), (x + q * 8 + 7, y), (x + q * 8 + 3, y + 8)])
+        s.fill((92, 52, 34), (0, 160, W, 10))  # le bord de la scene
+        s.fill((150, 96, 58), (0, 157, W, 4))
+        s.fill((40, 26, 34), (0, 170, W, H - 170))
         return s
 
     def do_intro(self, inp):
         if self.chat(inp):
             self.go("sert")
 
-    def do_fin(self, inp):
-        if self.pt % 40 == 5:
-            self.spray(self.rnd.randrange(40, 340), 40, self.rnd.choice(((250, 210, 40), (220, 36, 44), (30, 28, 32), (255, 255, 255))), 14, 3)
-        return "clear" if self.chat(inp) else None
-
-    def why(self):
-        return "Sers plus vite ceux dont la barre est rouge."
-
-    def near_seat(self):
-        """La personne la plus proche qui attend quelque chose (de preference ce qu'on porte)."""
-        near = [i for i, s in enumerate(self.seats) if s["ask"] and abs(self.SEATS[i] - self.x) < 30]
-        return min(near, key=lambda i: abs(self.SEATS[i] - self.x), default=None)
-
     def do_sert(self, inp):
         g = self.g
-        self.stroll(inp)
-        self.gap -= 1
-        free = [i for i, s in enumerate(self.seats) if not s["ask"] and not s["joy"]]
-        waiting = sum(1 for s in self.seats if s["ask"])
-        if self.gap <= 0 and free and waiting < min(4, 2 + self.served // 4) and self.served + waiting < self.NEED:
-            s = self.seats[self.rnd.choice(free)]
-            s["ask"] = self.last = self.rnd.choice([k for k in (1, 1, 2, 3, 4) if k != self.last])
-            s["max"] = s["wait"] = 840 - self.served * 14
-            self.gap = 120 - self.served * 3
-        for i, s in enumerate(self.seats):
-            if s["joy"]:
-                s["joy"] -= 1
-                if not s["joy"]:
-                    s["look"] = (s["look"] + 3) % len(self.looks)
-            elif s["ask"]:
-                s["wait"] -= 1
-                if s["wait"] <= 0:
-                    s["ask"], s["joy"] = 0, 0
-                    s["look"] = (s["look"] + 3) % len(self.looks)
-                    self.ouch("Trop tard : j'm'en vais !", self.SEATS[i], 160)
-        if inp.space_pressed and not self.wish and not self.over:
-            i = self.near_seat()
-            if self.hand and i is not None:
-                s = self.seats[i]
-                if s["ask"] == self.hand:
-                    self.served += 1
-                    s["joy"], s["got"], s["ask"], self.hand = 80, self.hand, 0, 0
-                    g.score += 1
-                    g.audio.play("beer" if s["got"] == 1 else "bell")
-                    self.pop(self.rnd.choice(("Merci, Mulet !", "Santé !", "Que c'est bon !", "Han ouais !")), self.SEATS[i], 156, (170, 250, 170), 50)
-                else:
-                    s["wait"] = max(1, s["wait"] - s["max"] // 5)
-                    g.audio.play("wrong")
-                    self.pop(self.ASKS[s["ask"] - 1], self.SEATS[i], 150, (255, 200, 130), 70)
-            else:
-                k = self.near_stock(38)
-                if k and k != self.hand:
-                    self.wish = k
-        if self.served >= self.NEED and not self.over:
-            g.add_beer(5)
+        self.throw = max(0, self.throw - 1)
+        if inp.left_pressed or inp.right_pressed:
+            self.at = (self.at + (1 if inp.right_pressed else -1)) % 5
+            g.audio.play("block")
+        self.x += clamp(self.SEATS[self.at] - self.x, -9, 9)
+        if 1 <= inp.digit <= 4:
+            self.hold = inp.digit
+            g.audio.play("key")
+        if inp.space_pressed and abs(self.SEATS[self.at] - self.x) < 20:
+            self.serve()
+        self.wait -= 1
+        left = self.GOAL - self.fed
+        busy = sum(q is not None and not q["ok"] for q in self.guests)
+        if self.wait <= 0 and busy < min(5, left, 2 + self.fed // 4):
+            free = [i for i, q in enumerate(self.guests) if q is None]
+            if free:
+                want = self.rnd.randrange(4)
+                want = (want + 1) % 4 if want == self.last else want
+                self.last = want
+                i = self.rnd.choice(free)
+                time = 420 - self.fed * 10
+                self.guests[i] = {"want": want, "left": time, "all": time, "ok": 0, "look": self.rnd.randrange(6)}
+                self.wait = max(34, 80 - self.fed * 3)
+        for i, q in enumerate(self.guests):
+            if not q:
+                continue
+            if q["ok"]:
+                q["ok"] -= 1
+                if not q["ok"]:
+                    self.guests[i] = None
+                continue
+            q["left"] -= 1
+            if q["left"] <= 0:
+                self.guests[i] = None
+                self.why_text = "Il voulait : %s." % self.WANTS[q["want"]]
+                self.ouch("Trop tard !", self.SEATS[i], 150)
+        if self.fed >= self.GOAL and not any(self.guests):
+            g.add_beer(20)
             g.audio.play("clear")
-            g.audio.play("crowd")
-            self.hand = 0
             self.go("fin")
+        return None
+
+    def serve(self):
+        g, q = self.g, self.guests[self.at]
+        x = self.SEATS[self.at]
+        if not self.hold:
+            self.pop("Prends d'abord un plat : 1 à 4", x, 140, (255, 236, 120))
+            return
+        if not q or q["ok"]:
+            g.audio.play("wrong")
+            return
+        self.throw = 14
+        if q["want"] == self.hold - 1:
+            q["ok"] = 50
+            self.fed += 1
+            g.score += 1
+            self.pop(("Santé !", "Miam !", "Merci, fieu !", "Oufti, c'est bon !")[self.fed % 4], x, 150, (150, 240, 150))
+            g.audio.play("beer")
+        else:
+            q["left"] = max(30, q["left"] - 90)
+            self.pop("Moi, je veux : %s !" % self.WANTS[q["want"]], x, 150, (255, 150, 120))
+            g.audio.play("wrong")
+        self.hold = 0
+
+    def why(self):
+        return self.why_text
+
+    def do_fin(self, inp):
+        if self.pt % 30 == 1 and self.live():
+            self.spray(self.rnd.randrange(30, 350), self.rnd.randrange(40, 90), self.rnd.choice(((255, 214, 70), (250, 250, 250), (226, 60, 60))), 24, 3)
+        return "clear" if self.chat(inp) else None
 
     # ------------------------------------------ dessin
-    def draw_item(self, surf, k, x, y):
-        if k == 1:
-            surf.blit(make_mulet_bottle((x // 7) % 3 if self.hand != 1 else 0), (x - 6, y - 16))
+    def draw_food(self, surf, i, x, y):
+        if i == 0:
+            draw_mulet_bottle(surf, x, y + 15, 0)
         else:
-            ShopStage.draw_good(self, surf, k - 2, x, y)
+            ShopStage.draw_good(self, surf, (2, 1, 0)[i - 1], x, y)
 
-    def draw_back(self, surf, i):
-        """Quelqu'un dans la foule, vu de dos."""
-        s = self.seats[i]
-        shirt, hair = self.looks[s["look"]]
-        k, x = (26, 22, 26), self.SEATS[i]
-        y = 202 + int(math.sin(self.t * 0.08 + i * 2) * 1.5) - (int(abs(math.sin(self.t * 0.3)) * 5) if s["joy"] or self.phase == "fin" else 0)
-        up = s["joy"] or self.phase == "fin"
-        for side in (-1, 1):
-            b = (x + side * 17, y - 14) if up else (x + side * 16, y + 16)
-            pygame.draw.line(surf, k, (x + side * 11, y + 8), b, 7)
-            pygame.draw.line(surf, SKIN, (x + side * 11, y + 8), b, 5)
-        if s["joy"]:
-            self.draw_item(surf, s["got"], x + 17, y - 22)
-        elif self.phase == "fin":
-            surf.blit(make_mulet_bottle(i % 3), (x + 11, y - 38))
-        pygame.draw.rect(surf, k, (x - 15, y + 3, 30, 24), border_radius=7)
-        pygame.draw.rect(surf, (245, 245, 245) if shirt == "zebre" else shirt, (x - 14, y + 4, 28, 22), border_radius=6)
-        if shirt == "zebre":
-            for q in range(-12, 12, 6):
-                surf.fill((22, 22, 24), (x + q, y + 5, 3, 20))
-        pygame.draw.circle(surf, k, (x, y - 4), 11)
-        pygame.draw.circle(surf, hair, (x, y - 4), 10)
-        surf.fill(SKIN, (x - 4, y + 3, 8, 3))
+    def draw_guest(self, surf, x, q, i):
+        """Quelqu'un de la foule, de dos, les bras leves ; sa commande dans une bulle."""
+        t, k = self.t, (24, 20, 26)
+        shirt, hair = (((206, 60, 56), (60, 40, 30)), ((60, 110, 190), (190, 140, 70)), ((240, 240, 240), (30, 26, 28)), ((90, 160, 90), (150, 70, 40)), ((230, 170, 60), (120, 116, 120)), ((160, 90, 160), (80, 50, 30)))[q["look"] if q else i]
+        y = 206 + int(math.sin(t * 0.12 + i * 2) * 1.5) - (6 if q and q["ok"] and t // 5 % 2 else 0)
+        pygame.draw.rect(surf, k, (x - 16, y - 5, 32, 24), border_radius=8)
+        pygame.draw.rect(surf, shirt, (x - 15, y - 4, 30, 24), border_radius=7)
+        if q:
+            for side in (-1, 1):
+                a, b = (x + side * 13, y), (x + side * 18, y - 18)
+                pygame.draw.line(surf, k, a, b, 7)
+                pygame.draw.line(surf, shirt, a, b, 5)
+                pygame.draw.circle(surf, SKIN, b, 3)
+        pygame.draw.circle(surf, k, (x, y - 13), 10)
+        pygame.draw.circle(surf, hair, (x, y - 13), 9)
+        pygame.draw.circle(surf, [min(255, v + 24) for v in hair], (x - 3, y - 16), 3)
+        if not q or q["ok"]:
+            return
+        by = 156
+        u = q["left"] / float(q["all"])
+        edge = (226, 60, 50) if u < 0.35 and t // 6 % 2 else k
+        pygame.draw.polygon(surf, edge, [(x - 5, by + 15), (x + 5, by + 15), (x, by + 26)])
+        pygame.draw.rect(surf, edge, (x - 21, by - 20, 42, 38), border_radius=7)
+        pygame.draw.rect(surf, (252, 252, 246), (x - 19, by - 18, 38, 34), border_radius=6)
+        self.draw_food(surf, q["want"], x, by - 4 - (q["want"] == 0) * 1)
+        surf.fill((210, 206, 200), (x - 15, by + 12, 30, 2))
+        surf.fill((90, 190, 90) if u > 0.5 else (240, 180, 50) if u > 0.3 else (226, 60, 50), (x - 15, by + 12, int(30 * u), 2))
 
     def scene(self, surf):
-        g, t = self.g, self.t
-        surf.blit(self.bg, (0, 0))
+        t = self.t
         lines = self.TALKS.get(self.phase, [])
         who = lines[self.talk][0] if self.talk < len(lines) else ""
-        draw_king(surf, 360, 142, t, "joie" if self.phase == "fin" else "calme")
-        come = 34 if self.phase != "intro" or self.talk > 1 else -30 if self.talk == 0 else min(34, -30 + self.pt * 1.6)
-        for i, x in enumerate(self.STOCK):
-            if i and self.phase == "intro" and self.talk < 2 or not i and self.phase == "intro" and self.talk < 3:
-                continue
-            for q in (-22, 0, 22):
-                self.draw_item(surf, i + 1, x + q, 108 if i else 106)
-            if self.phase == "sert":
-                self.draw_chip(surf, i + 1, x, 86, self.hand != i + 1)
-        draw_amorti(surf, int(come), 150, t, abs(math.sin(t * 0.3)) if who == "amorti" else 0.0, "droite" if self.phase == "intro" else "bas", walk=t * 0.2 if come < 34 else 0.0)
-        if self.phase == "intro" and self.talk == 1:  # son plateau
-            x = int(come) + 26
-            surf.fill((180, 186, 196), (x - 14, 122, 30, 3))
+        surf.blit(self.bg, (0, 0))
+        draw_king(surf, 312, 156, t, "joie" if self.phase == "fin" else "calme")
+        ax = -30 if self.phase == "intro" and self.talk == 0 else min(66, -30 + self.pt * 2) if self.phase == "intro" and self.talk == 1 else 66
+        draw_amorti(surf, ax, 158, t, abs(math.sin(t * 0.3)) if who == "amorti" else 0.0, walk=t * 0.2 if ax < 66 else 0.0)
+        if ax < 66 or who == "amorti":
             for q in range(3):
-                ShopStage.draw_good(self, surf, q, x - 8 + q * 9, 116)
-        if self.phase == "sert":
-            self.draw_walker(surf, 154)
-        else:
-            draw_front_hero(surf, 190, 154, t, mic=False, hands_up=self.phase == "fin")
-            if self.phase == "fin":
-                surf.blit(make_mulet_bottle(0), (202, 92))
-        for i in range(5):
-            self.draw_back(surf, i)
+                ShopStage.draw_good(self, surf, q, ax + 24, 140 - q * 12)
+        return who
+
+    def draw_crowd(self, surf):
+        for i, x in enumerate(self.SEATS):
+            self.draw_guest(surf, x, self.guests[i], i)
+
+    def draw_intro(self, surf):
+        who = self.scene(surf)
+        draw_front_hero(surf, 190, 158, self.t, sing=abs(math.sin(self.t * 0.25)) if self.talk == 3 else 0.0, mic=False)
+        if self.talk == 3:  # il goute, evidemment
+            draw_mulet_bottle(surf, 210, 152, 0)
+            ShopStage.draw_good(self, surf, 2, 168, 140)
+        self.draw_crowd(surf)
+        self.draw_talk(surf, 196)
 
     def draw_sert(self, surf):
         g, t = self.g, self.t
         self.scene(surf)
-        near = self.near_seat()
-        for i, s in enumerate(self.seats):
-            if not s["ask"]:
-                continue
-            x, u = self.SEATS[i], s["wait"] / float(s["max"])
-            r = pygame.Rect(x - 17, 155 + (int(math.sin(t * 0.7)) if u < 0.3 else 0), 34, 32)
-            on = i == near and self.hand == s["ask"]
-            pygame.draw.polygon(surf, (24, 24, 28), [(x - 5, r.bottom - 1), (x + 5, r.bottom - 1), (x, r.bottom + 6)])
-            pygame.draw.rect(surf, (24, 24, 28), r.inflate(2, 2), border_radius=6)
-            pygame.draw.rect(surf, (190, 250, 190) if on else (252, 252, 246), r, border_radius=5)
-            if s["ask"] == 1:
-                surf.blit(make_mulet_bottle(0), (x - 6, r.y + 1))
-            else:
-                ShopStage.draw_good(self, surf, s["ask"] - 2, x, r.y + 14)
-            surf.fill((70, 70, 80), (x - 14, r.bottom - 4, 28, 3))
-            surf.fill((80, 190, 90) if u > 0.5 else (236, 170, 40) if u > 0.25 else (226, 50, 44), (x - 14, r.bottom - 4, int(28 * u), 3))
-        surf.fill((18, 16, 22), (0, 0, W, 22))
-        self.draw_hud(surf, "Servis : %d / %d" % (self.served, self.NEED))
-        what = "Dans les mains : %s" % self.FOODS[self.hand - 1] if self.hand else "Va chercher à la table !"
-        g.text(surf, what, g.font_s, 206, 11, (255, 236, 150), center=True)
+        x = int(self.x)
+        draw_front_hero(surf, x, 150, t, mic=False, hands_up=bool(self.hold))
+        if self.hold:
+            self.draw_food(surf, self.hold - 1, x, 90)
+        surf.fill((18, 16, 26), (0, 0, W, 22))
+        self.draw_hud(surf)
+        g.text(surf, "SERVIS %d / %d" % (self.fed, self.GOAL), g.font_m, 210, 4, (255, 226, 90))
+        for i in range(4):  # le buffet, touches 1 a 4
+            bx = 60 + i * 76
+            r = pygame.Rect(bx - 25, 26, 54, 38)
+            pygame.draw.rect(surf, (50, 30, 24), r, border_radius=4)
+            pygame.draw.rect(surf, (255, 236, 130) if self.hold == i + 1 else (250, 246, 232), r.inflate(-2, -2), border_radius=4)
+            self.draw_food(surf, i, bx + 8, 45)
+            g.text(surf, str(i + 1), g.font_big, bx - 14, 45, (190, 30, 36), center=True, shadow=False)
+        self.draw_crowd(surf)
+        yy = 78 + int(math.sin(t * 0.15) * 2) if self.hold == 0 else 0
+        if yy and not self.over:
+            pygame.draw.polygon(surf, (40, 30, 20), [(x - 7, yy), (x + 7, yy), (x, yy + 9)])
+            pygame.draw.polygon(surf, (255, 226, 80), [(x - 5, yy + 1), (x + 5, yy + 1), (x, yy + 7)])
 
-    def draw_intro(self, surf):
+    def draw_fin(self, surf):
         self.scene(surf)
-        crowd = self.phase == "fin" and self.talk == 1
-        self.draw_talk(surf, 12 if crowd else 176)
-
-    draw_fin = draw_intro
+        draw_front_hero(surf, 190, 158, self.t, mic=False, hands_up=True)
+        for q in (-19, 19):
+            draw_mulet_bottle(surf, 190 + q, 122, 0 if q < 0 else 1)
+        self.draw_crowd(surf)
+        self.draw_talk(surf, 196)
 
     def bot_sert(self, inp):
-        if self.wish:
+        if self.pt % 5:
             return
-        asks = sorted((s["wait"], i) for i, s in enumerate(self.seats) if s["ask"])
-        if not asks:
+        want = [(q["left"], i) for i, q in enumerate(self.guests) if q and not q["ok"]]
+        if not want:
             return
-        if self.hand:
-            mine = [i for _w, i in asks if self.seats[i]["ask"] == self.hand]
-            if mine:
-                gap = self.SEATS[mine[0]] - self.x
-                inp.right, inp.left = gap > 4, gap < -4
-                inp.space_pressed = abs(gap) <= 4 and self.pt % 6 == 0
-                return
-        inp.digit = self.seats[asks[0][1]]["ask"]
+        i = min(want)[1]
+        if self.hold != self.guests[i]["want"] + 1:
+            inp.digit = self.guests[i]["want"] + 1
+        elif self.at != i:
+            inp.right_pressed = True
+        else:
+            inp.space_pressed = True
 
 
 NEW_STAGES = {"bar": BarStage, "path": PathStage, "arcade": ArcadeStage, "quiz": QuizStage, "fish": FishStage, "road2": MarketRoadStage, "market": MarketStage, "house": HouseStage,
               "party": PartyStage, "police": PoliceStage, "ride": FootRideStage, "futsal": FutsalStage, "deco": DecoStage, "anthem": AnthemStage, "cans": CansStage, "palace": PalaceStage, "concert": ConcertStage, "sewer": SewerStage, "trash": TrashStage,
               "snow": SnowStage, "slide": SlideStage, "central": CentralStage, "coal": CoalStage, "aulne": AulneStage, "golf": GolfStage, "e42": RoadStage, "wake": WakeStage, "safari": SafariStage, "cafe": CafeStage, "miles": MilesStage,
-              "saxo": LessonStage, "temple": TempleStage, "fiesta": FiestaStage, "magasin": ShopStage, "brasserie": BrewStage, "banquet": BanquetStage}
+              "saxo": LessonStage, "temple": TempleStage, "fiesta": FiestaStage, "magasin": ShopStage, "brasserie": BreweryStage, "banquet": BanquetStage}
 
 
 # ================================================================== ENTREES
@@ -21641,7 +21602,7 @@ LEVEL_MENU = ["1. Ville-Basse", "2. Le Stade", "3. Les Terrils", "4. Bois du Caz
               "22. Les canettes", "23. Le palais du roi", "24. Le concert du château", "25. Les égouts", "26. La décharge",
               "27. La centrale électrique", "28. Le charbon du Cazier", "29. L'abbaye d'Aulne", "30. Le mini-golf", "31. L'autoroute E42", "32. Le téléski nautique",
               "33. Le safari urbain", "34. Une petite soif", "35. Les 10 miles", "36. La leçon de saxophone", "37. Le concert au temple",
-              "38. La Ford Fiesta", "39. Le magasin de nuit", "40. La brasserie", "41. Le grand banquet"]
+              "38. La Ford Fiesta", "39. Le magasin de nuit", "40. La brasserie", "41. Le banquet du roi"]
 MENU_ROWS = 14
 
 
@@ -22420,7 +22381,7 @@ class Game:
                 self.text(s, "CHAMPION !", self.font_b, W // 2, 48, (255, 220, 80), center=True)
                 self.text(s, "Des terrils de Charleroi aux lacs de l'Eau d'Heure,", self.font_m, W // 2, 84, (240, 240, 240), center=True)
                 self.text(s, "te voilà le roi du vélo... et le super zèbre !", self.font_m, W // 2, 102, (240, 240, 240), center=True)
-                self.text(s, "Et la bière du Mulet a sauvé le pays. Santé !", self.font_m, W // 2, 120,
+                self.text(s, "Le roi et la reine paient leur tournée. Santé !", self.font_m, W // 2, 120,
                           (240, 240, 240), center=True)
             self.text(s, "Bières : %d    Ennemis : %d" % (self.beers, self.score), self.font_m, W // 2, 150,
                       (255, 240, 180), center=True)
@@ -24196,73 +24157,50 @@ def selftest_checks():
         g.update(bot_input(g, f))
         if g.state != "play":
             break
-    assert g.state == "clear" and st.sum == 31 and st.hearts == 3 and st.phase == "dehors" and st.king == 262, (g.state, st.sum, st.hearts, st.phase)
-    # au niveau 38, les heros ont la taille des passants
-    for turn in range(16):
-        ped = make_top_ped(0, 0, turn).get_bounding_rect()
-        for who in ("hero", "pal"):
-            duo = make_top_duo(who, 0, turn).get_bounding_rect()
-            assert abs(duo.w - ped.w) <= 2 and abs(duo.h - ped.h) <= 2, (who, turn, duo, ped)
-    # la brasserie : les ingredients dans l'ordre, les bonnes temperatures, la levure une seule fois et jamais dans le chaud
+    assert g.state == "clear" and st.sum == 31 and st.hearts == 3, (g.state, st.sum, st.hearts)
+    # la brasserie : le mauvais malt et le feu trop fort coutent un coeur, trois bieres = gagne
     st = tale("brasserie", "brasse")
-    keys(1200)
-    assert st.phase == "brasse" and st.hearts == 3, "sans jouer, rien ne se brasse"
-    keys(1, digit=1)
-    keys(120)
-    assert st.hand == 1 and abs(st.x - st.STOCK[0]) < 4
-    st.x = float(st.VATS[0])
+    st.x = st.VATS[0]
     keys(1, space_pressed=True)
-    assert st.hand == 0 and st.vats[0] is None and st.hearts == 3, "sans eau, pas de malt"
+    st.hold = 2
     keys(1, space_pressed=True)
-    assert st.vats[0]["b"] == 0 and st.lacks(0) == [1, 1]
-    st.hand = 2
-    keys(1, space_pressed=True)
-    assert st.hearts == 2 and st.lacks(0) == [1, 1], "pas de malt brun dans la blonde"
+    assert st.v1["eau"] and st.hearts == 2 and not st.v1["got"], "du malt brun dans la blonde"
     for _ in range(2):
-        st.hand = 1
+        st.hold = 1
         keys(1, space_pressed=True)
-    keys(200)
-    assert st.lacks(0) == [] and st.vats[0]["done"] == 0, "trop froid : rien ne se passe"
-    st.vats[0]["temp"] = 67.0
-    keys(200)
-    assert st.vats[0]["done"] == 200
-    st.vats[0]["temp"] = 77.9
-    keys(2, up=True)
-    assert st.hearts == 1, "au-dela de 78 degres, c'est rate"
-    st = tale("brasserie", "brasse")
-    st.vats[2], st.x = {"b": 0, "temp": 95.0, "done": 0}, float(st.VATS[2])
-    st.hand = 4
     keys(1, space_pressed=True)
-    assert st.hearts == 2 and st.log[0]["lev"] == 0, "la levure meurt dans le chaud"
-    st.vats[2]["temp"] = 20.0
-    for want in (2, 1):
-        st.hand = 4
-        keys(1, space_pressed=True)
-        assert st.hearts == want and st.log[0]["lev"] == 1, "une seule levure"
-    # le banquet : le mauvais plat ne compte pas, trop d'attente coute un coeur
+    assert st.v1["feu"] and not st.malts()
+    keys(700)
+    assert st.hearts == 1 and not st.v1["feu"], "trop chaud"
+    keys(1, digit=3)
+    keys(90)
+    assert st.hold == 3 and abs(st.x - st.BINS[3]) < 4
+    st = tale("brasserie")
+    seen = 0
+    for f in range(15000):
+        g.update(bot_input(g, f))
+        seen = max(seen, sum(v is not None for v in (st.v1, st.v2, st.v3)))
+        if g.state != "play":
+            break
+    assert g.state == "clear" and st.done == [0, 1, 2] and st.hearts == 3 and seen >= 2 and st.left > 40 * FPS, (g.state, st.done, st.hearts, seen, st.left)
+    # le banquet : trop lent, on perd un coeur ; le mauvais plat ne sert personne ; seize servis, c'est la fin du jeu
     st = tale("banquet", "sert")
-    st.gap = 99999
-    st.seats[1].update(ask=1, wait=500, max=500)
-    st.x, st.hand = float(st.SEATS[1]), 4
-    keys(1, space_pressed=True)
-    assert st.served == 0 and st.hand == 4 and st.seats[1]["wait"] < 410
-    st.hand = 1
-    keys(1, space_pressed=True)
-    assert st.served == 1 and st.hand == 0 and st.seats[1]["joy"]
-    st.seats[0].update(ask=2, wait=3, max=500)
-    keys(5)
-    assert st.hearts == 2 and not st.seats[0]["ask"]
+    keys(1500)
+    assert st.over, "personne n'est servi"
     st = tale("banquet", "sert")
-    keys(6000)
-    assert g.stage is not st or st.over, "sans servir, la foule s'en va"
-    for kind, first, end in (("brasserie", "brasse", "clear"), ("banquet", "sert", "win")):
-        st = tale(kind)
-        for f in range(20000):
-            g.update(bot_input(g, f))
-            if g.state != "play":
-                break
-        assert g.stage is st and g.state == end and st.phase == "fin" and st.hearts == 3, (kind, g.state, st.phase, st.hearts)
-        print(kind, "gagne en", st.t // 60, "s")
+    st.guests[2] = {"want": 0, "left": 400, "all": 400, "ok": 0, "look": 0}
+    keys(1, digit=2)
+    keys(1, space_pressed=True)
+    assert st.fed == 0 and st.hold == 0
+    keys(1, digit=1)
+    keys(1, space_pressed=True)
+    assert st.fed == 1
+    st = tale("banquet")
+    for f in range(12000):
+        g.update(bot_input(g, f))
+        if g.state != "play":
+            break
+    assert g.state == "win" and st.fed == st.GOAL and st.hearts == 3, (g.state, st.fed, st.hearts)
 
 
 if __name__ == "__main__":
