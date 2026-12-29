@@ -371,7 +371,8 @@ class Audio:
                     if fn.endswith(".ogg"):
                         self.sounds["chant_" + fn[:-4]] = pygame.mixer.Sound(os.path.join(songs, fn))
             self.music = self.sounds.pop("music", None)
-            self.songs = {"music": self.music, "velo": self.sounds.pop("music_velo", None)}
+            self.songs = {"music": self.music, "velo": self.sounds.pop("music_velo", None),
+                          "friterie": self.sounds.pop("chant_friterie", None)}  # la chanson de Robert, composee pour le jeu
         except Exception as exc:  # pas de son = pas grave
             print("Audio desactive :", exc)
             self.ok = False
@@ -18130,8 +18131,9 @@ class Game:
         """On quitte un niveau : on arrete ses sons et on remet la musique."""
         if self.stage is not None and hasattr(self.stage, "close"):
             self.stage.close()
-        self.audio.set_music(0.55)
-        self.audio.choose("velo" if self.kind in ("race", "ride") and self.state != "title" else "music")
+        song = "music" if self.state == "title" else {"race": "velo", "ride": "velo", "fries": "friterie"}.get(self.kind, "music")
+        self.audio.set_music(0.75 if song == "friterie" else 0.55)  # le chant passe au-dessus de la friture
+        self.audio.choose(song)
 
     def place_player(self, px):
         tx = int(px // TILE)
@@ -18345,6 +18347,7 @@ class Game:
         elif st in ("gameover", "win"):
             if self.t > 60 and inp.start_pressed:
                 self.state = "title"
+                self.audio.set_music(0.55)
                 self.audio.choose("music")
                 self.t = 0
 
@@ -19038,6 +19041,7 @@ class Game:
                         else:
                             self.leave_stage()
                             self.state = "title"
+                            self.audio.set_music(0.55)
                             self.audio.choose("music")
                             self.paused = False
                             self.t = 0
@@ -19804,6 +19808,20 @@ def selftest_checks():
     g.update(Input())
     assert st.town == 4, "il est entre en ville"
 
+    # la friterie a sa chanson, en boucle ; les autres niveaux gardent la leur
+    if g.audio.ok:
+        g.state = "play"
+        for kind, song in (("fries", "friterie"), ("binche", "music"), ("race", "velo"), ("fries", "friterie"), ("snow", "music")):
+            g.load_level(LEVEL_KINDS.index(kind))
+            assert g.audio.song == song and g.audio.music is g.audio.songs[song] and g.audio.music.get_num_channels() == 1, (kind, g.audio.song)
+        assert 40 < g.audio.songs["friterie"].get_length() < 50
+        g.load_level(LEVEL_KINDS.index("fries"))
+        assert g.audio.level == 0.75
+        g.state, g.t = "gameover", 99
+        back = Input()
+        back.start_pressed = True
+        g.update(back)
+        assert (g.state, g.audio.song, g.audio.level) == ("title", "music", 0.55), "la musique de l'accueil reprend, au bon volume"
     # la musique : des mesures justes, une boucle sans claquement, un niveau raisonnable
     for bar, names in CHARLEROI_COUPLET + CHARLEROI_REFRAIN:
         assert sum(d for _, d in bar) == 6 and len(names.split()) == 2, bar
