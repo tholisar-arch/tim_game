@@ -3044,10 +3044,13 @@ class FritesStage:
     GOAL = 8
     TIME = 150 * FPS
     MAX_ANGRY = 4
+    SAYS = ("mayo", "andalouse", "samourai", "ketchup")  # les phrases enregistrees, dans l'ordre des sauces : deux par sauce
 
     def __init__(self, game):
         self.g = game
         self.t = 0
+        self.said = [0] * 4
+        self.hush = 0
         self.sel = 1
         self.hx = float(FRY_X[1])
         self.sauce = 0
@@ -3156,6 +3159,9 @@ class FritesStage:
             g.audio.play("wrong")
         else:
             self.served += 1
+            self.said[self.sauce] += 1  # le heros annonce la frite, une phrase puis l'autre ; la musique baisse pendant ce temps
+            self.hush = g.audio.speak("frite_%s%d" % (self.SAYS[self.sauce], 2 - self.said[self.sauce] % 2)) + 12
+            g.audio.set_music(0.22)
             if portion["rest_ok"]:
                 self.pop("Une frite comme chez Robert ! +3", x, 70)
                 g.add_beer(3)
@@ -3168,6 +3174,10 @@ class FritesStage:
     def update(self, inp):
         g = self.g
         self.t += 1
+        if self.hush:
+            self.hush -= 1
+            if not self.hush:
+                g.audio.set_music(0.55)
         for p in self.parts:
             p[0] += p[2]
             p[1] += p[3]
@@ -18132,7 +18142,7 @@ class Game:
         if self.stage is not None and hasattr(self.stage, "close"):
             self.stage.close()
         song = "music" if self.state == "title" else {"race": "velo", "ride": "velo", "fries": "friterie"}.get(self.kind, "music")
-        self.audio.set_music(0.75 if song == "friterie" else 0.55)  # le chant passe au-dessus de la friture
+        self.audio.set_music(0.55)
         self.audio.choose(song)
 
     def place_player(self, px):
@@ -19569,7 +19579,7 @@ def selftest_checks():
         cg.update(Input())
     far = [math.hypot(p["x"] - cg.car["x"], p["y"] - cg.car["y"]) - d for p, d in runners]
     assert sum(far) / len(far) > 40 and all(cg.ground(p["x"], p["y"]) == 200 for p, _d in runners), far
-    assert not g.audio.ok or all("voix_" + n in g.audio.sounds for n in ("cri", "prix3", "prix5", "prix6", "prix9", "merci", "vip")), "voix absentes"
+    assert not g.audio.ok or all("voix_" + n in g.audio.sounds for n in ("cri", "prix3", "prix5", "prix6", "prix9", "merci", "vip") + tuple("frite_%s%d" % (n, k) for n in FritesStage.SAYS for k in (1, 2))), "voix absentes"
     # CVV 6 : cambrioler un magasin attire la police, repeindre la voiture l'efface
     g.load_level(LEVEL_KINDS.index("arcade"))
     city = CityGame(g.stage)
@@ -19816,7 +19826,22 @@ def selftest_checks():
             assert g.audio.song == song and g.audio.music is g.audio.songs[song] and g.audio.music.get_num_channels() == 1, (kind, g.audio.song)
         assert 40 < g.audio.songs["friterie"].get_length() < 50
         g.load_level(LEVEL_KINDS.index("fries"))
-        assert g.audio.level == 0.75
+        st = g.stage
+        assert [SAUCES[i][0][:4].lower() for i in range(4)] == [n[:4] for n in st.SAYS], "une phrase par sauce, dans le bon ordre"
+        heard, speak = [], g.audio.speak
+        g.audio.speak = lambda n: heard.append(n) or speak(n)
+        good = {"q1": "ok", "q2": "ok", "rest_ok": True, "cook": 90}
+        for sauce, asked, q2 in ((3, 3, "ok"), (3, 3, "ok"), (0, 0, "ok"), (1, 2, "ok"), (2, 2, "cru"), (1, 1, "ok"), (2, 2, "ok")):
+            st.ready, st.sauce = [dict(good, q2=q2)], sauce
+            st.queue = [dict(st.new_customer(), sauce=asked), st.new_customer()]
+            st.serve()
+        g.audio.speak = speak
+        assert heard == ["frite_ketchup1", "frite_ketchup2", "frite_mayo1", "frite_andalouse1", "frite_samourai1"], heard
+        assert g.audio.level == 0.22 and st.hush > 60
+        for _ in range(st.hush):
+            g.stage.update(Input())
+        assert g.audio.level == 0.55, "la musique remonte"
+        g.audio.set_music(0.22)
         g.state, g.t = "gameover", 99
         back = Input()
         back.start_pressed = True
