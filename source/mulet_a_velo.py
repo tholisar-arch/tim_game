@@ -55,6 +55,7 @@ SPLASH_TEXT = "Vos estoz l'binvenu a Tcharlerwé"
 
 HAIR = (120, 70, 30)
 HAIR_DK = (92, 52, 20)
+HAIR_LIGHT = (188, 140, 84)  # Thomas : chatain clair
 SKIN = (240, 190, 150)
 
 
@@ -4650,7 +4651,7 @@ class DriveStage:
 
 # ================================================================== LA SUITE : outils communs
 class StageBase:
-    """Ce que partagent les niveaux 9 a 34 : textes qui montent, eclats, bandeau du haut."""
+    """Ce que partagent les niveaux 9 a 35 : textes qui montent, eclats, bandeau du haut."""
     name = ""
     tips = []
 
@@ -7210,7 +7211,7 @@ def make_crowd(kind, frame):
         s.fill((150, 40, 40), (x + 5, y + 6, 5, 2 + frame))
     zebra = ((24, 24, 28), (246, 246, 244))
     if kind == "thomas":  # les bras leves, l'echarpe du Sporting tendue au-dessus de la tete
-        man(16, frame * 2, zebra, (92, 58, 32))
+        man(16, frame * 2, zebra, HAIR_LIGHT)
         y = 14 - frame * 2
         for side in (-1, 1):
             pygame.draw.line(s, k, (23 + side * 8, y + 13), (23 + side * 17, y - 6), 5)
@@ -11990,7 +11991,7 @@ def draw_scarf_fan(surf, x, feet, t, sing=0.0):
     hy = top - 7
     pygame.draw.circle(surf, k, (x, hy), 9)
     pygame.draw.circle(surf, SKIN, (x, hy), 8)
-    pygame.draw.ellipse(surf, (74, 48, 28), (x - 8, hy - 9, 16, 8))
+    pygame.draw.ellipse(surf, HAIR_LIGHT, (x - 8, hy - 9, 16, 8))
     for ex in (-4, 2):
         surf.fill((20, 20, 24), (x + ex, hy - 1, 2, 2))
     if sing > 0.05:
@@ -17555,8 +17556,10 @@ class WakeStage(TaleStage):
             "En l'air, tape les flèches demandées pour faire la figure.",
             "Une erreur et c'est la gamelle. Vise la coupe !"]
     fail = "Pas de coupe..."
-    TALKS = {"intro": [("moniteur", ["Tiens bien la poignée, Mulet !", "Fais-nous de belles figures."]), ("hero", ["Le bmx, le wakeboard...", "c'est la même chose, mais mouillé !"])]}
-    SPOTS = {"moniteur": (286, 92), "hero": (152, 92)}
+    TALKS = {"intro": [("moniteur", ["Tiens bien la poignée, Mulet !", "Fais-nous de belles figures."]), ("hero", ["Le bmx, le wakeboard...", "c'est la même chose, mais mouillé !"])],
+             "mission": [("maire", ["Mulet ! Mulet !", "On a besoin de toi !"]), ("maire", ["Des touristes américains arrivent.", "Il faut les impressionner !"]),
+                         ("maire", ["Fais-leur une visite guidée des plus", "beaux endroits de Charleroi."]), ("hero", ["Les plus beaux ?", "J'ai ma petite idée..."])]}
+    SPOTS = {"moniteur": (286, 92), "hero": (152, 124), "maire": (270, 138)}
     WATER, AT, GOAL, COUNT, V = 168, 112, 2600, 14, 2.5
 
     def __init__(self, game):
@@ -17677,7 +17680,24 @@ class WakeStage(TaleStage):
     def do_fin(self, inp):
         if self.pt % 34 == 1:
             self.spray(self.rnd.randrange(40, 344), self.rnd.randrange(30, 70), self.rnd.choice(((255, 214, 70), (250, 90, 80), (120, 200, 255))), 30, 3.2)
-        return "clear" if inp.start_pressed and self.pt > 80 else None
+        if inp.start_pressed and self.pt > 80:
+            self.g.audio.play("bell")
+            self.go("mission")
+
+    def do_mission(self, inp):  # le bourgmestre accourt sur la plage
+        return "clear" if self.chat(inp) else None
+
+    def draw_mission(self, surf):
+        t = self.t
+        self.draw_lake(surf)
+        surf.fill((228, 206, 150), (0, 164, W, 60))
+        for i in range(6):
+            surf.blit(self.g.art.beer, (60 + i * 11, 188 + i % 2 * 5))
+        draw_fighter(surf, "hero", 152, 204, 1, "calm", 0, t, self.g.art)
+        run = max(0, 40 - self.pt) if self.talk == 0 else 0
+        draw_mayor(surf, 270 + run * 4, 204 - int(abs(math.sin(run * 0.5)) * 5), t, -1, self.talk == 0)
+        if not run:
+            self.draw_talk(surf, 12)
 
     def why(self):
         return "%d points sur %d : allez, encore un tour !" % (self.score, self.GOAL)
@@ -18289,7 +18309,547 @@ class SafariStage(TaleStage):
                 inp.start_pressed = True
 
 
-# ================================================================== NIVEAU 34 : LES 10 MILES
+# ================================================================== NIVEAU 34 : LE CAFE DES SUPPORTERS
+class CafeStage(TaleStage):
+    """Une enigme sans explication : une biere, le bingo, le kicker, les supporters... et le costume a gagner."""
+    name = "Niveau 34 - Une petite soif"
+    tips = ["Après une visite pareille, on a bien mérité une bière..."]
+    first = "salle"
+    TALKS = {"salut": [("hero", ["Salut les Zèbres !", "Vous en faites une tête..."]), ("thomas", ["Bof... On cherche un coureur", "pour demain."]), ("kiwi", ["Va jouer, bois un coup.", "Nous, on réfléchit."])],
+             "offre": [("thomas", ["Dis, Mulet... Une partie", "de kicker contre nous ?"]), ("kiwi", ["Si tu gagnes, tu cours demain", "pour nous, en super zèbre !"]),
+                       ("thomas", ["Et on t'offre", "20 casiers de bière !"]), ("hero", ["20 casiers ?!", "Sortez la balle !"])],
+             "costume": [("thomas", ["Bien joué ! Voilà ton costume", "de super zèbre."]), ("hero", ["Il est magnifique...", "Et mes 20 casiers ?"]), ("thomas", ["À l'arrivée des 10 miles, fieu !", "Une promesse est une promesse."])]}
+    SPOTS = {"thomas": (34, 42), "kiwi": (72, 42), "fan": (108, 42), "hero": (150, 74), "patron": (296, 44)}
+    LENT = [("thomas", ["Les 10 miles, c'est demain...", "et on n'a toujours personne."]), ("kiwi", ["Il nous faut quelqu'un qui court", "pour les supporters de Charleroi."]),
+            ("fan", ["Oui, mais dans le costume", "de super zèbre..."]), ("kiwi", ["Avec cette chaleur ?", "C'est compliqué à trouver !"]), ("thomas", ["On ne sait vraiment pas", "comment on va faire."])]
+    WALL = {"table": (8, 60, 118, 46), "bar": (212, 60, 172, 44), "kicker": (56, 142, 104, 42), "bingo": (318, 142, 46, 46)}  # les pieds n'y entrent pas
+    NEED = ("biere", "bingo", "kicker", "salut")
+    L, R, T, B = 52, 332, 46, 182  # le terrain du kicker
+    RODS = [(66, 0, 1), (100, 0, 2), (134, 1, 2), (168, 0, 3), (216, 1, 3), (250, 0, 2), (284, 1, 2), (318, 1, 1)]  # x, equipe, joueurs
+    GOAL = 3
+
+    def __init__(self, game):
+        super().__init__(game)
+        self.x, self.y, self.up, self.walk = 170.0, 112.0, False, 0
+        self.seen, self.drinks, self.say = set(), 0, ("hero", ["Pfff... Qu'est-ce qu'il", "fait soif !"], 170)
+        self.final, self.lost, self.score, self.cheer = False, 0, [0, 0], 0
+        self.board = list(range(1, 26))
+        self.rnd.shuffle(self.board)
+        self.lit, self.aim, self.k, self.col, self.hole = set(), "col", 0, 0, None
+        self.kick_off(1)
+        self.room = self.make_room()
+
+    def ready(self):
+        return all(q in self.seen for q in self.NEED)
+
+    # --------------------------------------------- la salle
+    def near(self):
+        best, name = 18.0, None
+        for q, (x, y, w, h) in list(self.WALL.items()) + [("porte", (152, 60, 38, 8))]:
+            d = math.hypot(self.x - clamp(self.x, x, x + w), self.y - clamp(self.y, y, y + h))
+            if d < best:
+                best, name = d, q
+        return name
+
+    def free(self, x, y):
+        return 14 <= x <= W - 14 and 72 <= y <= 208 and not any(a - 8 < x < a + w + 8 and b < y < b + h + 3 for a, b, w, h in self.WALL.values())
+
+    def do_salle(self, inp):
+        g = self.g
+        dx, dy = int(inp.right) - int(inp.left), int(inp.down) - int(inp.up)
+        if dx or dy:
+            v = 1.6 if not (dx and dy) else 1.2
+            if self.free(self.x + dx * v, self.y):
+                self.x += dx * v
+            if self.free(self.x, self.y + dy * v):
+                self.y += dy * v
+            self.up = dy < 0
+            self.walk += 1
+        if self.say:
+            who, lines, left = self.say
+            self.say = (who, lines, left - 1) if left > 1 else None
+        if not (inp.space_pressed or inp.start_pressed) or self.pt < 12:
+            return
+        what = self.near()
+        if what == "bar":
+            self.seen.add("biere")
+            if self.drinks < 3:
+                g.add_beer(1)
+            else:
+                g.audio.play("block")
+            self.drinks += 1
+            hint = (["Va voir les supporters,", "ils veulent te parler."] if self.ready() else ["Et voilà, bien fraîche !", "Le bingo est libre, tu sais."] if "bingo" not in self.seen else
+                    ["Santé ! Et personne", "ne joue au kicker ?"] if "kicker" not in self.seen else ["Les supporters, là-bas,", "ils ont l'air embêtés..."])
+            self.say = ("patron", hint, 220)
+        elif what == "porte":
+            g.audio.play("wrong")
+            self.say = ("hero", ["Déjà partir ?", "Oh non, une fois !"], 120)
+        elif what == "bingo":
+            g.audio.play("bell")
+            self.lit, self.aim, self.k, self.hole, self.say = set(), "col", 0, None, None
+            self.rnd.shuffle(self.board)
+            self.go("bingo")
+        elif what in ("kicker", "table") and self.ready():
+            g.audio.play("bell")
+            self.say = None
+            self.go("offre")
+        elif what == "kicker":
+            self.start_match(False)
+        elif what == "table":
+            self.say = None
+            g.audio.play("block")
+            self.go("salut")
+
+    def back(self):
+        self.go("salle")
+        if self.ready():
+            self.say = ("thomas", ["Hé, Mulet !", "Viens un peu par ici !"], 400)
+
+    def do_salut(self, inp):
+        if self.chat(inp):
+            self.seen.add("salut")
+            self.back()
+
+    def do_offre(self, inp):
+        if self.chat(inp):
+            self.start_match(True)
+
+    def do_costume(self, inp):
+        if self.pt % 34 == 1 and self.live():
+            self.spray(self.rnd.randrange(130, 250), self.rnd.randrange(50, 90), self.rnd.choice(((255, 214, 70), (250, 250, 250), (226, 60, 60))), 24, 3)
+        return "clear" if self.chat(inp) else None
+
+    def make_room(self):
+        """Le cafe vu un peu d'en haut : le mur du fond, le carrelage, le comptoir."""
+        s = pygame.Surface((W, H))
+        g, k = self.g, (34, 24, 24)
+        s.fill((126, 84, 58))
+        for y, h in zip((64, 74, 86, 100, 117, 137, 160, 187), (10, 12, 14, 17, 20, 23, 27, 30)):  # les carreaux, plus grands devant
+            n = h * 2.1
+            i = -int(W / 2 / n) - 2
+            while W / 2 + i * n < W:
+                c = (196, 170, 132) if (i + h // 3) % 2 else (150, 72, 56)
+                pygame.draw.polygon(s, c, [(W / 2 + i * n * 0.93, y), (W / 2 + (i + 1) * n * 0.93, y), (W / 2 + (i + 1) * n * 1.06, y + h), (W / 2 + i * n * 1.06, y + h)])
+                i += 1
+        s.fill((92, 54, 40), (0, 0, W, 62))  # le mur
+        for x in range(0, W, 12):
+            s.fill((80, 46, 34), (x, 0, 1, 62))
+        s.fill((62, 36, 28), (0, 44, W, 3))
+        s.fill(k, (0, 61, W, 3))
+        for i in range(24):  # l'echarpe geante des Zebres
+            s.fill((245, 245, 245) if i % 2 else (22, 22, 24), (10 + i * 5, 5, 5, 11))
+        s.fill(k, (152, 10, 38, 54))  # la porte
+        s.fill((56, 92, 74), (154, 12, 34, 50))
+        s.fill((168, 206, 220), (159, 17, 24, 22))
+        s.fill((56, 92, 74), (170, 17, 2, 22))
+        s.fill((240, 206, 90), (181, 44, 4, 4))
+        for y in (6, 22):  # les bouteilles
+            s.fill(k, (222, y + 13, 152, 3))
+            for i in range(17):
+                c = [(70, 130, 70), (170, 90, 40), (210, 60, 50), (230, 190, 80), (120, 160, 190)][(i * 3 + y) % 5]
+                s.fill(c, (226 + i * 9, y + 4, 5, 9))
+                s.fill(c, (227 + i * 9, y, 3, 4))
+        for x0, y0, w, h in ((212, 62, 172, 38),):  # le comptoir : le dessus, puis la facade
+            s.fill(k, (x0 - 2, y0 - 2, w + 4, h + 6))
+            s.fill((176, 116, 66), (x0, y0, w, 15))
+            s.fill((206, 146, 88), (x0, y0, w, 3))
+            s.fill((112, 68, 44), (x0, y0 + 15, w, h - 13))
+            for x in range(x0 + 5, W, 28):
+                pygame.draw.rect(s, (88, 52, 36), (x, y0 + 19, 22, 17), 1)
+        for x in (352, 362):  # les pompes
+            s.fill(k, (x, 44, 6, 20))
+            s.fill((236, 196, 80), (x + 1, 45, 4, 18))
+            s.fill((250, 250, 250), (x + 1, 45, 4, 4))
+        return s
+
+    def draw_kicker_table(self, surf):
+        k = (30, 22, 24)
+        for x in (60, 148):
+            surf.fill(k, (x, 172, 8, 16))
+        surf.fill(k, (54, 142, 108, 38))
+        surf.fill((158, 100, 56), (56, 144, 104, 34))
+        surf.fill((116, 70, 42), (56, 168, 104, 10))
+        surf.fill((58, 150, 76), (62, 147, 92, 19))
+        surf.fill((220, 240, 220), (107, 147, 1, 19))
+        for i in range(8):
+            x = 66 + i * 12
+            surf.fill((214, 216, 222), (x, 140, 1, 30))
+            surf.fill(k, (x - 1, 170 if i % 2 else 137, 3, 5))
+            for q in range(2):
+                surf.fill((236, 236, 236) if i % 2 == 0 else (206, 60, 56), (x - 1, 150 + q * 8, 3, 5))
+
+    def draw_machine(self, surf):
+        k, t = (30, 22, 24), self.t
+        for x in (322, 354):
+            surf.fill(k, (x, 180, 5, 12))
+        surf.fill(k, (316, 112, 50, 72))
+        surf.fill((178, 44, 50), (318, 114, 46, 28))
+        self.g.text(surf, "BINGO", self.g.font_s, 341, 123, (255, 226, 90), center=True)
+        for i in range(6):
+            surf.fill((255, 240, 150) if (t // 8 + i) % 3 == 0 else (140, 90, 50), (321 + i * 7, 133, 4, 4))
+        surf.fill((44, 108, 132), (318, 144, 46, 30))
+        for i in range(12):
+            pygame.draw.circle(surf, (250, 226, 120) if (t // 14 + i * 5) % 7 == 0 else (24, 60, 78), (324 + i % 6 * 7, 151 + i // 6 * 11), 2)
+        surf.fill((128, 84, 54), (318, 174, 46, 8))
+
+    def draw_guys(self, surf):
+        """Les supporters, assis derriere leur table dans le coin."""
+        t, k = self.t, (30, 22, 24)
+        draw_scarf_fan(surf, 34, 92, t, 0.0)
+        draw_kiwi_front(surf, 72, 94, t)
+        draw_person(surf, 108, 94, t, "zebre", (40, 32, 30), (200, 150, 110))
+        surf.fill(k, (10, 78, 116, 26))
+        surf.fill((190, 132, 78), (12, 80, 112, 13))
+        surf.fill((132, 84, 52), (12, 93, 112, 5))
+        for x in (16, 114):
+            surf.fill((104, 64, 42), (x, 98, 6, 9))
+        for i, x in enumerate((26, 52, 78, 100)):
+            surf.blit(self.g.art.beer, (x, 74 + i % 2 * 3))
+
+    def draw_hero(self, surf):
+        x, y = int(self.x), int(self.y)
+        pygame.draw.ellipse(surf, (74, 46, 38), (x - 11, y - 4, 22, 7))
+        y -= int(abs(math.sin(self.walk * 0.25)) * 3)
+        draw_front_hero(surf, x, y, 0 if self.up else self.t, 0.0, mic=False)
+        if self.up:  # de dos : la casquette, puis tout le mulet
+            pygame.draw.circle(surf, HAIR, (x, y - 42), 8)
+            for i in range(8):
+                pygame.draw.line(surf, HAIR if i % 2 else HAIR_DK, (x - 7 + i * 2, y - 42), (x - 8 + i * 2 + int(math.sin(self.t * 0.1 + i) * 1.5), y - 24 - i % 3 * 2), 2)
+            pygame.draw.ellipse(surf, (24, 20, 22), (x - 9, y - 53, 18, 12))
+            pygame.draw.ellipse(surf, (40, 90, 200), (x - 8, y - 52, 16, 10))
+
+    def draw_room(self, surf, hero=True):
+        g, t = self.g, self.t
+        surf.blit(self.room, (0, 0))
+        back = pygame.Surface((60, 51), pygame.SRCALPHA)
+        draw_person(back, 30, 66, t, (236, 236, 236), (150, 150, 150), apron=True, big=True, arms="right" if self.say and self.say[0] == "patron" else "down")
+        surf.blit(back, (266, 9))
+        for i in range(min(3, self.drinks)):
+            surf.blit(g.art.beer, (236 + i * 12, 57))
+        self.draw_guys(surf)
+        things = [(184, self.draw_kicker_table), (188, self.draw_machine)] + ([(self.y, self.draw_hero)] if hero else [])
+        for _y, f in sorted(things, key=lambda q: q[0]):
+            f(surf)
+
+    def bubble(self, surf, who, lines):
+        if who == "patron":  # a cote de lui, pour laisser voir sa tete
+            return draw_bubble(surf, self.g.font_m, lines, 184, 46, 284, 36)
+        x, y = (self.x, self.y - 56) if who == "hero" else self.SPOTS[who]
+        if who == "hero":
+            y = max(44, y)
+        draw_bubble(surf, self.g.font_m, lines, int(x), int(y) - 8, int(x), int(y))
+
+    def draw_salle(self, surf):
+        self.draw_room(surf)
+        t = self.t
+        if self.say:
+            self.bubble(surf, *self.say[:2])
+        elif self.ready():
+            if (t // 40) % 3:
+                self.bubble(surf, "thomas", ["Hé, Mulet !", "Viens un peu par ici !"])
+        elif t % 330 < 270:  # la conversation, tres lente
+            self.bubble(surf, *self.LENT[t // 330 % len(self.LENT)])
+        if self.near() and self.live():  # rien d'autre qu'un point d'exclamation
+            x, y = int(self.x) + 15, int(self.y) - 50 + int(math.sin(t * 0.15) * 2)
+            pygame.draw.circle(surf, (24, 22, 28), (x, y), 8)
+            pygame.draw.circle(surf, (255, 226, 90), (x, y), 7)
+            surf.fill((24, 22, 28), (x - 1, y - 4, 2, 5))
+            surf.fill((24, 22, 28), (x - 1, y + 2, 2, 2))
+
+    def draw_words(self, surf):
+        if self.live() and self.talk < len(self.TALKS[self.phase]):
+            self.bubble(surf, *self.TALKS[self.phase][self.talk])
+            self.hint(surf, 206)
+
+    def draw_salut(self, surf):
+        self.draw_room(surf)
+        self.draw_words(surf)
+
+    draw_offre = draw_salut
+
+    def draw_costume(self, surf):
+        self.draw_room(surf, hero=False)
+        t = self.t
+        glow = pygame.Surface((W, H), pygame.SRCALPHA)
+        for i in range(12):
+            a = t * 0.01 + i * math.pi / 6
+            pygame.draw.polygon(glow, (255, 226, 110, 70), [(204, 140), (204 + math.cos(a) * 110, 140 + math.sin(a) * 110), (204 + math.cos(a + 0.24) * 110, 140 + math.sin(a + 0.24) * 110)])
+        surf.blit(glow, (0, 0))
+        draw_super_zebra(surf, 204, 196 - int(abs(math.sin(t * 0.06)) * 4), t, 0, 0, self.g.art)
+        draw_front_hero(surf, 150, 198, t, 0.4, mic=False, hands_up=True)
+        self.x, self.y = 150.0, 198.0
+        self.g.text(surf, "Le costume de super zèbre !", self.g.font_big, W // 2, 108, (255, 240, 140), center=True)
+        self.draw_words(surf)
+
+    # --------------------------------------------- le bingo
+    def sweep(self, slow):
+        q = self.k / float(slow) % 2.0
+        return min(4, int((q if q < 1 else 2 - q) * 5))
+
+    def line(self):
+        """La plus longue suite de lampes allumees (en ligne, en colonne ou en diagonale)."""
+        best = 0
+        for c, r in self.lit:
+            for dx, dy in ((1, 0), (0, 1), (1, 1), (1, -1)):
+                n = 1
+                while (c + dx * n, r + dy * n) in self.lit:
+                    n += 1
+                best = max(best, n)
+        return best
+
+    def do_bingo(self, inp):
+        g = self.g
+        self.k += 1
+        press = inp.space_pressed or inp.start_pressed
+        if self.aim == "col" and press and self.k > 8:
+            self.col, self.aim, self.k = self.sweep(80), "row", 0
+            g.audio.play("key")
+        elif self.aim == "row" and press and self.k > 8:
+            r = self.sweep(65)
+            free = [q for q in range(5) if (self.col, q) not in self.lit]
+            r = min(free, key=lambda q: abs(q - r))
+            self.hole, self.aim, self.k = (self.col, r), "roule", 0
+            g.audio.play("go")
+        elif self.aim == "roule" and self.k >= 50:
+            self.lit.add(self.hole)
+            g.audio.play("bell")
+            self.hole, self.aim, self.k = None, "col", 0
+            if self.line() >= 3 or len(self.lit) == 5:
+                self.aim = "fini"
+                if self.line() >= 3:
+                    g.audio.play("power")
+                    g.add_beer(3)
+                    self.spray(150, 90, (255, 226, 90), 40, 4)
+                else:
+                    g.audio.play("wrong")
+        elif self.aim == "fini" and self.k > 40 and press:
+            self.seen.add("bingo")
+            self.back()
+
+    def draw_bingo(self, surf):
+        g, t, k = self.g, self.t, (24, 20, 26)
+        surf.fill((58, 34, 30))
+        pygame.draw.rect(surf, k, (34, 4, 232, 210), border_radius=8)
+        pygame.draw.rect(surf, (178, 44, 50), (36, 6, 228, 206), border_radius=7)
+        pygame.draw.rect(surf, (36, 96, 124), (52, 34, 196, 166))
+        g.text(surf, "B I N G O", g.font_big, 150, 19, (255, 226, 90), center=True)
+        for i in range(12):
+            surf.fill((255, 244, 160) if (t // 8 + i) % 3 == 0 else (120, 40, 44), (40, 32 + i * 14, 6, 6))
+            surf.fill((255, 244, 160) if (t // 8 + i) % 3 == 1 else (120, 40, 44), (254, 32 + i * 14, 6, 6))
+
+        def at(c, r):
+            return 78 + c * 36, 60 + r * 29
+
+        if self.aim in ("col", "row"):
+            c = self.sweep(80) if self.aim == "col" else self.col
+            surf.fill((70, 140, 170), (at(c, 0)[0] - 16, 36, 32, 162))
+            if self.aim == "row":
+                surf.fill((250, 214, 90), (54, at(0, self.sweep(65))[1] - 13, 192, 26))
+        for r in range(5):
+            for c in range(5):
+                x, y = at(c, r)
+                on = (c, r) in self.lit
+                pygame.draw.circle(surf, k, (x, y), 12)
+                pygame.draw.circle(surf, (255, 226, 90) if on else (18, 54, 74), (x, y), 11)
+                g.text(surf, str(self.board[r * 5 + c]), g.font_m, x, y, k if on else (190, 220, 232), center=True, shadow=False)
+        if self.hole:
+            x, y = at(*self.hole)
+            u = min(1.0, self.k / 46.0)
+            bx, by = 150 + (x - 150) * u + math.sin(u * 14) * 16 * (1 - u), 200 + (y - 200) * math.sin(u * math.pi / 2)
+            pygame.draw.circle(surf, k, (int(bx), int(by)), 7)
+            pygame.draw.circle(surf, (226, 230, 238), (int(bx), int(by)), 6)
+            surf.fill((255, 255, 255), (int(bx) - 3, int(by) - 3, 2, 2))
+        left = 5 - len(self.lit) - (self.hole is not None)
+        g.text(surf, "Billes", g.font_m, 325, 40, (255, 240, 200), center=True)
+        for i in range(max(0, left)):
+            pygame.draw.circle(surf, (226, 230, 238), (301 + i * 12, 58), 5)
+        g.text(surf, "3 lampes", g.font_m, 325, 92, (255, 240, 200), center=True)
+        g.text(surf, "alignées...", g.font_m, 325, 107, (255, 240, 200), center=True)
+        if self.aim == "fini":
+            won = self.line() >= 3
+            self.panel(surf, 86, [(g.font_big, "BINGO !" if won else "Pas de chance...", (255, 226, 90)), (g.font_m, "Trois bières pour Mulet !" if won else "Mais on a bien rigolé.", (255, 255, 255))])
+        elif (t // 20) % 3 and not self.hole:
+            g.text(surf, "ESPACE", g.font_m, 325, 170, (255, 240, 140), center=True)
+
+    def bot_bingo(self, inp):
+        if self.aim == "fini":
+            inp.start_pressed = self.k == 60
+        elif self.k > 10:
+            want = len(self.lit)
+            inp.space_pressed = self.sweep(80) == want if self.aim == "col" else self.aim == "row" and self.sweep(65) == 2
+
+    # --------------------------------------------- le kicker
+    def start_match(self, final):
+        self.final, self.score, self.cheer, self.say = final, [0, 0], 0, None
+        self.go("match")
+        self.kick_off(1 if final else 0)
+        self.g.audio.play("go")
+
+    def kick_off(self, team):
+        self.bx, self.by = 192.0, 114.0
+        self.bvx, self.bvy = (-0.9 if team == 0 else 0.9), self.rnd.uniform(-0.8, 0.8)
+        self.pos, self.kick, self.wait, self.still, self.their = [0.0, 0.0], [0, 0], 50, 0, 0
+
+    def men(self, rod):
+        x, team, n = rod
+        gap, reach = {1: (0, 28), 2: (56, 34), 3: (42, 22)}[n]
+        return [114 + self.pos[team] * reach + (q - (n - 1) / 2.0) * gap for q in range(n)]
+
+    def aim_at(self, team):
+        """Vers ou glisser les barres pour mettre un joueur devant la balle (-1, 0 ou 1)."""
+        side = 1 if team == 0 else -1
+        rods = [r for r in self.RODS if r[1] == team and (self.bx - r[0]) * side > -7]
+        rod = min(rods or [r for r in self.RODS if r[1] == team], key=lambda r: abs(r[0] - self.bx))
+        d = min((self.by - y for y in self.men(rod)), key=abs)
+        return 0 if abs(d) < 2.5 else 1 if d > 0 else -1
+
+    def do_match(self, inp):
+        g = self.g
+        if self.cheer:  # apres un but
+            self.cheer -= 1
+            if self.cheer == 0:
+                if max(self.score) < self.GOAL:
+                    self.kick_off(0 if self.score[0] < self.score[1] else 1)
+                elif not self.final:
+                    self.seen.add("kicker")
+                    self.back()
+                elif self.score[0] == self.GOAL:
+                    g.audio.play("clear")
+                    self.go("costume")
+                else:
+                    self.lost += 1
+                    self.say = None
+                    self.go("salle")
+                    self.say = ("thomas", ["Presque ! Allez,", "on te laisse ta revanche."], 260)
+            return
+        self.pos[0] = clamp(self.pos[0] + (int(inp.down) - int(inp.up)) * 0.05, -1, 1)
+        for q in (0, 1):
+            self.kick[q] = max(0, self.kick[q] - 1)
+        if inp.space_pressed and self.kick[0] == 0:
+            self.kick[0] = 16
+        if self.wait:
+            self.wait -= 1
+            return
+        slow = 0.020 if not self.final else max(0.014, 0.024 - 0.003 * self.lost)
+        if self.pt % 24 == 0 or abs(self.bvx) < 0.8 and self.pt % 8 == 0:  # les supporters ne reagissent pas tout de suite
+            self.their = self.aim_at(1)
+        self.pos[1] = clamp(self.pos[1] + self.their * slow, -1, 1)
+        if self.kick[1] == 0 and self.rnd.random() < 0.10 and any(r[1] == 1 and abs(r[0] - self.bx) < 10 for r in self.RODS):
+            self.kick[1] = 16
+        self.still = self.still + 1 if abs(self.bvx) < 0.35 else 0
+        if self.still > 50:  # la balle s'endort : on souffle dessus
+            self.bvx += self.rnd.choice((-1, 1)) * 0.9
+            self.bvy += self.rnd.uniform(-1, 1)
+            self.still = 0
+        for _ in range(3):  # en trois petits pas, pour ne traverser personne
+            self.bx += self.bvx / 3
+            self.by += self.bvy / 3
+            if self.by < self.T + 4 or self.by > self.B - 4:
+                self.by = clamp(self.by, self.T + 4, self.B - 4)
+                self.bvy = -self.bvy * 0.85
+            mouth = abs(self.by - 114) < 24
+            if not mouth and (self.bx < self.L + 4 or self.bx > self.R - 4):
+                self.bx = clamp(self.bx, self.L + 4, self.R - 4)
+                self.bvx = -self.bvx * 0.8
+            if mouth and (self.bx < self.L - 2 or self.bx > self.R + 2):
+                team = 0 if self.bx > self.R else 1
+                self.score[team] += 1
+                self.cheer = 100
+                g.audio.play("crowd" if team == 0 else "wrong")
+                self.pop("BUT !" if team == 0 else "But des Zèbres !", 192, 104, (255, 226, 90) if team == 0 else (255, 150, 130), 90)
+                if team == 0:
+                    self.spray(self.R, 114, (255, 226, 90), 30, 3)
+                return
+            for rod in self.RODS:
+                x, team, _n = rod
+                side = 1 if team == 0 else -1
+                foot = 8 if self.kick[team] > 8 else 4
+                dx = (self.bx - x) * side
+                if not -6 < dx < foot + 4:
+                    continue
+                for y in self.men(rod):
+                    if abs(self.by - y) < 9:
+                        if self.kick[team] > 8:  # un vrai tir
+                            self.bvx, self.bvy = side * 5.0, clamp((self.by - y) * 0.26 + self.rnd.uniform(-0.8, 0.8), -2.6, 2.6)
+                            self.bx = x + side * (foot + 4)
+                            g.audio.play("hit")
+                        elif self.bvx * side < 0:  # la balle bute sur lui
+                            self.bvx, self.bvy = -self.bvx * 0.35, self.bvy * 0.6 + (self.by - y) * 0.06
+                            self.bx = x + side * 8
+                        break
+        self.bvx *= 0.992
+        self.bvy *= 0.992
+
+    def draw_match(self, surf):
+        g, k = self.g, (26, 20, 24)
+        surf.fill((92, 56, 42))
+        for x in range(0, W, 24):
+            surf.fill((82, 48, 36), (x, 0, 1, H))
+        pygame.draw.rect(surf, k, (34, 30, 316, 168), border_radius=6)
+        pygame.draw.rect(surf, (168, 108, 62), (36, 32, 312, 164), border_radius=5)
+        for x in (self.L - 12, self.R):
+            surf.fill(k, (x, 88, 12, 52))
+            for q in range(6):
+                surf.fill((90, 90, 96), (x, 90 + q * 9, 12, 1))
+        surf.fill((52, 146, 74), (self.L, self.T, self.R - self.L, self.B - self.T))
+        for q in range(0, 280, 56):
+            surf.fill((60, 158, 82), (self.L + q, self.T, 28, self.B - self.T))
+        line = (222, 242, 222)
+        pygame.draw.rect(surf, line, (self.L, self.T, self.R - self.L, self.B - self.T), 1)
+        surf.fill(line, (192, self.T, 1, self.B - self.T))
+        pygame.draw.circle(surf, line, (192, 114), 24, 1)
+        for x in (self.L, self.R - 30):
+            pygame.draw.rect(surf, line, (x, 78, 30, 72), 1)
+        pygame.draw.circle(surf, k, (int(self.bx), int(self.by)), 5)
+        pygame.draw.circle(surf, (255, 250, 230), (int(self.bx), int(self.by)), 4)
+        for rod in self.RODS:
+            x, team, _n = rod
+            side = 1 if team == 0 else -1
+            slide = int(self.pos[team] * 10)
+            surf.fill((60, 62, 70), (x - 1, 22 + slide, 4, 180))
+            surf.fill((206, 210, 218), (x, 22 + slide, 2, 180))
+            pygame.draw.rect(surf, k, (x - 3, 200 + slide if team == 0 else 10 + slide, 8, 14), border_radius=2)
+            for y in self.men(rod):
+                y = int(y)
+                if self.kick[team] > 8:  # le pied part en avant
+                    pygame.draw.rect(surf, k, (x if side > 0 else x - 11, y - 4, 13, 8), border_radius=2)
+                    pygame.draw.rect(surf, (240, 240, 240), (x + 4 if side > 0 else x - 9, y - 3, 7, 6), border_radius=1)
+                pygame.draw.rect(surf, k, (x - 5, y - 9, 12, 18), border_radius=3)
+                if team == 0:
+                    pygame.draw.rect(surf, (40, 90, 200), (x - 4, y - 8, 10, 16), border_radius=2)
+                else:
+                    for q in range(5):
+                        surf.fill((245, 245, 245) if q % 2 else (22, 22, 24), (x - 4 + q * 2, y - 8, 2, 16))
+                pygame.draw.circle(surf, SKIN, (x + 1, y), 4)
+                pygame.draw.circle(surf, HAIR_DK if team == 0 else (178, 130, 76), (x + 1 - side, y), 3)
+        for q in (0, 1):
+            surf.fill((14, 16, 28), (120 + q * 78, 0, 66, 20))
+        g.text(surf, "Mulet %d" % self.score[0], g.font_m, 153, 10, (140, 190, 255), center=True)
+        g.text(surf, "Zèbres %d" % self.score[1], g.font_m, 231, 10, (250, 250, 250), center=True)
+        if self.wait and self.live() and not self.cheer and sum(self.score) == 0:
+            g.text(surf, "Haut / Bas, et ESPACE !", g.font_m, 192, 70, (255, 240, 140), center=True)
+
+    def bot_match(self, inp):
+        d = self.aim_at(0)
+        inp.down, inp.up = d > 0, d < 0
+        inp.space_pressed = d == 0 and any(r[1] == 0 and -4 < self.bx - r[0] < 14 for r in self.RODS)
+
+    # --------------------------------------------- le robot dans la salle
+    def bot_salle(self, inp):
+        want = "bar" if "biere" not in self.seen else "bingo" if "bingo" not in self.seen else "kicker" if "kicker" not in self.seen else "table"
+        tx, ty = {"bar": (290, 112), "bingo": (304, 166), "kicker": (108, 132), "table": (66, 114)}[want]
+        if abs(self.x - tx) < 3 and abs(self.y - ty) < 3:
+            inp.space_pressed = self.pt % 30 == 15
+        elif abs(self.x - tx) > 2:
+            if abs(self.y - 124) > 2:
+                inp.down, inp.up = self.y < 124, self.y > 124
+            else:
+                inp.right, inp.left = self.x < tx, self.x > tx
+        else:
+            inp.down, inp.up = self.y < ty, self.y > ty
+
+
+# ================================================================== NIVEAU 35 : LES 10 MILES
 def draw_zebra_head(s, x, y, k=(24, 20, 26)):
     """La tete du costume, de profil vers la droite ; (x, y) = le bas du cou."""
     neck = [(x - 8, y + 2), (x - 7, y - 18), (x + 6, y - 22), (x + 9, y + 2)]
@@ -18399,7 +18959,7 @@ def draw_thomas_bike(surf, x, feet, t, wheel, facing=1, give=False):
     pygame.draw.line(s, SKIN, (39, 18), hand, 2)
     pygame.draw.circle(s, k, (38, 9), 6)
     pygame.draw.circle(s, SKIN, (38, 9), 5)
-    pygame.draw.ellipse(s, (74, 48, 28), (32, 3, 11, 6))
+    pygame.draw.ellipse(s, HAIR_LIGHT, (32, 3, 11, 6))
     s.fill((20, 20, 24), (40, 8, 1, 2))
     s.fill((160, 70, 60), (39, 12, 3, 1))
     pygame.draw.rect(s, (22, 22, 24), (33, 14, 9, 3))
@@ -18410,27 +18970,32 @@ def draw_thomas_bike(surf, x, feet, t, wheel, facing=1, give=False):
 
 
 class MilesStage(TaleStage):
-    name = "Niveau 34 - Les 10 miles de Charleroi"
+    name = "Niveau 35 - Les 10 miles de Charleroi"
     tips = ["Dix miles pour le Sporting... dans un costume de super zèbre !",
             "ESPACE, encore et encore : courir.",
-            "Il fait très chaud là-dedans. Flèche HAUT : appeler Thomas,",
-            "qui t'apporte une bière à vélo. Arrive avant la fin du temps !"]
+            "Haut / Bas : zigzaguer entre les coureurs.",
+            "Trop chaud ? ENTRÉE : Thomas t'apporte une bière à vélo."]
     fail = "Abandon..."
-    TALKS = {"intro": [("thomas", ["Tu cours pour les Zèbres, Mulet !", "Un vrai super zèbre."]), ("hero", ["Il fait déjà quarante degrés", "là-dedans..."]),
+    TALKS = {"intro": [("thomas", ["Une promesse est une promesse,", "super zèbre !"]), ("hero", ["Il fait déjà quarante degrés", "là-dedans..."]),
                        ("thomas", ["Je te suis à vélo.", "Tu as soif ? Tu m'appelles !"])],
-             "arrivee": [("thomas", ["Dix miles dans un zèbre !", "T'es un champion, fieu !"]), ("hero", ["Merci Thomas.", "Et maintenant... j'ai soif !"])]}
+             "arrivee": [("thomas", ["Dix miles dans un zèbre !", "T'es un champion, fieu !"]), ("hero", ["Merci Thomas.", "Et maintenant... mes casiers !"])]}
     SPOTS = {"thomas": (92, 114), "hero": (196, 116)}
     AT, ROAD, LONG, TIME, THIRST = 176, 196, 7200, 110 * FPS, 40
 
     MILE = LONG // 10
+    LANES = (171, 178, 185, 192, 199, 206)
+    CRATES = 20
 
     def __init__(self, game):
         super().__init__(game)
         self.dist, self.v, self.step, self.heat, self.left = 0.0, 0.0, 0.0, 0.0, self.TIME
         self.faint, self.beer, self.k, self.tx, self.wheel, self.drunk, self.place = 0, None, 0, -60.0, 0.0, 0, 0
         r = self.rnd
-        self.runners = [{"x": 60.0 + i * 46, "v": 1.42 + i * 0.062, "y": 172 + i % 3 * 5, "look": i,
-                         "c": r.choice([(214, 60, 60), (70, 130, 210), (250, 206, 70), (90, 170, 90), (230, 130, 60), (160, 90, 180)])} for i in range(14)]
+        self.y, self.stuck, self.crates = 199.0, 0, 0
+        cols = [(214, 60, 60), (70, 130, 210), (250, 206, 70), (90, 170, 90), (230, 130, 60), (160, 90, 180), (240, 240, 240), (60, 180, 180)]
+        self.runners = []  # 99 coureurs devant lui, tous un peu plus lents
+        for i in range(99):
+            self.runners.append({"x": 40.0 + i * 36 + r.randrange(20), "v": r.uniform(0.75, 1.15) + i * 0.0035, "y": float(self.LANES[(i * 5 + r.randrange(3)) % 6]), "look": r.randrange(60), "c": r.choice(cols), "wait": 0})
         self.houses = [make_facade(i) for i in range(6)]
         self.fans = []
         for up in range(2):  # le public derriere les barrieres, en deux images
@@ -18478,6 +19043,23 @@ class MilesStage(TaleStage):
         if self.chat(inp):
             self.go("course")
 
+    def weave(self, way):
+        """Zigzaguer : on ne traverse pas les coureurs, il faut trouver le trou."""
+        near = [r for r in self.runners if -9 < r["x"] - self.dist < 16]
+        y = clamp(self.y + way * 1.5, self.LANES[0], self.LANES[-1])
+        if way and not any(abs(r["y"] - y) < 5 and abs(r["y"] - self.y) >= 5 and r["x"] - self.dist < 10 for r in near):
+            self.y = y
+        ahead = [r for r in near if r["x"] - self.dist > 2 and abs(r["y"] - self.y) < 5]
+        if ahead and self.v > ahead[0]["v"]:
+            r = ahead[0]
+            self.v = r["v"]
+            r["wait"] += 1
+            if r["wait"] == 20:
+                self.pop(self.rnd.choice(("Pardon !", "Chaud devant !", "Attention, zèbre !")), self.AT, 100, (255, 255, 255), 40)
+            if r["wait"] > 70:  # poli, il finit par s'ecarter
+                r["y"] += 1.0 if self.y < 189 else -1.0
+        self.stuck = bool(ahead)
+
     def do_course(self, inp):
         g = self.g
         self.left -= 1
@@ -18490,6 +19072,7 @@ class MilesStage(TaleStage):
             elif inp.space_pressed:
                 self.v = min(3.4, self.v + 0.55)
             self.v *= 0.976
+            self.weave(int(inp.down) - int(inp.up))
             before = int(self.dist // self.MILE)
             self.dist += self.v
             self.step += self.v * 0.12
@@ -18500,7 +19083,7 @@ class MilesStage(TaleStage):
             if self.heat >= 100 and not self.faint:
                 self.heat, self.faint = 58.0, 100
                 self.ouch("Trop chaud !", self.AT, 100)
-        if inp.up_pressed and self.beer is None:
+        if inp.start_pressed and self.pt > 20 and self.beer is None:
             if self.heat < self.THIRST:
                 g.audio.play("wrong")
                 self.pop("Pas encore soif !", self.AT, 104)
@@ -18538,9 +19121,60 @@ class MilesStage(TaleStage):
 
     def do_arrivee(self, inp):
         if self.chat(inp):
+            self.go("bacs")
+
+    def do_bacs(self, inp):
+        """Les supporters tiennent parole : vingt casiers, soit soixante bieres d'un coup."""
+        if self.crates < self.CRATES and self.pt > 40 and self.pt % 13 == 0:
+            self.crates += 1
+            self.g.add_beer(3)
+            self.pop("+3", *self.crate_at(self.crates - 1), (255, 226, 90), 30)
+            if self.crates == self.CRATES:
+                self.pt = 1000
+                self.g.audio.play("crowd")
+        if self.crates == self.CRATES and self.pt > 1040 and inp.start_pressed:
             self.go("fin")
-            self.g.add_beer(10)
             self.g.audio.play("clear")
+
+    def crate_at(self, i):
+        return 252 + i % 5 * 25, 194 - i // 5 * 15
+
+    def draw_crates(self, surf):
+        k = (26, 20, 24)
+        for i in range(self.crates):
+            x, y = self.crate_at(i)
+            self.draw_crate(surf, x, y, k)
+
+    def draw_crate(self, surf, x, y, k=(26, 20, 24)):
+        for q in range(4):  # les goulots
+            surf.fill(k, (x - 10 + q * 6, y - 5, 4, 6))
+            surf.fill((150, 90, 40), (x - 9 + q * 6, y - 4, 2, 5))
+            surf.fill((250, 220, 110), (x - 9 + q * 6, y - 5, 2, 1))
+        pygame.draw.rect(surf, k, (x - 13, y, 26, 16), border_radius=2)
+        pygame.draw.rect(surf, (206, 48, 44), (x - 12, y + 1, 24, 14), border_radius=1)
+        surf.fill((236, 92, 76), (x - 12, y + 1, 24, 2))
+        surf.fill(k, (x - 5, y + 4, 10, 3))
+        surf.fill((250, 250, 246), (x - 8, y + 9, 16, 4))
+
+    def draw_bacs(self, surf):
+        g, t = self.g, self.t
+        self.draw_podium(surf)
+        self.draw_crates(surf)
+        if self.crates < self.CRATES:  # la file des porteurs
+            for i in range(3):
+                x = 392 - (self.pt * 2 + i * 50) % 150
+                hop = int(abs(math.sin(t * 0.25 + i)) * 3)
+                who = (draw_scarf_fan, draw_kiwi_front, draw_kiwi_front)[i]
+                if i == 2:
+                    draw_person(surf, x, 212 - hop, t, "zebre", (40, 32, 30), (200, 150, 110), arms="left")
+                else:
+                    who(surf, x, 212 - hop, t)
+                self.draw_crate(surf, x - 14, 180 - hop)
+        g.text(surf, "%d casier%s : +%d bières" % (self.crates, "s" if self.crates > 1 else "", self.crates * 3), g.font_big, W // 2, 14, (255, 226, 90), center=True)
+        if self.crates == self.CRATES and self.live():
+            draw_person(surf, 232, 212, t, "zebre", (40, 32, 30), (200, 150, 110), arms="up")
+            draw_bubble(surf, g.font_m, ["Vingt casiers, comme promis !", "Merci, super zèbre !"], 232, 118, 232, 158)
+            self.hint(surf, 32)
 
     def do_fin(self, inp):
         if self.pt % 34 == 1:
@@ -18556,6 +19190,7 @@ class MilesStage(TaleStage):
         for i in range(5):  # les terrils
             x = int((i * 130 - d * 0.08) % 650) - 130
             pygame.draw.polygon(surf, (112, 124, 118), [(x, 90), (x + 58, 30 + i * 9 % 22), (x + 68, 31 + i * 9 % 22), (x + 130, 90)])
+        surf.fill((112, 124, 118), (0, 90, W, 58))
         end = self.AT + self.LONG - d  # la ligne d'arrivee, a l'ecran
         mall = int(end - 170)
         first = int(d // 128)
@@ -18619,31 +19254,37 @@ class MilesStage(TaleStage):
 
     def draw_course(self, surf):
         g, t = self.g, self.t
+        d = self.dist
         end = self.draw_street(surf)
         self.draw_arch(surf, end)
-        for r in sorted(self.runners, key=lambda q: q["y"]):
-            self.draw_runner(surf, r)
+        crowd = sorted((r for r in self.runners if -210 < r["x"] - d < 240), key=lambda q: q["y"])
+        for r in crowd:
+            if r["y"] <= self.y:
+                self.draw_runner(surf, r)
         boit = self.beer == "boit"
         if self.beer:
-            draw_thomas_bike(surf, self.tx, self.ROAD + 6, t, self.wheel, 1, give=boit and self.k < 22)
+            draw_thomas_bike(surf, self.tx, self.y + 1, t, self.wheel, 1, give=boit and self.k < 22)
         dizzy = int(math.sin(t * 0.3) * 3) if self.faint else 0
         drink = clamp((self.k - 18) / 10.0, 0, 1) if self.k < 74 else 0.0
-        draw_super_zebra(surf, self.AT + dizzy, self.ROAD + 8, t, self.step, self.v, g.art, bare=boit and self.k > 10, drink=drink)
+        draw_super_zebra(surf, self.AT + dizzy, self.y + 2, t, self.step, self.v, g.art, bare=boit and self.k > 10, drink=drink)
+        for r in crowd:
+            if r["y"] > self.y:
+                self.draw_runner(surf, r)
         if self.heat > 45 and not boit:  # il transpire
             for q in range(int(self.heat / 14)):
                 u = (t * 2 + q * 23) % 40
-                surf.fill((120, 200, 250), (int(self.AT + 6 + math.cos(q * 2.1) * (10 + u * 0.5)), int(self.ROAD - 64 + u * u * 0.03 - u * 0.4), 2, 4))
+                surf.fill((120, 200, 250), (int(self.AT + 6 + math.cos(q * 2.1) * (10 + u * 0.5)), int(self.y - 70 + u * u * 0.03 - u * 0.4), 2, 4))
         if self.faint:
             for q in range(4):
                 a = t * 0.12 + q * 1.57
-                surf.fill((255, 226, 90), (int(self.AT + 8 + math.cos(a) * 18), int(self.ROAD - 74 + math.sin(a) * 4), 3, 3))
+                surf.fill((255, 226, 90), (int(self.AT + 8 + math.cos(a) * 18), int(self.y - 80 + math.sin(a) * 4), 3, 3))
         surf.fill((14, 24, 40), (0, 0, W, 32))
         self.draw_hud(surf)
         sec = max(0, self.left) // FPS
         g.text(surf, "%d:%02d" % (sec // 60, sec % 60), g.font_m, 156, 4, (255, 120, 100) if sec < 15 else (255, 255, 255))
         g.text(surf, "Mile %d / 10" % min(10, int(self.dist // self.MILE) + 1), g.font_m, 204, 4, (255, 226, 90))
         n = self.rank()
-        g.text(surf, "%d%s sur %d" % (n, "er" if n == 1 else "e", len(self.runners) + 1), g.font_m, 306, 4, (190, 220, 250))
+        g.text(surf, "%d%s sur %d" % (n, "er" if n == 1 else "e", len(self.runners) + 1), g.font_m, 300, 4, (190, 220, 250))
         g.text(surf, "CHALEUR", g.font_s, 6, 19, (255, 190, 150))
         surf.fill((58, 46, 54), (64, 20, 144, 8))
         c = (110, 200, 120) if self.heat < self.THIRST else (250, 190, 60) if self.heat < 75 else (240, 70, 50)
@@ -18653,7 +19294,7 @@ class MilesStage(TaleStage):
         surf.fill((110, 180, 240), (222, 20, int(156 * min(1, self.dist / self.LONG)), 8))
         if self.live() and not self.over:
             if self.beer is None and self.heat >= self.THIRST and (t // 12) % 3:
-                g.text(surf, "HAUT : appeler Thomas !", g.font_m, W // 2, 42, (255, 226, 90), center=True)
+                g.text(surf, "ENTRÉE : appeler Thomas !", g.font_m, W // 2, 42, (255, 226, 90), center=True)
             elif self.v < 0.9 and not boit and not self.faint and (t // 12) % 3:
                 g.text(surf, "ESPACE ! ESPACE !", g.font_m, W // 2, 42, (255, 255, 255), center=True)
 
@@ -18677,20 +19318,23 @@ class MilesStage(TaleStage):
     def draw_fin(self, surf):
         g = self.g
         self.draw_podium(surf)
+        self.draw_crates(surf)
         sec = (self.TIME - self.left) // FPS
         self.panel(surf, 6, [(g.font_big, "Dix miles en super zèbre !", (255, 226, 90)),
                              (g.font_m, "%d%s sur %d, en %d:%02d, avec %d bières" % (self.place, "er" if self.place == 1 else "e", len(self.runners) + 1, sec // 60, sec % 60, self.drunk), (255, 255, 255))],
-                   stars=3 if self.place <= 3 else 2 if self.place <= 9 else 1)
+                   stars=3 if self.place <= 10 else 2 if self.place <= 50 else 1)
         self.hint(surf, 208)
 
     def bot_course(self, inp):
         inp.space_pressed = self.pt % 9 == 0
-        inp.up_pressed = self.heat > 52 and self.pt % 20 == 3
+        inp.start_pressed = self.heat > 52 and self.pt % 20 == 3
+        best = min(self.LANES, key=lambda y: 100 * any(abs(r["y"] - y) < 5 and -4 < r["x"] - self.dist < 60 for r in self.runners) + abs(y - self.y))
+        inp.down, inp.up = best > self.y + 1, best < self.y - 1
 
 
 NEW_STAGES = {"bar": BarStage, "path": PathStage, "arcade": ArcadeStage, "quiz": QuizStage, "fish": FishStage, "road2": MarketRoadStage, "market": MarketStage, "house": HouseStage,
               "party": PartyStage, "police": PoliceStage, "ride": FootRideStage, "futsal": FutsalStage, "deco": DecoStage, "anthem": AnthemStage, "cans": CansStage, "palace": PalaceStage, "concert": ConcertStage, "sewer": SewerStage, "trash": TrashStage,
-              "snow": SnowStage, "slide": SlideStage, "central": CentralStage, "coal": CoalStage, "aulne": AulneStage, "golf": GolfStage, "e42": RoadStage, "wake": WakeStage, "safari": SafariStage, "miles": MilesStage}
+              "snow": SnowStage, "slide": SlideStage, "central": CentralStage, "coal": CoalStage, "aulne": AulneStage, "golf": GolfStage, "e42": RoadStage, "wake": WakeStage, "safari": SafariStage, "cafe": CafeStage, "miles": MilesStage}
 
 
 # ================================================================== ENTREES
@@ -18712,7 +19356,7 @@ class Input:
 LEVEL_KINDS = ["plat", "lanes", "race", "plat", "plat", "fries", "snow", "binche", "derby", "drive",
                "slide", "bar", "path", "arcade", "quiz", "fish", "road2", "market", "house",
                "party", "police", "ride", "futsal", "deco", "anthem", "cans", "palace", "concert", "sewer", "trash",
-               "central", "coal", "aulne", "golf", "e42", "wake", "safari", "miles"]
+               "central", "coal", "aulne", "golf", "e42", "wake", "safari", "cafe", "miles"]
 LEVEL_MENU = ["1. Ville-Basse", "2. Le Stade", "3. Les Terrils", "4. Bois du Cazier",
               "5. En route chez Robert", "5 bis. La friterie", "5 ter. Pipi dans la neige", "6. Carnaval de Binche", "7. La foire", "8. La route du café", "8 bis. Les bières au comptoir",
               "9. Le bar", "10. Le bon chemin", "11. Bd Tirou Arcade", "11 bis. Le coin à poissons", "12. La pêche", "13. En route pour le marché",
@@ -18720,7 +19364,7 @@ LEVEL_MENU = ["1. Ville-Basse", "2. Le Stade", "3. Les Terrils", "4. Bois du Caz
               "19. Mini-foot en salle", "20. On décore la ville", "21. La Brabançonne",
               "22. Les canettes", "23. Le palais du roi", "24. Le concert du château", "25. Les égouts", "26. La décharge",
               "27. La centrale électrique", "28. Le charbon du Cazier", "29. L'abbaye d'Aulne", "30. Le mini-golf", "31. L'autoroute E42", "32. Le téléski nautique",
-              "33. Le safari urbain", "34. Les 10 miles"]
+              "33. Le safari urbain", "34. Une petite soif", "35. Les 10 miles"]
 MENU_ROWS = 14
 
 
@@ -19974,7 +20618,7 @@ def bot_input(g, f):
         bot_bar(g.stage, inp, f)
     elif g.kind == "path":
         bot_path(g.stage, inp, f)
-    elif g.kind in ("arcade", "quiz", "fish", "market", "house", "party", "police", "ride", "futsal", "deco", "anthem", "cans", "palace", "concert", "sewer", "trash", "snow", "slide", "central", "coal", "aulne", "golf", "e42", "wake", "safari", "miles"):
+    elif g.kind in ("arcade", "quiz", "fish", "market", "house", "party", "police", "ride", "futsal", "deco", "anthem", "cans", "palace", "concert", "sewer", "trash", "snow", "slide", "central", "coal", "aulne", "golf", "e42", "wake", "safari", "cafe", "miles"):
         g.stage.bot(inp)
     elif g.kind in ("drive", "road2"):
         st = g.stage
@@ -20938,7 +21582,7 @@ def selftest_checks():
                 setattr(q, a, v)
             g.update(q)
 
-    assert len(LEVEL_KINDS) == len(LEVEL_MENU) == 38 and LEVEL_KINDS[5:8] == ["fries", "snow", "binche"] and LEVEL_KINDS[9:12] == ["drive", "slide", "bar"]
+    assert len(LEVEL_KINDS) == len(LEVEL_MENU) == 39 and LEVEL_KINDS[5:8] == ["fries", "snow", "binche"] and LEVEL_KINDS[9:12] == ["drive", "slide", "bar"]
     # un robot distrait qui ne fait rien ne gagne jamais, et ENTREE suffit pour tous les dialogues
     for kind, first in (("snow", "neige"), ("slide", "jeu"), ("central", "tri"), ("coal", "mine"), ("aulne", "nage"), ("golf", "jeu"), ("wake", "glisse"), ("safari", "visite"), ("miles", "course")):
         st = tale(kind)
@@ -21087,17 +21731,71 @@ def selftest_checks():
             if st.over:
                 break
         assert (st.good, st.phase, bool(st.over)) == ((7 - wrong, "belges", False) if wrong < 3 else (0, "visite", True)), (wrong, st.good, st.phase)
+    # le cafe : rien n'est explique, il faut avoir tout essaye avant la proposition
+    st = tale("cafe")
+    keys(3000)
+    assert st.phase == "salle" and not st.seen, "sans rien faire, on reste au cafe"
+    assert st.near() is None
+    for (tx, ty), what in (((290, 107), "bar"), ((66, 109), "table"), ((108, 134), "kicker"), ((304, 166), "bingo"), ((170, 74), "porte")):
+        assert st.free(tx, ty), what
+        st.x, st.y = float(tx), float(ty)
+        assert st.near() == what, (what, st.near())
+    st.x, st.y = 108.0, 134.0
+    keys(1, space_pressed=True)
+    assert st.phase == "match" and not st.final
+    for mine, theirs in ((3, 0), (0, 3)):  # la premiere partie compte, gagnee ou perdue
+        st = tale("cafe")
+        st.start_match(False)
+        st.score, st.cheer = [mine, theirs], 1
+        keys(1)
+        assert st.phase == "salle" and st.seen == {"kicker"}
+    st.seen = set(st.NEED)
+    st.x, st.y, st.pt = 66.0, 109.0, 30
+    keys(1, space_pressed=True)
+    assert st.phase == "offre"
+    st.start_match(True)
+    st.score, st.cheer = [0, 3], 1
+    keys(1)
+    assert st.phase == "salle" and st.ready(), "la finale perdue se rejoue"
+    st.start_match(True)
+    for _ in range(20000):  # un joueur endormi perd toujours
+        keys(1)
+        if st.phase != "match":
+            break
+    assert st.phase == "salle" and st.score[1] == 3, st.score
+    wins = 0
+    for seed in range(8):
+        st = tale("cafe")
+        st.rnd = random.Random(seed)
+        st.start_match(True)
+        for i in range(12000):
+            q = Input()
+            st.bot_match(q)
+            g.update(q)
+            assert st.L - 8 < st.bx < st.R + 8 and st.T <= st.by <= st.B, (st.bx, st.by)
+            if st.phase != "match":
+                break
+        assert st.phase != "match", ("partie sans fin", st.score)
+        wins += st.phase == "costume"
+    assert wins >= 5, wins
+    st = tale("cafe", "bingo")
+    st.lit = {(0, 1), (1, 1), (3, 1)}
+    assert st.line() == 2
+    st.lit.add((2, 1))
+    assert st.line() == 4
     # les 10 miles : sans boire on a trop chaud, sans courir on n'arrive pas, trop tot Thomas ne vient pas
     st = tale("miles", "course")
-    keys(1, up_pressed=True)
+    assert len(st.runners) == 99 and st.rank() == 100
+    keys(30)
+    keys(1, start_pressed=True)
     assert st.beer is None
     st.heat = 60.0
-    keys(1, up_pressed=True)
+    keys(1, start_pressed=True)
     assert st.beer == "vient"
     keys(200)
     assert st.drunk == 1 and st.heat < 3, (st.drunk, st.heat)
     st = tale("miles", "course")
-    for i in range(6000):
+    for i in range(9000):
         keys(1, space_pressed=i % 9 == 0)
         if st.over:
             break
@@ -21105,14 +21803,33 @@ def selftest_checks():
     st = tale("miles", "course")
     keys(st.TIME + 5)
     assert st.over and st.dist == 0
-    for pace in (9, 14):  # un joueur tranquille arrive aussi
+    st = tale("miles", "course")  # un coureur devant bloque ; a cote, on passe
+    for lane, passed in ((199.0, False), (185.0, True)):
+        st.runners = [{"x": st.dist + 20.0, "v": 0.8, "y": lane, "look": 0, "c": (255, 0, 0), "wait": 0}]
+        st.y = 199.0
+        for i in range(60):
+            keys(1, space_pressed=i % 8 == 0)
+        assert (st.dist > st.runners[0]["x"]) == passed, lane
+    place = {}
+    for pace in (9, 14, 99):  # tranquille, tres tranquille, et tout droit sans zigzag
         st = tale("miles", "course")
         for i in range(st.TIME + 10):
-            keys(1, space_pressed=i % pace == 0, up_pressed=st.heat > 60)
+            q = Input()
+            if pace < 99:
+                st.bot_course(q)
+            q.space_pressed, q.start_pressed = i % min(pace, 9 if pace == 99 else pace) == 0, st.heat > 60
+            g.update(q)
             if st.phase != "course" or st.over:
                 break
-        assert st.phase == "arrivee" and st.hearts == 3, (pace, st.dist, st.left, st.hearts)
-    st.go("fin")
+        assert pace == 99 or (st.phase == "arrivee" and st.hearts == 3), (pace, st.dist, st.left, st.hearts)
+        place[pace] = (st.place, st.dist, st.left)
+    assert place[9][0] < min(place[14][0], place[99][0]) and place[99][2] < place[9][2], place
+    st = tale("miles", "bacs")
+    before = g.beers
+    keys(340)
+    assert st.crates == 20 and g.beers == before + 60 and st.phase == "bacs", (st.crates, g.beers - before)
+    keys(1, start_pressed=True)
+    assert st.phase == "fin"
     keys(100)
     press("start_pressed")
     assert g.state == "win", g.state
