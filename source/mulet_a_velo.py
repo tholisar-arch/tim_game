@@ -19647,8 +19647,9 @@ class SaxStage(TaleStage):
                 if n["st"] == 0 and n["t"] < self.pos + 0.3:
                     n["st"] = 3
 
-    def speak(self, text, voice):
-        self.say, self.say_t = text, max(100, self.g.audio.speak(voice) + 20)
+    def speak(self, text):
+        """Une bulle, sans voix : on n'entend que la musique."""
+        self.say, self.say_t = text, 130
 
     def miss(self, text, k):
         self.bad += 1
@@ -19684,9 +19685,9 @@ class SaxStage(TaleStage):
             return
         self.praise += 1
         if self.praise % 4 == 3:
-            self.speak(["Je n'avais pas un iota", "de penser à cela !"], "sax_iota")
+            self.speak(["Je n'avais pas un iota", "de penser à cela !"])
         else:
-            self.speak(["Qu'elle est belle ta kette !"], "sax_quete%d" % (1 + self.praise % 2))
+            self.speak(["Qu'elle est belle ta kette !"])
 
     def do_joue(self, inp):
         self.clock()
@@ -20022,8 +20023,6 @@ class TempleStage(SaxStage):
             self.go("fin")
 
     def do_fin(self, inp):
-        if self.pt == 2 and self.talk == 0:
-            self.g.audio.speak("sax_quete2")
         return "clear" if self.chat(inp) else None
 
     def draw_bassman(self, surf, x, feet, talk):
@@ -20360,7 +20359,6 @@ class NightCity(CityGame):
         if o["kind"] == "fiesta":
             if fresh:
                 self.pop("La Ford Fiesta ! Han ouais ! Au magasin !", (150, 240, 160), 170)
-                self.g.audio.speak("sax_han1")
         elif fresh:
             self.stolen += 1
             self.pop(("C'est pas une Fiesta, ça...", "Non, non : une Ford Fiesta !", "Regarde : c'est marqué FORD dessus.")[self.stolen % 3], (255, 214, 150), 130)
@@ -20650,7 +20648,7 @@ class ShopStage(TaleStage):
         self.sum += price
         self.pop("+%d €" % price, x, 100, (150, 240, 150), 40)
         self.han = 70
-        g.audio.speak("sax_han%d" % (1 + len(self.bag) % 2))
+        g.audio.play("key")
         if self.sum > self.GOAL:
             self.why_text = "%d euros : c'est trop, ça déborde du sac !" % self.sum
             self.lose()
@@ -20669,8 +20667,6 @@ class ShopStage(TaleStage):
         return self.why_text
 
     def do_fin(self, inp):
-        if self.pt == 2 and self.talk != 1:
-            self.g.audio.speak("sax_han%d" % (1 + self.talk // 2))
         return "clear" if self.chat(inp) else None
 
     # ------------------------------------------ dessin
@@ -22495,7 +22491,7 @@ def selftest_checks():
         cg.update(Input())
     far = [math.hypot(p["x"] - cg.car["x"], p["y"] - cg.car["y"]) - d for p, d in runners]
     assert sum(far) / len(far) > 40 and all(cg.ground(p["x"], p["y"]) == 200 for p, _d in runners), far
-    assert not g.audio.ok or all("voix_" + n in g.audio.sounds for n in ("cri", "prix3", "prix5", "prix6", "prix9", "merci", "vip", "sax_quete1", "sax_quete2", "sax_iota", "sax_hmm1", "sax_hmm2", "sax_han1", "sax_han2") + tuple("frite_%s%d" % (n, k) for n in FritesStage.SAYS for k in (1, 2))), "voix absentes"
+    assert not g.audio.ok or all("voix_" + n in g.audio.sounds for n in ("cri", "prix3", "prix5", "prix6", "prix9", "merci", "vip", "sax_hmm1", "sax_hmm2") + tuple("frite_%s%d" % (n, k) for n in FritesStage.SAYS for k in (1, 2))), "voix absentes"
     # CVV 6 : cambrioler un magasin attire la police, repeindre la voiture l'efface
     g.load_level(LEVEL_KINDS.index("arcade"))
     city = CityGame(g.stage)
