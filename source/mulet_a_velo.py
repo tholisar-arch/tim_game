@@ -216,6 +216,72 @@ def gen_music():
     return out
 
 
+# La musique des niveaux a velo (3 et 18), composee pour le jeu : (note MIDI, duree en croches), huit croches par mesure.
+VELO_A = [([(67, 1), (71, 1), (74, 2), (71, 1), (74, 1), (76, 2)], "G G"), ([(74, 2), (71, 1), (67, 1), (64, 3), (0, 1)], "Em Em"),
+          ([(64, 1), (67, 1), (72, 2), (67, 1), (72, 1), (76, 2)], "C C"), ([(74, 3), (72, 1), (69, 3), (0, 1)], "D D"),
+          ([(67, 1), (71, 1), (74, 2), (71, 1), (74, 1), (79, 2)], "G G"), ([(78, 2), (76, 1), (74, 1), (71, 3), (0, 1)], "Em Em"),
+          ([(72, 2), (76, 1), (72, 1), (69, 2), (74, 2)], "Am D"), ([(67, 5), (0, 1), (74, 1), (74, 1)], "G G")]
+VELO_B = [([(76, 3), (79, 1), (76, 2), (72, 2)], "C C"), ([(74, 3), (79, 1), (74, 2), (71, 2)], "G G"),
+          ([(69, 1), (71, 1), (72, 1), (74, 1), (72, 2), (69, 2)], "D D"), ([(71, 3), (74, 1), (67, 2), (74, 2)], "G G"),
+          ([(76, 3), (79, 1), (84, 2), (79, 2)], "C C"), ([(78, 1), (79, 1), (78, 1), (76, 1), (74, 4)], "G Em"),
+          ([(73, 2), (76, 2), (79, 2), (76, 2)], "A A"), ([(74, 4), (0, 1), (72, 1), (71, 1), (69, 1)], "D D")]
+
+
+def gen_velo():
+    """Un petit air entrainant facon vieille console, a 132 a la noire, avec la sonnette du velo."""
+    chords = {"G": (43, (0, 4, 7)), "Em": (40, (0, 3, 7)), "C": (36, (0, 4, 7)), "D": (38, (0, 4, 7)), "Am": (45, (0, 3, 7)), "A": (45, (0, 4, 7))}
+    n = int(RATE * 60 / 132.0 / 2)  # une croche
+    bars = VELO_A + VELO_B + VELO_A
+    total = len(bars) * 8 * n
+    out = [0.0] * total
+
+    def tone(at, size, midi, duty, vol, hold):
+        f, ph, rel = midi_freq(midi) / RATE, 0.0, min(260, size // 3)
+        for j in range(min(size, total - at)):
+            ph += f
+            env = min(1.0, j / 60.0, (size - j) / rel) * (hold + (1 - hold) * math.exp(-j / 2400.0))
+            out[at + j] += (vol if ph % 1.0 < duty else -vol) * env
+
+    rnd = random.Random(5)
+    for b, (notes, names) in enumerate(bars):
+        at = b * 8 * n
+        for note, d in notes:
+            if note:
+                tone(at, int(d * n * 0.94), note, 0.25, 0.13, 0.65)
+                if b >= 8:  # une deuxieme voix, a la tierce ou a la sixte
+                    root, ivs = chords[names.split()[0 if at - b * 8 * n < 4 * n else 1]]
+                    under = max((m for m in range(note - 9, note - 2) if (m - root) % 12 in ivs), default=0)
+                    if under:
+                        tone(at, int(d * n * 0.94), under, 0.5, 0.045, 0.6)
+            at += d * n
+        for q in range(8):
+            root, ivs = chords[names.split()[q // 4]]
+            start = (b * 8 + q) * n
+            if q % 2 == 0:  # la basse pedale : tonique, quinte
+                f, ph = midi_freq(root + (7 if q % 4 else 0)) / RATE, 0.0
+                for j in range(int(n * 1.5)):
+                    if start + j < total:
+                        ph += f
+                        out[start + j] += (4 * abs(ph % 1.0 - 0.5) - 1) * 0.26 * min(1.0, j / 50.0, (n * 1.5 - j) / 250.0)
+            else:
+                for iv in ivs:
+                    tone(start, int(n * 0.5), root + 24 + iv, 0.5, 0.028, 0.5)
+            ph = 0.0
+            for j in range(min(1900, n)):
+                if q in (0, 4):
+                    ph += (150 * math.exp(-j / 600.0) + 45) / RATE
+                    out[start + j] += math.sin(2 * math.pi * ph) * 0.32 * math.exp(-j / 1300.0) * min(1.0, (n - j) / 200.0)
+                elif q in (2, 6):
+                    out[start + j] += rnd.uniform(-1, 1) * 0.11 * math.exp(-j / 700.0)
+                elif j < 600:
+                    out[start + j] += rnd.uniform(-1, 1) * 0.035 * math.exp(-j / 160.0)
+        if b in (7, 15):  # dring dring !
+            for q in (5, 6):
+                for j in range(int(n * 0.9)):
+                    out[(b * 8 + q) * n + j] += (math.sin(j * 2 * math.pi * 2640 / RATE) + 0.6 * math.sin(j * 2 * math.pi * 3960 / RATE)) * 0.05 * math.exp(-j / 1500.0) * (0.6 + 0.4 * math.sin(j * 2 * math.pi * 24 / RATE)) * min(1.0, j / 40.0)
+    return out
+
+
 def generate_samples():
     """Tous les sons du jeu, sous forme d'echantillons (-1..1) a RATE Hz."""
     out = {}
@@ -258,6 +324,7 @@ def generate_samples():
         life += synth(f, f, 0.07, "sq", 0.22, 0.5, 0.3)
     out["life"] = life
     out["music"] = gen_music()
+    out["music_velo"] = gen_velo()
     return out
 
 
@@ -281,6 +348,7 @@ class Audio:
         self.level = 0.55
         self.sounds = {}
         self.music = None
+        self.song, self.songs = "music", {}
         if not self.ok:
             return
         try:
@@ -303,6 +371,7 @@ class Audio:
                     if fn.endswith(".ogg"):
                         self.sounds["chant_" + fn[:-4]] = pygame.mixer.Sound(os.path.join(songs, fn))
             self.music = self.sounds.pop("music", None)
+            self.songs = {"music": self.music, "velo": self.sounds.pop("music_velo", None)}
         except Exception as exc:  # pas de son = pas grave
             print("Audio desactive :", exc)
             self.ok = False
@@ -346,6 +415,17 @@ class Audio:
             self.music.stop()
             self.music.set_volume(0 if self.muted else self.level)
             self.music.play(loops=-1)
+
+    def choose(self, song):
+        """Change la musique de fond, si ce n'est pas deja la bonne."""
+        if song == self.song:
+            return
+        self.song = song
+        if self.ok and self.songs.get(song):
+            if self.music:
+                self.music.stop()
+            self.music = self.songs[song]
+            self.start_music()
 
     def set_music(self, level):
         self.level = level
@@ -8051,6 +8131,242 @@ class ArcadeStage(StageBase):
             inp.right, inp.left = goal > self.x, goal < self.x
 
 
+# ================================================================== NIVEAU 11 BIS : LE COIN A POISSONS (quiz du cyclisme belge)
+# (question, la bonne reponse, deux mauvaises, le petit mot du supporter). Trois faciles sont tirees pour commencer.
+QUIZ_EASY = [
+    ("Quel était le surnom d'Eddy Merckx ?", "Le Cannibale", ("L'Escargot", "Le Pigeon"), "Il voulait tout gagner !"),
+    ("Combien de Tours de France a gagnés Eddy Merckx ?", "5", ("1", "12"), "1969, 70, 71, 72 et 74 !"),
+    ("De quelle couleur est le maillot du premier du Tour ?", "Jaune", ("Mauve", "Gris"), "Jaune comme une bonne bière !"),
+    ("Quel sport fait Remco Evenepoel ?", "Le cyclisme", ("Le tennis", "Le judo"), "Et il jouait au foot, petit !"),
+    ("Paris-Roubaix est célèbre pour ses...", "Pavés", ("Moules", "Tunnels"), "L'Enfer du Nord, té !"),
+]
+QUIZ_HARD = [
+    ("Quelle course appelle-t-on « la Doyenne » ?", "Liège-Bastogne-Liège", ("Paris-Tours", "Gand-Wevelgem"), "Courue depuis 1892 !"),
+    ("Quel Belge a gagné le Tour de France 1976 ?", "Lucien Van Impe", ("Freddy Maertens", "Rik Van Looy"), "Un sacré grimpeur !"),
+    ("Combien de Paris-Roubaix a gagnés Tom Boonen ?", "4", ("2", "7"), "2005, 2008, 2009 et 2012 !"),
+    ("En 2012, où Philippe Gilbert devient-il champion du monde ?", "À Valkenburg", ("À Madrid", "À Namur"), "Il attaque dans le Cauberg !"),
+    ("Combien de médailles d'or pour Evenepoel aux Jeux de Paris ?", "2", ("0", "4"), "Le chrono et la course en ligne !"),
+    ("Qui a remporté le maillot vert du Tour 2022 ?", "Wout van Aert", ("Tom Boonen", "Philippe Gilbert"), "Avec trois étapes en plus !"),
+    ("Qui surnommait-on « le Lion des Flandres » dans les années 90 ?", "Johan Museeuw", ("Eddy Planckaert", "Claude Criquielion"), "Trois Tours des Flandres !"),
+    ("Dans quelle ville Merckx bat-il le record de l'heure en 1972 ?", "Mexico", ("Bruxelles", "Tokyo"), "49,431 km en une heure !"),
+    ("Qui a été le premier Belge à gagner le Tour de France ?", "Odile Defraye", ("Eddy Merckx", "Sylvère Maes"), "C'était en 1912 !"),
+    ("Quelle course se termine au sommet du Mur de Huy ?", "La Flèche wallonne", ("Milan-San Remo", "Paris-Roubaix"), "Ça grimpe, m'fi !"),
+    ("Qui a gagné quatre fois Paris-Roubaix dans les années 70 ?", "Roger De Vlaeminck", ("Lucien Van Impe", "Frank Vandenbroucke"), "1972, 74, 75 et 77 !"),
+    ("Quelle Belge est championne du monde sur route en 2023 et 2024 ?", "Lotte Kopecky", ("Justine Henin", "Nafissatou Thiam"), "À Glasgow, puis à Zurich !"),
+    ("Quel Belge a gagné les cinq grands « monuments » le premier ?", "Rik Van Looy", ("Tom Boonen", "Remco Evenepoel"), "L'Empereur d'Herentals !"),
+    ("Quel grand tour Remco Evenepoel a-t-il gagné en 2022 ?", "La Vuelta (Espagne)", ("Le Tour de France", "Le Giro (Italie)"), "Et le Mondial, la même année !"),
+    ("Le Mur de Grammont a rendu célèbre quelle course ?", "Le Tour des Flandres", ("Le Tour de Suisse", "Milan-San Remo"), "Des pavés, et ça grimpe !"),
+]
+
+
+def make_arcade_street(font):
+    """La sortie de l'arcade, boulevard Tirou, a la nuit tombante."""
+    s = pygame.Surface((W, H))
+    for y in range(0, 184, 4):
+        s.fill((34 + y // 4, 30 + y // 6, 66 + y // 5), (0, y, W, 4))
+    rnd = random.Random(12)
+    for _ in range(36):
+        s.fill((190, 190, 214), (rnd.randrange(W), rnd.randrange(70), 1, 1))
+    x = -4
+    while x < W:
+        w, h = rnd.randrange(40, 56), rnd.randrange(104, 138)
+        c = rnd.choice([(96, 52, 46), (84, 48, 44), (92, 86, 90), (104, 60, 50)])
+        top = 184 - h
+        s.fill(c, (x, top, w - 1, h))
+        for y in range(top + 4, 184, 4):
+            s.fill([int(v * 0.88) for v in c], (x, y, w - 1, 1))
+        pygame.draw.polygon(s, (44, 46, 60), [(x - 1, top), (x + 6, top - 13), (x + w - 7, top - 13), (x + w, top)])
+        for fy in range(top + 9, 150, 24):
+            for fx in range(x + 6, x + w - 11, 14):
+                s.fill((130, 126, 128), (fx - 1, fy - 1, 10, 15))
+                s.fill((250, 214, 120) if rnd.random() < 0.4 else (40, 44, 64), (fx, fy, 8, 13))
+        x += w
+    pygame.draw.rect(s, (30, 26, 40), (12, 118, 104, 66))  # l'arcade
+    pygame.draw.rect(s, (60, 214, 230), (12, 118, 104, 66), 1)
+    s.fill((20, 18, 30), (18, 122, 92, 18))
+    lab = font.render("ARCADE", False, (255, 90, 190))
+    s.blit(lab, lab.get_rect(center=(64, 132)))
+    for q, c in enumerate(((90, 230, 120), (255, 210, 70), (90, 150, 255))):
+        s.fill(c, (20 + q * 14, 150, 10, 12))
+        s.fill((14, 14, 20), (20 + q * 14, 162, 10, 22))
+    s.fill((250, 224, 160), (72, 146, 32, 38))
+    s.fill((30, 26, 40), (87, 146, 2, 38))
+    s.fill((104, 102, 112), (0, 184, W, H - 184))
+    s.fill((134, 132, 142), (0, 184, W, 2))
+    for y in range(188, H, 7):
+        for x in range((y // 7 % 2) * 9 - 9, W, 18):
+            s.fill((94, 92, 102), (x, y, 17, 1))
+            s.fill((94, 92, 102), (x, y, 1, 7))
+    return s
+
+
+class QuizStage(StageBase):
+    name = "Niveau 11 bis - Le coin à poissons"
+    tips = ["Un supporter connaît un bon coin de pêche à Charleroi.",
+            "Pour le savoir, réponds à son quiz sur le cyclisme belge !",
+            "Touches 1, 2, 3, ou les flèches et ENTRÉE.",
+            "Il faut 7 bonnes réponses sur 10."]
+    ASK, NEED = 10, 7
+    INTRO = [("sup", ["Hé, Mulet ! T'as vidé tes poches", "dans l'arcade, hein ?"]),
+             ("hero", ["M'en parle pas !", "J'ai plus une cens', m'fi."]),
+             ("sup", ["Y a de l'argent à faire : y a plus", "de poissons au marché !"]),
+             ("sup", ["Et mi, je connais un coin à poissons.", "Ici, à Charleroi !"]),
+             ("hero", ["À Charleroi ? Où ça ?"]),
+             ("sup", ["Ah non ! Je le dis qu'aux vrais.", "D'abord : un quiz sur le cyclisme belge !"])]
+    AFTER = [("sup", ["Bravo ! T'es un vrai, ti !"]),
+             ("sup", ["Le coin, c'est dans la Sambre,", "tout près d'ici. Mais chut, hein !"]),
+             ("hero", ["Juré ! Je prends ma canne", "et j'y vais !"])]
+
+    def __init__(self, game):
+        super().__init__(game)
+        rnd = random.Random()
+        self.quiz = []
+        for q, good, bad, note in rnd.sample(QUIZ_EASY, 3) + rnd.sample(QUIZ_HARD, self.ASK - 3):
+            answers = [good, *bad]
+            rnd.shuffle(answers)
+            self.quiz.append({"q": q, "a": answers, "ok": answers.index(good), "note": note})
+        self.phase, self.talk, self.pt = "intro", 0, 0
+        self.i = self.sel = self.good = 0
+        self.pick = None
+        self.log = []
+        self.bg = make_arcade_street(game.font_big)
+
+    def answer(self, k):
+        q = self.quiz[self.i]
+        self.pick, self.pt = k, 0
+        ok = k == q["ok"]
+        self.good += ok
+        self.log.append(ok)
+        self.g.audio.play("beer" if ok else "wrong")
+        if ok:
+            self.spray(192, 100, (255, 226, 90), 14, 3)
+            if self.good % 3 == 0:
+                self.g.add_beer(1)
+
+    def update(self, inp):
+        self.tick()
+        self.pt += 1
+        go = inp.start_pressed or inp.space_pressed
+        if self.over:
+            self.over += 1
+            return "dead" if self.over > 200 else None
+        if self.phase in ("intro", "fin"):
+            said = self.INTRO if self.phase == "intro" else self.AFTER
+            if go and self.pt > 15:
+                self.talk, self.pt = self.talk + 1, 0
+                self.g.audio.play("block")
+                if self.talk >= len(said):
+                    if self.phase == "fin":
+                        return "clear"
+                    self.phase = "quiz"
+            return None
+        if self.pick is None:
+            step = int(inp.down_pressed) - int(inp.up_pressed)
+            if step:
+                self.sel = (self.sel + step) % 3
+                self.g.audio.play("key")
+            if inp.digit in (1, 2, 3):
+                self.sel = inp.digit - 1
+                self.answer(self.sel)
+            elif go and self.pt > 12:
+                self.answer(self.sel)
+        elif go and self.pt > 20:  # la reponse reste affichee tant qu'on n'a pas appuye
+            self.pick, self.sel, self.pt = None, 0, 0
+            self.i += 1
+            if self.i - self.good > self.ASK - self.NEED:
+                self.over = 1
+                self.g.audio.play("die")
+            elif self.i >= self.ASK:
+                self.phase, self.talk = "fin", 0
+                self.g.add_beer(3)
+                self.g.audio.play("clear")
+        return None
+
+    # ------------------------------------------ dessin
+    def wrap(self, font, text, wide):
+        lines = [""]
+        for w in text.split(" "):
+            t = (lines[-1] + " " + w).strip()
+            if font.size(t)[0] > wide:
+                lines.append(w)
+            else:
+                lines[-1] = t
+        return lines
+
+    def draw(self, surf):
+        g, t = self.g, self.t
+        surf.blit(self.bg, (0, 0))
+        if (t // 25) % 5 == 0:  # le neon qui gresille
+            pygame.draw.rect(surf, (200, 250, 255), (12, 118, 104, 66), 1)
+        fin = self.phase == "fin"
+        quiz = self.phase == "quiz" and not self.over
+        right = self.pick is not None and self.pick == self.quiz[min(self.i, self.ASK - 1)]["ok"]
+        joy = fin or right
+        hx, sx, feet = (34, 350, 212) if quiz else (150, 262, 208)
+        draw_fighter(surf, "hero", hx, feet - (int(abs(math.sin(t * 0.2)) * 7) if joy else 0), 1, "win" if joy else "calm", 0, t, g.art)
+        big = pygame.Surface((90, 60), pygame.SRCALPHA)  # le supporter, un peu agrandi
+        draw_scarf_fan(big, 56, 56, t, 0.8 if joy else 0.0)
+        big = pygame.transform.scale(big, (126, 84))
+        surf.blit(big, (sx - 78, feet - 78))
+        if quiz:
+            self.draw_quiz(surf)
+        elif self.over:
+            draw_bubble(surf, g.font_m, ["%d bonnes réponses, c'est pas assez !" % self.good, "Va revoir tes classiques, m'fi !"], 230, 122, 262, 142)
+        else:
+            said = self.AFTER if fin else self.INTRO
+            if self.talk < len(said) and self.live():
+                who, lines = said[self.talk]
+                x, y = (150, 122) if who == "hero" else (262, 126)
+                draw_bubble(surf, g.font_m, lines, x, y, x, y + 10)
+                if (t // 20) % 3:
+                    g.text(surf, "ENTRÉE : continuer", g.font_m, W // 2, 30, (255, 226, 90), center=True)
+        self.draw_fx(surf)
+
+    def draw_quiz(self, surf):
+        g, t = self.g, self.t
+        q = self.quiz[self.i]
+        surf.fill((18, 16, 26), (0, 0, W, 18))
+        self.draw_hud(surf, hearts=False)
+        g.text(surf, "Question %d sur %d" % (self.i + 1, self.ASK), g.font_m, 64, 3, (255, 255, 255))
+        for k in range(self.ASK):  # les reponses deja donnees
+            c = (74, 70, 90) if k >= len(self.log) else (110, 230, 120) if self.log[k] else (240, 80, 70)
+            pygame.draw.circle(surf, c, (222 + k * 11, 9), 4)
+        g.text(surf, "%d / %d" % (self.good, self.NEED), g.font_m, 342, 3, (255, 226, 90))
+        box = pygame.Rect(20, 26, W - 40, 42)
+        pygame.draw.rect(surf, (20, 18, 34), box, border_radius=6)
+        pygame.draw.rect(surf, (250, 206, 70), box, 2, border_radius=6)
+        lines = self.wrap(g.font_m, q["q"], W - 60)
+        for i, ln in enumerate(lines):
+            g.text(surf, ln, g.font_m, W // 2, 48 + (i * 2 - len(lines) + 1) * 8, (255, 255, 255), center=True)
+        for k, a in enumerate(q["a"]):
+            r = pygame.Rect(72, 76 + k * 25, W - 144, 21)
+            shown = self.pick is not None
+            col, edge = (44, 42, 70), (130, 128, 160)
+            if shown and k == q["ok"]:
+                col, edge = (36, 116, 56), (130, 240, 150)
+            elif shown and k == self.pick:
+                col, edge = (134, 34, 40), (255, 130, 120)
+            elif not shown and k == self.sel:
+                col, edge = (70, 66, 120), (255, 226, 90)
+            pygame.draw.rect(surf, col, r, border_radius=5)
+            pygame.draw.rect(surf, edge, r, 1, border_radius=5)
+            pygame.draw.circle(surf, (250, 206, 70), (r.x + 13, r.centery), 8)
+            img = g.font_m.render(str(k + 1), False, (20, 18, 34))
+            surf.blit(img, img.get_rect(center=(r.x + 14, r.centery + 1)))
+            g.text(surf, a, g.font_m, r.centerx + 8, r.centery + 1, (255, 255, 255), center=True)
+        if self.pick is not None:
+            ok = self.pick == q["ok"]
+            draw_bubble(surf, g.font_m, ["Oui, m'fi !" if ok else "Non, m'fi !", q["note"]], 212, 190, 326, 176)
+            if (t // 20) % 3:
+                g.text(surf, "ENTRÉE : continuer", g.font_s, 200, 205, (255, 226, 90), center=True)
+
+    def bot(self, inp):
+        if self.phase != "quiz" or self.pick is not None:
+            inp.start_pressed = self.pt % 40 == 39
+        elif self.pt == 30:
+            inp.digit = self.quiz[self.i]["ok"] + 1
+
+
 # ================================================================== NIVEAU 12 : LA PECHE DANS LA SAMBRE
 FISHES = {  # nom : poids, couleur, taille, profondeur mini, vitesse
     "gardon": (0.5, (178, 190, 196), 16, 0, 0.7), "perche": (1.0, (150, 170, 70), 20, 60, 0.8),
@@ -14169,7 +14485,7 @@ class ConcertStage(StageBase):
                 break
 
 
-NEW_STAGES = {"bar": BarStage, "path": PathStage, "arcade": ArcadeStage, "fish": FishStage, "road2": MarketRoadStage, "market": MarketStage, "house": HouseStage,
+NEW_STAGES = {"bar": BarStage, "path": PathStage, "arcade": ArcadeStage, "quiz": QuizStage, "fish": FishStage, "road2": MarketRoadStage, "market": MarketStage, "house": HouseStage,
               "party": PartyStage, "police": PoliceStage, "ride": FootRideStage, "futsal": FutsalStage, "deco": DecoStage, "anthem": AnthemStage, "cans": CansStage, "palace": PalaceStage, "concert": ConcertStage}
 
 
@@ -14189,11 +14505,11 @@ class Input:
 
 
 LEVEL_KINDS = ["plat", "lanes", "race", "plat", "plat", "fries", "binche", "derby", "drive",
-               "bar", "path", "arcade", "fish", "road2", "market", "house",
+               "bar", "path", "arcade", "quiz", "fish", "road2", "market", "house",
                "party", "police", "ride", "futsal", "deco", "anthem", "cans", "palace", "concert"]
 LEVEL_MENU = ["1. Ville-Basse", "2. Le Stade", "3. Les Terrils", "4. Bois du Cazier",
               "5. En route chez Robert", "5 bis. La friterie", "6. Carnaval de Binche", "7. La foire", "8. La route du café",
-              "9. Le bar", "10. Le bon chemin", "11. Bd Tirou Arcade", "12. La pêche", "13. En route pour le marché",
+              "9. Le bar", "10. Le bon chemin", "11. Bd Tirou Arcade", "11 bis. Le coin à poissons", "12. La pêche", "13. En route pour le marché",
               "14. Le marché", "15. La maison", "16. La crémaillère", "17. Au poste", "18. La descente",
               "19. Mini-foot en salle", "20. On décore la ville", "21. La Brabançonne",
               "22. Les canettes", "23. Le palais du roi", "24. Le concert du château"]
@@ -14266,6 +14582,8 @@ class Game:
         self.level_i = 0
         self.kind = "plat"
         self.menu_i = 0
+        self.menu, self.mode_i = "mode", 0  # l'accueil : "mode", "pass" (mot de passe) ou "levels"
+        self.admin, self.typed, self.wrong = False, "", 0
         self.leave = 0
         self.theme = "ville"
         self.finish = "stadium"
@@ -14403,6 +14721,7 @@ class Game:
         if self.stage is not None and hasattr(self.stage, "close"):
             self.stage.close()
         self.audio.set_music(0.55)
+        self.audio.choose("velo" if self.kind in ("race", "ride") and self.state != "title" else "music")
 
     def place_player(self, px):
         tx = int(px // TILE)
@@ -14558,13 +14877,7 @@ class Game:
                 self.state = "title"
                 self.t = 0
         elif st == "title":
-            step = (MENU_ROWS if inp.right_pressed else 0) - (MENU_ROWS if inp.left_pressed else 0)
-            step += int(inp.down_pressed) - int(inp.up_pressed)
-            if step:
-                self.menu_i = (self.menu_i + step) % len(LEVEL_KINDS)
-                self.audio.play("key")
-            if inp.start_pressed or inp.space_pressed:
-                self.start_game(self.menu_i)
+            self.update_title(inp)
         elif st == "intro":
             if self.t > 20 and inp.start_pressed:
                 self.state = "play"
@@ -14622,7 +14935,53 @@ class Game:
         elif st in ("gameover", "win"):
             if self.t > 60 and inp.start_pressed:
                 self.state = "title"
+                self.audio.choose("music")
                 self.t = 0
+
+    PASSWORD = "jupiler"
+
+    def update_title(self, inp):
+        """L'accueil : la campagne depuis le niveau 1, ou le choix du niveau derriere un mot de passe."""
+        if self.menu == "levels":
+            step = (MENU_ROWS if inp.right_pressed else 0) - (MENU_ROWS if inp.left_pressed else 0)
+            step += int(inp.down_pressed) - int(inp.up_pressed)
+            if step:
+                self.menu_i = (self.menu_i + step) % len(LEVEL_KINDS)
+                self.audio.play("key")
+            if inp.start_pressed or inp.space_pressed:
+                self.start_game(self.menu_i)
+        elif self.menu == "pass":
+            for c in inp.text:
+                if c == "\b":
+                    self.typed = self.typed[:-1]
+                elif c.isalnum() and len(self.typed) < 12:
+                    self.typed += c
+                    self.audio.play("key")
+            self.wrong = max(0, self.wrong - 1)
+            if inp.start_pressed:
+                if self.typed.lower() == self.PASSWORD:
+                    self.admin, self.menu = True, "levels"
+                    self.audio.play("power")
+                else:
+                    self.typed, self.wrong = "", 100
+                    self.audio.play("wrong")
+        else:
+            if inp.up_pressed or inp.down_pressed:
+                self.mode_i = 1 - self.mode_i
+                self.audio.play("key")
+            if inp.start_pressed or inp.space_pressed:
+                if self.mode_i == 0:
+                    self.start_game(0)
+                else:
+                    self.menu, self.typed, self.wrong = "levels" if self.admin else "pass", "", 0
+                    self.audio.play("block")
+
+    def back_title(self):
+        """Echap sur l'accueil : on revient au premier menu ; faux si on y est deja."""
+        if self.menu == "mode":
+            return False
+        self.menu = "mode"
+        return True
 
     def update_effects(self):
         for pt in self.particles:
@@ -15019,6 +15378,34 @@ class Game:
         if t > 130 and (t // 30) % 2:
             self.text(s, "ENTRÉE pour continuer", self.font_s, W // 2, 182, (255, 255, 255), center=True)
 
+    def draw_modes(self, s):
+        if self.menu == "mode":
+            for i, (label, info) in enumerate((("Campagne", "Toute l'aventure, depuis le niveau 1"), ("Choisir un niveau", "Mode administrateur : mot de passe"))):
+                sel = i == self.mode_i
+                r = pygame.Rect(W // 2 - 116, 58 + i * 52, 232, 44)
+                pygame.draw.rect(s, (200, 40, 45) if sel else (36, 36, 54), r, border_radius=6)
+                pygame.draw.rect(s, (255, 226, 90) if sel else (110, 112, 136), r, 2, border_radius=6)
+                self.text(s, label, self.font_big, W // 2, r.y + 16, (255, 245, 200) if sel else (210, 214, 226), center=True)
+                self.text(s, info, self.font_s, W // 2, r.y + 34, (255, 220, 200) if sel else (160, 166, 184), center=True)
+            if self.admin:
+                self.text(s, "(déjà ouvert)", self.font_s, W // 2, 164, (150, 230, 160), center=True)
+            keys = "Flèches haut et bas : choisir    ENTRÉE : valider    M : son"
+        else:
+            self.text(s, "Mot de passe", self.font_big, W // 2, 72, (255, 245, 200), center=True)
+            shake = int(math.sin(self.wrong * 0.9) * 4) if self.wrong > 70 else 0
+            r = pygame.Rect(W // 2 - 80 + shake, 88, 160, 30)
+            pygame.draw.rect(s, (24, 22, 38), r, border_radius=5)
+            pygame.draw.rect(s, (255, 110, 100) if self.wrong else (255, 226, 90), r, 2, border_radius=5)
+            n = len(self.typed)
+            for q in range(n):  # une etoile par lettre
+                pygame.draw.circle(s, (255, 255, 255), (int(r.centerx + (q - (n - 1) / 2.0) * 12), r.centery), 4)
+            if (self.t // 20) % 2:
+                s.fill((255, 255, 255), (int(r.centerx + n * 6 + 3), r.y + 7, 2, 16))
+            if self.wrong:
+                self.text(s, "Ce n'est pas le bon mot de passe !", self.font_s, W // 2, 132, (255, 130, 120), center=True)
+            keys = "ENTRÉE : valider    ÉCHAP : retour"
+        self.text(s, keys, self.font_s, W // 2, 173, (170, 180, 195), center=True)
+
     def draw_title(self, s):
         cam = self.t * 0.8
         self.draw_background(s, cam)
@@ -15038,6 +15425,9 @@ class Game:
         s.blit(panel, (20, 4))
         self.text(s, "MULET À VÉLO", self.font_b, W // 2, 22, (255, 210, 60), center=True)
         self.text(s, "Les aventures d'un moustachu à Charleroi", self.font_s, W // 2, 41, (230, 230, 240), center=True)
+        if self.menu != "levels":
+            self.draw_modes(s)
+            return
         for i, label in enumerate(LEVEL_MENU):
             x, y = 36 + (i // MENU_ROWS) * 170, 49 + (i % MENU_ROWS) * 9.0
             sel = i == self.menu_i
@@ -15094,11 +15484,15 @@ class Game:
             self.window = pygame.display.set_mode(self.win_size)
 
     def typing_active(self):
-        return self.kind in ("race", "ride", "police", "anthem", "deco") and self.state == "play"
+        return self.kind in ("race", "ride", "police", "anthem", "deco") and self.state == "play" or self.asking()
+
+    def asking(self):
+        """On tape le mot de passe de l'accueil."""
+        return self.state == "title" and self.menu == "pass"
 
     def writing(self):
         """Niveau 17 : on ecrit un vrai texte, toutes les touches comptent (P et M compris)."""
-        return self.kind == "police" and self.state == "play" and not self.paused
+        return self.kind == "police" and self.state == "play" and not self.paused or self.asking()
 
     # ---------------------------------------------------- boucle principale
     def read_input(self, events):
@@ -15212,10 +15606,11 @@ class Game:
                 elif ev.type == pygame.KEYDOWN:
                     if ev.key == pygame.K_ESCAPE:
                         if self.state == "title":
-                            running = WEB  # dans le navigateur, on ne quitte pas
+                            running = self.back_title() or WEB  # dans le navigateur, on ne quitte pas
                         else:
                             self.leave_stage()
                             self.state = "title"
+                            self.audio.choose("music")
                             self.paused = False
                             self.t = 0
                     elif ev.key == pygame.K_F11 and not WEB:
@@ -15350,7 +15745,7 @@ def bot_input(g, f):
         bot_bar(g.stage, inp, f)
     elif g.kind == "path":
         bot_path(g.stage, inp, f)
-    elif g.kind in ("arcade", "fish", "market", "house", "party", "police", "ride", "futsal", "deco", "anthem", "cans", "palace", "concert"):
+    elif g.kind in ("arcade", "quiz", "fish", "market", "house", "party", "police", "ride", "futsal", "deco", "anthem", "cans", "palace", "concert"):
         g.stage.bot(inp)
     elif g.kind in ("drive", "road2"):
         st = g.stage
@@ -15431,7 +15826,7 @@ def selftest():
 
 def selftest_play(part):
     """Le robot joue tous les niveaux a la suite."""
-    first, last = {1: (0, 10), 2: (10, 12), 4: (12, 16), 5: (21, 99), 6: (16, 21)}.get(part, (0, 99))
+    first, last = {1: (0, 10), 2: (10, 12), 4: (12, 17), 5: (22, 99), 6: (17, 22)}.get(part, (0, 99))
     random.seed(1)
     g = Game()
     out_dir = os.path.dirname(os.path.abspath(__file__))
@@ -15623,7 +16018,7 @@ def selftest_checks():
     assert g.lives == 2 and g.kind == "binche" and g.state == "intro", (g.lives, g.state)
     # menu du titre : fleche bas puis ENTREE lance le niveau 2 ; droite depuis le 1 lance la colonne 2
     for key, expect in (("down_pressed", 1), ("right_pressed", MENU_ROWS), ("up_pressed", len(LEVEL_KINDS) - 1)):
-        g.state, g.menu_i = "title", 0
+        g.state, g.menu, g.menu_i = "title", "levels", 0
         inp = Input()
         setattr(inp, key, True)
         g.update(inp)
@@ -16126,6 +16521,69 @@ def selftest_checks():
     # niveau 22 : l'accent des visiteurs
     for lines, foreign in CansStage.TALK:
         assert not foreign or not any(c in "rR" for ln in lines for c in ln), lines
+    # niveau 11 bis : dix questions, trois faciles pour commencer, sept bonnes reponses au moins
+    for q, good, bad, note in QUIZ_EASY + QUIZ_HARD:
+        assert len({good, *bad}) == 3 and len(g.stage.__class__.__name__) and note, q
+    for kind_ok in (True, False):
+        g.load_level(LEVEL_KINDS.index("quiz"))
+        g.state = "play"
+        st = g.stage
+        for _ in range(100):
+            g.update(Input())
+        assert st.phase == "intro" and st.talk == 0, "le supporter attend ENTREE"
+        easy = {q[0] for q in QUIZ_EASY}
+        assert [q["q"] in easy for q in st.quiz] == [True] * 3 + [False] * 7 and len({q["q"] for q in st.quiz}) == 10
+        for q in st.quiz:
+            assert len(st.wrap(g.font_m, q["q"], W - 60)) <= 2, q["q"]
+            assert all(g.font_m.size(a)[0] < W - 184 for a in q["a"]), q["a"]
+        st.phase = "quiz"
+        lives = g.lives = 5
+        for i in range(10):  # trois erreurs passent, quatre non
+            wrong = i < (3 if kind_ok else 4)
+            inp = Input()
+            inp.digit = (st.quiz[i]["ok"] + int(wrong)) % 3 + 1
+            g.update(inp)
+            for _ in range(30):
+                g.update(Input())
+            assert st.pick is not None and st.i == i, "la reponse reste affichee"
+            press("start_pressed")
+            if st.over:
+                break
+        if kind_ok:
+            assert st.phase == "fin" and st.good == 7, (st.phase, st.good)
+        else:
+            assert st.over and i == 3, (st.over, i)
+            for _ in range(400):
+                g.update(Input())
+                if g.lives != lives:
+                    break
+            assert g.lives == lives - 1
+    # l'accueil : la campagne, le mot de passe, le choix des niveaux
+    g.state, g.menu, g.mode_i, g.admin = "title", "mode", 0, False
+    press("start_pressed")
+    assert g.state == "intro" and g.level_i == 0, "la campagne commence au niveau 1"
+    g.state = "title"
+    press("down_pressed")
+    press("start_pressed")
+    assert g.menu == "pass" and g.writing() and not g.admin
+    for word, ok in (("bière", False), ("jupile", False), ("JUPILERR\b", True)):
+        inp = Input()
+        inp.text = list(word)
+        g.update(inp)
+        press("start_pressed")
+        assert (g.menu == "levels") == ok, word
+    assert g.admin and not g.writing()
+    assert g.back_title() and g.menu == "mode" and not g.back_title()
+    press("start_pressed")
+    assert g.menu == "levels", "une fois ouvert, plus besoin du mot de passe"
+    # la musique des niveaux a velo
+    for bar, names in VELO_A + VELO_B:
+        assert sum(d for _, d in bar) == 8 and len(names.split()) == 2, bar
+    tune = gen_velo()
+    assert max(abs(v) for v in tune) < 1.0 and abs(tune[0]) < 0.05 and abs(tune[-1]) < 0.05, max(abs(v) for v in tune)
+    for kind, song in (("race", "velo"), ("ride", "velo"), ("deco", "music"), ("lanes", "music")):
+        g.load_level(LEVEL_KINDS.index(kind))
+        assert g.audio.song == song, (kind, g.audio.song)
 
 
 if __name__ == "__main__":
