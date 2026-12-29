@@ -4639,7 +4639,7 @@ class DriveStage:
 
 # ================================================================== LA SUITE : outils communs
 class StageBase:
-    """Ce que partagent les niveaux 9 a 26 : textes qui montent, eclats, bandeau du haut."""
+    """Ce que partagent les niveaux 9 a 32 : textes qui montent, eclats, bandeau du haut."""
     name = ""
     tips = []
 
@@ -14640,7 +14640,7 @@ class SewerStage(StageBase):
             return "dead" if self.over > 130 else None
         enter = inp.start_pressed or inp.space_pressed
         if self.phase == "rue":
-            self.road += 1.6
+            self.road += 0.55
             if self.pt % 70 == 20:
                 g.audio.play("crowd")
             if self.road >= self.HOLE - 168:
@@ -14757,11 +14757,11 @@ class SewerStage(StageBase):
             draw_bubble(surf, g.font_m, ["Oh non, la plaque !"], 178, 92, 172, 104)
         elif self.live():
             hx = 176
-            if hole < 420:
+            if hole < 372:
                 draw_bubble(surf, g.font_m, ["Des travaux... J'ai pas le choix,", "faut rouler sur la plaque !"], hx, 92, hx - 2, 104)
-            elif (t // 90) % 3 == 0:
+            elif self.road < 82:
                 draw_bubble(surf, g.font_m, ["Bravo, Mulet !"], 84, 104, 74, 118)
-            elif (t // 90) % 3 == 1:
+            elif self.road < 160:
                 draw_bubble(surf, g.font_m, ["Quel concert, oufti !"], 292, 104, 300, 118)
             else:
                 draw_bubble(surf, g.font_m, ["Merci, merci !"], hx, 92, hx - 2, 104)
@@ -14967,7 +14967,8 @@ class TrashStage(StageBase):
     name = "Niveau 26 - La décharge"
     tips = ["Du haut du pont, les gens jettent tout dans la Sambre !",
             "Flèches : conduire la barque. Ramasse les ordures !",
-            "Le sac est vite plein : vide-le au ponton contre des bières !",
+            "Sac plein ? Vide-le au ponton contre des bières !",
+            "Un rat nage avec une bière ? Attrape-la, c'est cadeau !",
             "Il faut au moins 45 kg avant la fin du temps."]
     TIME, NEED, BAG = 75 * 60, 45, 6
     INTRO = [["Tout ça dans notre Sambre !", "Ça va pas, non ?"], ["Je prends la barque, je ramasse", "tout, et hop, à la décharge !"]]
@@ -14985,6 +14986,7 @@ class TrashStage(StageBase):
         self.bag, self.kg, self.stun, self.full_t = [], 0, 0, 0
         self.items, self.lost = [], 0
         self.next = 30
+        self.rat, self.rat_next, self.gifts = None, 480, 0
         self.people = [{"x": 122 + i * 38, "look": q, "hold": None, "k": 0} for i, q in enumerate([n for n in range(len(PED_LOOKS)) if n != _TRASH_LOOK][:6] * 2) if i < 6]
         self.pics = {n: pygame.transform.scale(make_waste(n), (13 + 3 * z, 12 + 3 * z)) for n, z in WASTE_SIZE.items()}
         self.ground = self.make_ground()
@@ -15042,6 +15044,7 @@ class TrashStage(StageBase):
         self.move(inp)
         self.throwers()
         self.collect()
+        self.swim_rat()
         if self.left <= 0:
             self.pt = 0
             if self.kg >= self.NEED:
@@ -15067,6 +15070,50 @@ class TrashStage(StageBase):
         if self.moving:  # la proue tourne vers la ou l'on va, par le plus court chemin
             gap = (math.atan2(dy, dx) - self.angle + math.pi) % (2 * math.pi) - math.pi
             self.angle += gap * 0.16
+
+    def swim_rat(self):
+        """De temps en temps, un petit rat traverse la Sambre avec une biere : un bonus a attraper."""
+        r = self.rat
+        if r is None:
+            self.rat_next -= 1
+            if self.rat_next <= 0:
+                d = self.rnd.choice((-1, 1))
+                self.rat = {"d": d, "x": float(self.RIVER[0] + 10 if d > 0 else self.RIVER[1] - 10), "y": self.rnd.uniform(92, 180), "beer": True}
+                self.g.audio.play("splash")
+            return
+        r["x"] += r["d"] * (0.62 if r["beer"] else 1.2)
+        if r["beer"] and not self.stun and math.hypot(r["x"] - self.x, r["y"] - self.y) < 22:
+            r["beer"] = False
+            self.gifts += 1
+            self.g.add_beer(3)
+            self.pop("Merci, le rat ! +3 bières", self.x, self.y - 16, (255, 226, 90), 80)
+            self.spray(r["x"], r["y"], (255, 252, 240), 14, 2.4)
+        if not self.RIVER[0] + 8 < r["x"] < self.RIVER[1] - 8:
+            self.rat, self.rat_next = None, self.rnd.randint(660, 960)
+
+    def draw_rat(self, surf):
+        r, t = self.rat, self.t
+        s = pygame.Surface((46, 34), pygame.SRCALPHA)
+        k, fur, pink = (24, 20, 24), (128, 116, 118), (240, 160, 164)
+        wag = int(math.sin(t * 0.25) * 3)
+        pygame.draw.lines(s, pink, False, [(12, 23), (6, 23 + wag), (0, 22 - wag)], 2)
+        pygame.draw.ellipse(s, k, (9, 15, 25, 14))
+        pygame.draw.ellipse(s, fur, (10, 16, 23, 12))
+        pygame.draw.circle(s, k, (28, 12), 4)
+        pygame.draw.circle(s, pink, (28, 12), 3)
+        pygame.draw.ellipse(s, k, (25, 13, 18, 12))
+        pygame.draw.ellipse(s, fur, (26, 14, 15, 10))
+        pygame.draw.circle(s, pink, (42, 19), 2)
+        s.fill(k, (34, 16, 2, 2))
+        if r["d"] < 0:
+            s = pygame.transform.flip(s, True, False)
+        x, y = int(r["x"]), int(r["y"] + math.sin(t * 0.12) * 1.5)
+        for q in range(3):
+            pygame.draw.circle(surf, (206, 226, 220), (x - r["d"] * (18 + q * 6), y + 5), 2 + q, 1)
+        surf.blit(s, (x - 23, y - 17))
+        if r["beer"]:  # la biere, sur son dos
+            pygame.draw.circle(surf, (255, 240, 150), (x - r["d"] * 3, y - 12), 11 + (t // 8) % 2, 1)
+            surf.blit(self.g.art.beer, self.g.art.beer.get_rect(center=(x - r["d"] * 3, y - 11)))
 
     def throwers(self):
         self.next -= 1
@@ -15143,6 +15190,8 @@ class TrashStage(StageBase):
                 pic = self.pics[o["kind"]]
                 bob = int(math.sin(t * 0.08 + o["x"]) * 1.5)
                 surf.blit(pic, pic.get_rect(center=(int(o["x"]), int(o["y"]) + bob)))
+        if self.rat:
+            self.draw_rat(surf)
         self.draw_hero(surf)
         surf.fill(k, (0, 18, W, 34))  # le pont
         surf.fill((158, 152, 146), (0, 20, W, 28))
@@ -15291,8 +15340,2329 @@ class TrashStage(StageBase):
         inp.down, inp.up = self.y < ty - 2, self.y > ty + 2
 
 
+# ================================================================== LES NIVEAUX RACONTES (5 ter, 8 bis, 27 a 32)
+class TaleStage(StageBase):
+    """Un niveau en plusieurs phases : des dialogues qui attendent ENTREE, puis le jeu. do_<phase> fait avancer, draw_<phase> dessine."""
+    first = "intro"
+    fail = "Raté !"
+    TALKS = {}  # phase -> [(qui, [lignes])]
+    SPOTS = {}  # qui -> (x, y) de la bouche
+
+    def __init__(self, game):
+        super().__init__(game)
+        self.phase, self.pt, self.talk = self.first, 0, 0
+
+    def go(self, phase):
+        self.phase, self.pt, self.talk = phase, 0, 0
+        self.pops = []
+
+    def chat(self, inp):
+        """Vrai quand toutes les repliques de la phase sont passees."""
+        if (inp.start_pressed or inp.space_pressed) and self.pt > 15:
+            self.talk, self.pt = self.talk + 1, 0
+            self.g.audio.play("block")
+        return self.talk >= len(self.TALKS[self.phase])
+
+    def lose(self):
+        if not self.over:
+            self.over = 1
+            self.g.audio.play("die")
+
+    def ouch(self, text, x, y):
+        self.hearts -= 1
+        self.g.audio.play("hurt")
+        self.pop(text, x, y, (255, 130, 110))
+        if self.hearts <= 0:
+            self.lose()
+
+    def update(self, inp):
+        self.tick()
+        if self.over:
+            self.over += 1
+            return "dead" if self.over > 160 else None
+        self.pt += 1
+        return getattr(self, "do_" + self.phase)(inp)
+
+    def draw(self, surf):
+        getattr(self, "draw_" + self.phase)(surf)
+        self.draw_fx(surf)
+        if self.over:
+            self.panel(surf, 78, [(self.g.font_big, self.fail, (255, 130, 110)), (self.g.font_s, self.why(), (255, 255, 255))])
+
+    def why(self):
+        return "On recommence !"
+
+    def draw_talk(self, surf, y=196):
+        g = self.g
+        lines = self.TALKS[self.phase]
+        if self.live() and self.talk < len(lines):
+            who, text = lines[self.talk]
+            x, ty = self.SPOTS[who]
+            draw_bubble(surf, g.font_m, text, x, ty - 10, x, ty)
+            self.hint(surf, y)
+
+    def hint(self, surf, y=196, text="ENTRÉE : continuer"):
+        if (self.t // 20) % 3 and self.live():
+            self.g.text(surf, text, self.g.font_m, W // 2, y, (255, 240, 140), center=True)
+
+    def panel(self, surf, y, lines, stars=None):
+        """Un cadre sombre au milieu : des lignes, et jusqu'a trois etoiles."""
+        if not self.live() and not self.over:  # la place est prise par « NIVEAU TERMINE »
+            return
+        h = 14 + 17 * len(lines) + (24 if stars is not None else 0)
+        w = max(f.size(tx)[0] for f, tx, _c in lines) + 28
+        box = pygame.Surface((w, h), pygame.SRCALPHA)
+        box.fill((14, 16, 30, 220))
+        surf.blit(box, (W // 2 - w // 2, y))
+        y += 16
+        if stars is not None:
+            for i in range(3):
+                pts = [(W // 2 - 34 + i * 34 + math.cos(q * math.pi / 5 - math.pi / 2) * (12 if q % 2 == 0 else 5), y + math.sin(q * math.pi / 5 - math.pi / 2) * (12 if q % 2 == 0 else 5)) for q in range(10)]
+                pygame.draw.polygon(surf, (255, 214, 70) if i < stars else (70, 70, 90), pts)
+            y += 24
+        for f, tx, c in lines:
+            self.g.text(surf, tx, f, W // 2, y, c, center=True)
+            y += 17
+
+    def bot(self, inp):
+        if self.phase in self.TALKS or not hasattr(self, "bot_" + self.phase):
+            inp.start_pressed = self.pt % 70 == 69
+        else:
+            getattr(self, "bot_" + self.phase)(inp)
+
+
+def shade_sky(surf, a, b, h):
+    """Un ciel en degrade, de a (en haut) vers b (a la hauteur h)."""
+    for y in range(0, h, 4):
+        k = y / float(h)
+        surf.fill([int(a[i] + (b[i] - a[i]) * k) for i in range(3)], (0, y, W, 4))
+
+
+def draw_person(surf, x, feet, t, shirt=(90, 120, 170), hair=(70, 46, 30), skin=SKIN, arms="down", apron=False, big=False):
+    """Un personnage de face, tout simple (46 px). arms : down, up, right, left."""
+    k = (26, 22, 26)
+    bob = int(math.sin(t * 0.07 + x) * 1.2)
+    top = feet - 32 + bob
+    for sx in (-6, 1):
+        pygame.draw.rect(surf, k, (x + sx - 1, feet - 13, 7, 13))
+        surf.fill((56, 58, 82), (x + sx, feet - 13, 5, 10))
+    wide = 12 if big else 10
+    for side in (-1, 1):
+        a = (x + side * (wide - 2), top + 5)
+        b = {"down": (x + side * (wide + 2), top + 17), "up": (x + side * (wide + 3), top - 9 + int(math.sin(t * 0.3 + side) * 2)),
+             "right": (x + wide + 10, top + 8 + side), "left": (x - wide - 10, top + 8 + side)}[arms]
+        pygame.draw.line(surf, k, a, b, 6)
+        pygame.draw.line(surf, shirt, a, ((a[0] + b[0]) // 2, (a[1] + b[1]) // 2), 4)
+        pygame.draw.line(surf, skin, ((a[0] + b[0]) // 2, (a[1] + b[1]) // 2), b, 4)
+    pygame.draw.rect(surf, k, (x - wide, top, wide * 2, 21), border_radius=3)
+    pygame.draw.rect(surf, shirt, (x - wide + 1, top + 1, wide * 2 - 2, 19), border_radius=2)
+    if apron:
+        surf.fill((242, 240, 232), (x - 6, top + 5, 12, 19))
+    pygame.draw.circle(surf, k, (x, top - 7), 9)
+    pygame.draw.circle(surf, skin, (x, top - 7), 8)
+    pygame.draw.ellipse(surf, hair, (x - 8, top - 16, 16, 8))
+    for ex in (-4, 2):
+        surf.fill(k, (x + ex, top - 8, 2, 2))
+    surf.fill((150, 60, 54), (x - 2, top - 3, 5, 1 if arms != "up" else 3))
+
+
+def make_mug(mine):
+    """Une chope de 20 x 24 ; celles du heros portent un grand M."""
+    s = pygame.Surface((24, 26), pygame.SRCALPHA)
+    k = (40, 26, 20)
+    pygame.draw.rect(s, k, (15, 9, 8, 12), 3, border_radius=4)
+    pygame.draw.rect(s, k, (1, 5, 17, 21), border_radius=2)
+    s.fill((236, 166, 44), (3, 7, 13, 17))
+    s.fill((252, 208, 96), (4, 9, 2, 14))
+    pygame.draw.ellipse(s, k, (0, 0, 19, 10))
+    pygame.draw.ellipse(s, (255, 252, 240), (1, 1, 17, 8))
+    if mine:
+        s.fill((255, 255, 255), (3, 10, 13, 12))
+        for x, y, w, h in ((4, 11, 2, 10), (13, 11, 2, 10), (6, 12, 2, 3), (11, 12, 2, 3), (8, 14, 3, 3)):
+            s.fill((206, 30, 40), (x, y, w, h))
+    return s
+
+
+# ================================================================== NIVEAU 5 TER : LA NEIGE
+SNOW_STROKES = {"M": [[(0, 1), (0, 0), (0.5, 0.6), (1, 0), (1, 1)]], "U": [[(0, 0), (0, 0.75), (0.3, 1), (0.7, 1), (1, 0.75), (1, 0)]],
+                "L": [[(0, 0), (0, 1), (1, 1)]], "E": [[(1, 0), (0, 0), (0, 1), (1, 1)], [(0, 0.5), (0.8, 0.5)]], "T": [[(0, 0), (1, 0)], [(0.5, 0), (0.5, 1)]]}
+
+
+class SnowStage(TaleStage):
+    name = "Niveau 5 ter - Pipi dans la neige"
+    tips = ["Avec l'argent des frites, on va boire quelques bières...",
+            "Il neige sur Charleroi, et la vessie est pleine !",
+            "ESPACE maintenu : faire pipi. Flèches : viser.",
+            "Écris MULET dans la neige en suivant le modèle !"]
+    first = "bieres"
+    fail = "La vessie est vide !"
+    TALKS = {"bieres": [("hero", ["Les frites, ça rapporte !", "Allez, une petite bière."]), ("hero", ["Oh, il neige !", "Une deuxième, pour se réchauffer."]),
+                        ("hero", ["Et une troichième...", "Chanté, Charleroi !"]), ("hero", ["Oufti, ça tourne... et faut", "vraiment que j'aille au petit coin !"])]}
+    SPOTS = {"hero": (206, 96)}
+    TANK, NEED = 1500.0, 60
+    BOX = (46, 64)
+
+    def __init__(self, game):
+        super().__init__(game)
+        self.street = make_belfry_street()
+        cold = pygame.Surface((W, H))
+        cold.fill((150, 170, 214))
+        self.street.blit(cold, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
+        for x in range(0, W, 3):  # la neige sur le trottoir
+            self.street.fill((226, 232, 244), (x, K_GROUND - 9 + self.rnd.randrange(3), 3, H))
+        self.flakes = [[self.rnd.randrange(W), self.rnd.randrange(H), self.rnd.uniform(0.5, 1.3)] for _ in range(70)]
+        self.paths, self.dots = [], []
+        for i, ch in enumerate("MULET"):
+            for line in SNOW_STROKES[ch]:
+                pts = [(40 + i * 64 + px * self.BOX[0], 58 + py * self.BOX[1]) for px, py in line]
+                self.paths.append(pts)
+                for a, b in zip(pts, pts[1:]):
+                    n = max(1, int(math.hypot(b[0] - a[0], b[1] - a[1]) / 3))
+                    self.dots += [(a[0] + (b[0] - a[0]) * q / n, a[1] + (b[1] - a[1]) * q / n) for q in range(n + 1)]
+        self.wet = [False] * len(self.dots)
+        self.miss, self.tank = 0, self.TANK
+        self.x, self.y, self.flow = 40.0, 126.0, False
+        self.ground = pygame.Surface((W + 12, H + 12))
+        self.ground.fill((236, 241, 250))
+        for _ in range(420):
+            x, y = self.rnd.randrange(W), self.rnd.randrange(H)
+            self.ground.fill(self.rnd.choice(((222, 230, 244), (248, 251, 255), (212, 222, 240))), (x, y, self.rnd.randrange(2, 9), 1))
+        self.stain = pygame.Surface((W, H), pygame.SRCALPHA)
+        self.guide = pygame.Surface((W, H), pygame.SRCALPHA)
+        for pts in self.paths:
+            for r, c in ((5, (110, 140, 190, 70)), (1, (80, 110, 170, 150))):
+                for a, b in zip(pts, pts[1:]):
+                    n = max(1, int(math.hypot(b[0] - a[0], b[1] - a[1])))
+                    for q in range(0, n + 1, 1 if r > 1 else 4):
+                        pygame.draw.circle(self.guide, c, (int(a[0] + (b[0] - a[0]) * q / n), int(a[1] + (b[1] - a[1]) * q / n)), r)
+
+    def drift(self):
+        """L'ivresse : le jet derive doucement, d'un cote puis de l'autre."""
+        t = self.t
+        return math.sin(t / 41.0) * 0.5 + math.sin(t / 15.0) * 0.25, math.sin(t / 33.0 + 1) * 0.4
+
+    def cover(self):
+        return 100 * sum(self.wet) // len(self.wet)
+
+    def score(self):
+        return max(0, self.cover() - min(20, self.miss // 25))
+
+    def do_bieres(self, inp):
+        self.snow()
+        if self.pt == 40:
+            self.g.add_beer(1)
+        if self.chat(inp):
+            self.go("neige")
+
+    def snow(self):
+        for f in self.flakes:
+            f[0] = (f[0] + math.sin(self.t * 0.02 + f[2] * 9) * 0.5) % W
+            f[1] = (f[1] + f[2]) % H
+
+    def do_neige(self, inp):
+        self.snow()
+        dx, dy = self.drift()
+        v = 1.35
+        self.x = clamp(self.x + dx + (int(inp.right) - int(inp.left)) * v, 14, W - 14)
+        self.y = clamp(self.y + dy + (int(inp.down) - int(inp.up)) * v, 36, 158)
+        self.flow = bool(inp.space) and self.tank > 0
+        if self.flow:
+            self.tank -= 1
+            near = False
+            for i, (px, py) in enumerate(self.dots):
+                d = abs(px - self.x) + abs(py - self.y)
+                if d < 14:
+                    near = True
+                    if d < 9:
+                        self.wet[i] = True
+            self.miss += not near
+            for _ in range(2):
+                x, y = int(self.x + random.uniform(-2, 2)), int(self.y + random.uniform(-2, 2))
+                pygame.draw.circle(self.stain, (232, 196, 60, 255), (x, y), 4)
+                pygame.draw.circle(self.stain, (250, 222, 96, 255), (x, y - 1), 2)
+        if self.cover() >= 97 or self.tank <= 0:
+            if self.score() >= self.NEED:
+                self.go("fin")
+                self.g.add_beer(4 + (self.score() >= 75) * 2 + (self.score() >= 90) * 3)
+                self.g.audio.play("clear")
+            else:
+                self.lose()
+
+    def do_fin(self, inp):
+        self.snow()
+        return "clear" if inp.start_pressed and self.pt > 50 else None
+
+    def why(self):
+        return "Lisible à %d %% : il en faut %d..." % (self.score(), self.NEED)
+
+    def draw_flakes(self, surf):
+        for x, y, v in self.flakes:
+            surf.fill((255, 255, 255) if self.phase == "bieres" else (206, 218, 238), (int(x), int(y), 2 if v > 0.9 else 1, 2 if v > 0.9 else 1))
+
+    def draw_bieres(self, surf):
+        g, t = self.g, self.t
+        sway = int(math.sin(t * 0.04) * self.talk * 3)
+        surf.blit(self.street, (sway, 0))
+        if sway:
+            surf.blit(self.street, (sway - W if sway > 0 else sway + W, 0))
+        hero = pygame.Surface((64, 66), pygame.SRCALPHA)
+        draw_hero_drinking(hero, 10, 66, t, g.art)
+        hero = pygame.transform.rotate(pygame.transform.scale(hero, (96, 99)), math.sin(t * 0.05) * self.talk * 3)
+        pygame.draw.rect(surf, (40, 28, 24), (238, 168, 92, 30))  # une petite table, dehors
+        pygame.draw.rect(surf, (150, 98, 58), (234, 162, 100, 9), border_radius=2)
+        pygame.draw.rect(surf, (244, 248, 255), (234, 160, 100, 3))
+        surf.blit(hero, hero.get_rect(midbottom=(200, K_GROUND + 14)))
+        for i in range(min(3, self.talk)):  # les verres vides
+            pygame.draw.rect(surf, (40, 34, 34), (244 + i * 26, 144, 14, 17), 2)
+            surf.fill((250, 248, 236), (246 + i * 26, 156, 10, 3))
+        self.draw_flakes(surf)
+        self.draw_talk(surf, 26)
+
+    def draw_neige(self, surf):
+        g, t = self.g, self.t
+        ox, oy = int(math.sin(t * 0.031) * 4), int(math.sin(t * 0.043) * 3)
+        surf.blit(self.ground, (ox - 6, oy - 6))
+        surf.blit(self.guide, (ox, oy))
+        surf.blit(self.stain, (ox, oy))
+        for side in (-1, 1):  # le bout des baskets
+            pygame.draw.ellipse(surf, (150, 164, 196), (192 + side * 46 - 21, 190, 44, 40))
+            pygame.draw.ellipse(surf, (30, 28, 34), (192 + side * 46 - 18, 186, 36, 44))
+            pygame.draw.ellipse(surf, (244, 244, 246), (192 + side * 46 - 16, 188, 32, 42))
+            for q in range(3):
+                surf.fill((120, 124, 140), (192 + side * 46 - 7, 199 + q * 6, 14, 2))
+        ax, ay = self.x + ox, self.y + oy
+        if self.flow:
+            for q in range(26):
+                u = q / 25.0
+                x = 192 + (ax - 192) * u + math.sin(t * 0.7 + q * 0.6) * 0.8
+                y = 222 + (ay - 222) * u - math.sin(u * math.pi) * 34
+                pygame.draw.circle(surf, (250, 218, 80) if q % 3 else (255, 244, 176), (int(x), int(y)), max(1, int(4 - 2.4 * u)))
+            for q in range(3):  # ca fume, dans le froid
+                r = (t * 0.6 + q * 9) % 26
+                pygame.draw.circle(surf, (250, 252, 255), (int(ax + math.sin(t * 0.05 + q) * 6), int(ay - r)), max(1, int(4 - r / 8)), 1)
+        else:
+            pygame.draw.circle(surf, (214, 60, 50), (int(ax), int(ay)), 6, 1)
+            surf.fill((214, 60, 50), (int(ax) - 1, int(ay) - 1, 3, 3))
+        self.draw_flakes(surf)
+        surf.fill((24, 26, 44), (0, 0, W, 18))
+        g.text(surf, "VESSIE", g.font_s, 6, 6, (255, 255, 255))
+        surf.fill((60, 62, 84), (52, 6, 88, 7))
+        surf.fill((250, 214, 70), (52, 6, int(88 * self.tank / self.TANK), 7))
+        g.text(surf, "Lisible : %d %%" % self.score(), g.font_m, 156, 4, (150, 240, 150) if self.score() >= self.NEED else (255, 255, 255))
+        g.text(surf, "il faut %d %%" % self.NEED, g.font_s, 306, 6, (210, 214, 230))
+        if self.pt < 260 and self.phase == "neige":
+            g.text(surf, "ESPACE maintenu : pipi    Flèches : viser", g.font_m, W // 2, 172, (255, 246, 190), center=True)
+
+    def draw_fin(self, surf):
+        g = self.g
+        self.flow = False
+        self.draw_neige(surf)
+        n = self.score()
+        self.panel(surf, 142, [(g.font_m, "MULET, signé à %d %% !" % n, (255, 226, 90))], stars=1 + (n >= 75) + (n >= 90))
+        self.hint(surf, 206)
+
+    def bot_neige(self, inp):
+        i = next((q for q, w in enumerate(self.wet) if not w), None)
+        if i is None:
+            return
+        tx, ty = self.dots[i]
+        inp.space = abs(tx - self.x) + abs(ty - self.y) < 12
+        inp.right, inp.left = self.x < tx - 1, self.x > tx + 1
+        inp.down, inp.up = self.y < ty - 1, self.y > ty + 1
+
+
+# ================================================================== NIVEAU 8 BIS : LES BIERES AU COMPTOIR
+class SlideStage(TaleStage):
+    name = "Niveau 8 bis - Les bières au comptoir"
+    tips = ["Avant le bingo, on a soif ! Le patron lance les bières sur le comptoir.",
+            "HAUT : commander. ESPACE : attraper la chope qui passe !",
+            "Prends seulement celles qui ont un M, comme Mulet.",
+            "Les autres sont pour les clients au bout du bar : laisse passer !"]
+    fail = "Dehors !"
+    TALKS = {"intro": [("patron", ["Salut, Mulet !", "Commande, et je te la lance !"]), ("client", ["Et touche pas à la mienne, hein !"]), ("hero", ["Que les M, promis !"])],
+             "fin": [("hero", ["Aaah... Huit bières,", "me v'là prêt pour le bingo !"])]}
+    SPOTS = {"patron": (50, 74), "client": (300, 74), "hero": (192, 74)}
+    GOAL, TIME, TOP, HAND = 8, 95 * 60, 148, 192
+
+    def __init__(self, game):
+        super().__init__(game)
+        self.room = make_bar_room()
+        self.mugs, self.orders, self.wait = [], 0, 60
+        self.drunk, self.left, self.grab, self.drink = 0, self.TIME, 0, 0
+        self.pics = {True: make_mug(True), False: make_mug(False)}
+        self.throw_t = 0
+        self.skip = 0
+
+    def do_intro(self, inp):
+        if self.chat(inp):
+            self.go("jeu")
+
+    def do_fin(self, inp):
+        return "clear" if self.chat(inp) else None
+
+    def do_jeu(self, inp):
+        g = self.g
+        self.left -= 1
+        self.grab, self.drink, self.throw_t = max(0, self.grab - 1), max(0, self.drink - 1), max(0, self.throw_t - 1)
+        mine = sum(m["mine"] for m in self.mugs if m["st"] == "slide")
+        if inp.up_pressed and self.orders + mine < 2:
+            self.orders += 1
+            g.audio.play("key")
+            self.pop("Une bière, siouplé !", self.HAND, 70)
+        self.wait -= 1
+        if self.wait <= 0:
+            self.wait = self.rnd.randint(52, 84) - self.drunk * 3
+            own = self.orders > 0 and (self.skip >= 2 or self.rnd.random() < 0.5)
+            self.skip = 0 if own else self.skip + 1
+            self.orders -= own
+            self.throw_t = 14
+            self.mugs.append({"x": 66.0, "v": self.rnd.uniform(1.5, 2.0) + self.drunk * 0.13, "mine": own, "st": "slide", "n": 0, "to": self.rnd.choice((276, 336))})
+            g.audio.play("puck")
+        if inp.space_pressed and not self.grab:
+            self.grab = 20
+            near = [m for m in self.mugs if m["st"] == "slide" and abs(m["x"] - self.HAND) < 20]
+            if near:
+                m = min(near, key=lambda q: abs(q["x"] - self.HAND))
+                m["st"] = "gone"
+                if m["mine"]:
+                    self.drunk += 1
+                    self.drink = 46
+                    g.add_beer(1)
+                    self.pop("Glou glou !", self.HAND, 76, (255, 226, 90))
+                    self.spray(self.HAND, 130, (255, 252, 240), 10, 2)
+                    if self.drunk >= self.GOAL:
+                        self.go("fin")
+                        g.audio.play("clear")
+                        return
+                else:
+                    self.ouch("Hé, c'est la mienne !", m["to"], 76)
+            else:
+                g.audio.play("swing")
+        for m in self.mugs:
+            if m["st"] == "slide":
+                m["x"] += m["v"]
+                if m["mine"] and m["x"] > self.HAND + 46:
+                    m["st"] = "gone"
+                    self.ouch("Merci pour la bière !", 276, 76)
+                elif not m["mine"] and m["x"] >= m["to"]:
+                    m["st"], m["n"] = "served", 50
+                    g.audio.play("block")
+            elif m["st"] == "served":
+                m["n"] -= 1
+                if m["n"] <= 0:
+                    m["st"] = "gone"
+        self.mugs = [m for m in self.mugs if m["st"] != "gone"]
+        if self.left <= 0:
+            self.lose()
+
+    def why(self):
+        return "Trop tard, le bingo a commencé sans toi..." if self.left <= 0 else "On ne vole pas la bière des autres, m'fi !"
+
+    def draw_scene(self, surf):
+        g, t = self.g, self.t
+        surf.blit(self.room, (0, 0))
+        y = self.TOP
+        draw_person(surf, 44, y + 18, t, (228, 226, 218), (120, 120, 126), arms="right" if self.throw_t else "down", apron=True, big=True)
+        for x, c, h in ((276, (196, 70, 60), (190, 140, 70)), (336, (70, 130, 90), (40, 32, 30))):
+            has = any(m["st"] == "served" and m["to"] == x for m in self.mugs)
+            draw_person(surf, x, y + 18, t, c, h, arms="up" if has else "down")
+        face = pygame.Surface((80, 80), pygame.SRCALPHA)
+        draw_front_hero(face, 40, 72, t, 0.6 if self.drink else 0.0, mic=False)
+        surf.blit(face, (self.HAND - 40, y + 22 - 72))
+        pygame.draw.rect(surf, (52, 30, 22), (0, y, W, H - y))
+        pygame.draw.rect(surf, (178, 116, 66), (0, y - 1, W, 12))
+        surf.fill((222, 164, 104), (0, y - 1, W, 2))
+        for x in range(0, W, 48):
+            pygame.draw.rect(surf, (112, 66, 42), (x + 5, y + 18, 38, 44), 0)
+            pygame.draw.rect(surf, (80, 46, 32), (x + 5, y + 18, 38, 44), 2)
+        if self.phase == "jeu":  # ou attraper
+            col = (255, 226, 90) if self.grab < 12 else (255, 255, 255)
+            pygame.draw.rect(surf, col, (self.HAND - 20, y + 3, 40, 4))
+            for sx in (-1, 1):
+                pygame.draw.polygon(surf, col, [(self.HAND + sx * 20, y + 1), (self.HAND + sx * 27, y + 5), (self.HAND + sx * 20, y + 9)])
+        for m in self.mugs:
+            pic = self.pics[m["mine"]]
+            x = int(m["x"])
+            if m["st"] == "slide":
+                surf.blit(pic, (x - 10, y - 20))
+                for q in range(3):
+                    surf.fill((250, 240, 214), (x - 18 - q * 7, y - 6 + q * 2, 5, 1))
+            else:
+                surf.blit(pic, (x + 6, y - 46))
+        if self.drink:
+            pic = pygame.transform.rotate(self.pics[True], -50)
+            surf.blit(pic, pic.get_rect(center=(self.HAND + 8, y - 30)))
+        elif self.grab > 8:  # la main qui claque sur le comptoir
+            pygame.draw.circle(surf, (40, 26, 22), (self.HAND, y - 3), 8)
+            pygame.draw.circle(surf, SKIN, (self.HAND, y - 3), 6)
+
+    def draw_intro(self, surf):
+        self.draw_scene(surf)
+        self.draw_talk(surf, 198)
+
+    draw_fin = draw_intro
+
+    def draw_jeu(self, surf):
+        g = self.g
+        self.draw_scene(surf)
+        surf.fill((22, 16, 20), (0, 0, W, 18))
+        self.draw_hud(surf)
+        g.text(surf, "%d / %d bues" % (self.drunk, self.GOAL), g.font_m, 164, 4, (255, 226, 90))
+        sec = max(0, self.left // 60)
+        g.text(surf, "%d:%02d" % (sec // 60, sec % 60), g.font_m, 350, 4, (255, 255, 255))
+        for i in range(self.orders):
+            surf.blit(self.pics[True], (258 + i * 22, -6))
+        g.text(surf, "HAUT : commander" if not self.orders else "ESPACE : attraper", g.font_m, W // 2, 200, (255, 240, 140), center=True)
+
+    def bot_jeu(self, inp):
+        inp.up_pressed = self.pt % 30 == 0
+        inp.space_pressed = any(m["mine"] and m["st"] == "slide" and abs(m["x"] - self.HAND) < 8 for m in self.mugs)
+
+
+# ================================================================== NIVEAU 27 : LA CENTRALE
+SORT_TO = {"sac": "left", "carton": "left", "chaussure": "right", "capote": "right", "biere": "up", "caddie": "down", "frigo": "down"}
+
+
+def make_plant_hall():
+    """La salle de la centrale : briques, verrieres, tuyaux."""
+    s = pygame.Surface((W, H))
+    s.fill((78, 58, 56))
+    for y in range(18, 170, 6):
+        s.fill((66, 48, 48), (0, y, W, 1))
+        for x in range((y // 6 % 2) * 8, W, 16):
+            s.fill((66, 48, 48), (x, y, 1, 6))
+    for x in (96, 250):  # les verrieres
+        s.fill((44, 40, 48), (x - 2, 26, 42, 46))
+        for q in range(3):
+            for r in range(3):
+                s.fill((54, 66, 96), (x + q * 13, 28 + r * 14, 11, 12))
+    for y, c in ((78, (110, 112, 122)), (88, (150, 92, 60))):
+        s.fill((30, 28, 34), (0, y - 1, W, 7))
+        s.fill(c, (0, y, W, 5))
+        s.fill([min(255, v + 40) for v in c], (0, y + 1, W, 1))
+        for x in range(20, W, 60):
+            s.fill((60, 60, 68), (x, y - 2, 5, 9))
+    s.fill((70, 70, 78), (0, 170, W, H))
+    for y in range(170, H, 8):
+        s.fill((58, 58, 66), (0, y, W, 1))
+    for x in range(0, W, 16):
+        s.fill((236, 196, 50) if x // 16 % 2 else (34, 32, 36), (x, 170, 16, 3))
+    return s
+
+
+def make_oven(pics):
+    """Un four : la porte ouverte, les flammes viennent en plus."""
+    s = pygame.Surface((76, 92), pygame.SRCALPHA)
+    k = (26, 24, 28)
+    s.fill(k, (26, 0, 24, 14))
+    s.fill((112, 114, 124), (28, 0, 20, 14))
+    pygame.draw.rect(s, k, (2, 10, 72, 82), border_radius=8)
+    pygame.draw.rect(s, (124, 70, 56), (4, 12, 68, 78), border_radius=7)
+    pygame.draw.rect(s, (150, 88, 68), (4, 12, 68, 8), border_radius=5)
+    pygame.draw.rect(s, k, (12, 38, 52, 44), border_radius=10)
+    s.fill((242, 236, 214), (5, 15, 66, 22))  # sur la plaque : ce qu'on brule ici
+    for i, pic in enumerate(pics):
+        s.blit(pic, pic.get_rect(center=(22 + i * 32, 26)))
+    return s
+
+
+class CentralStage(TaleStage):
+    name = "Niveau 27 - La centrale électrique"
+    tips = ["Avec les ordures, on va faire de l'électricité pour Charleroi !",
+            "Trie avec les flèches : GAUCHE, sacs et cartons au four 1.",
+            "DROITE, chaussures et capotes au four 2. BAS, ferraille.",
+            "HAUT : les bières, on les garde pour les boire !"]
+    fail = "La centrale est en panne !"
+    TALKS = {"intro": [("hero", ["Toutes ces ordures... et si on", "les brûlait pour faire du courant ?"])],
+             "manque": [("hero", ["Voilà, tout est trié et brûlé !"]), ("mayor", ["Hélas, il manque encore", "de l'électricité à Charleroi..."]),
+                        ("mayor", ["C'est décidé : je rouvre la mine", "du Bois du Cazier !"]), ("hero", ["J'ai compris... je prends ma pioche !"])]}
+    SPOTS = {"hero": (152, 104), "mayor": (246, 100)}
+    GOAL = 36
+    AT = (192, 112)
+    TO = {"left": (40, 128), "right": (344, 128), "up": (192, 46), "down": (192, 200)}
+
+    def __init__(self, game):
+        super().__init__(game)
+        self.hall = make_plant_hall()
+        self.pics = {n: make_waste(n) for n in SORT_TO if n != "biere"}
+        self.pics["biere"] = pygame.transform.scale(game.art.beer, (32, 36))
+        self.small = {n: pygame.transform.scale(p, (22, 20)) for n, p in self.pics.items()}
+        self.ovens = {w: make_oven([self.small[n] for n in SORT_TO if SORT_TO[n] == w]) for w in ("left", "right")}
+        self.queue = [self.pick() for _ in range(5)]
+        self.done, self.timer, self.slide, self.flying = 0, 0, 0.0, []
+        self.heat = {"left": 0, "right": 0, "up": 0, "down": 0}
+
+    def pick(self):
+        return self.rnd.choice(("sac", "sac", "carton", "chaussure", "chaussure", "capote", "biere", "caddie", "frigo"))
+
+    def limit(self):
+        return 190 - self.done * 3
+
+    def do_intro(self, inp):
+        if self.chat(inp):
+            self.go("tri")
+
+    def do_tri(self, inp):
+        g = self.g
+        for k in self.heat:
+            self.heat[k] = max(0, self.heat[k] - 1)
+        for f in self.flying:
+            f[4] += 0.06
+        self.flying = [f for f in self.flying if f[4] < 1]
+        if self.slide > 0:
+            self.slide = max(0.0, self.slide - 0.09)
+            return
+        self.timer += 1
+        way = next((w for w in ("left", "right", "up", "down") if getattr(inp, w + "_pressed")), None)
+        if way is None and self.timer < self.limit():
+            return
+        kind = self.queue.pop(0)
+        self.queue.append(self.pick())
+        self.timer, self.slide = 0, 1.0
+        good = way == SORT_TO[kind]
+        self.flying.append([kind, self.AT, self.TO[way or "down"], good, 0.0])
+        if good:
+            self.done += 1
+            self.heat[way] = 40
+            if kind == "biere":
+                g.add_beer(1)
+            else:
+                g.audio.play("puck")
+            if self.done % 12 == 0 and self.hearts < 3:
+                self.hearts += 1
+                g.audio.play("life")
+            if self.done >= self.GOAL:
+                self.go("manque")
+                g.audio.play("clear")
+        else:
+            self.ouch("Trop lent !" if way is None else "Pas là-dedans !", 192, 92)
+            self.spray(*(self.TO[way] if way else self.AT), (90, 90, 96), 22, 3)
+
+    def do_manque(self, inp):
+        return "clear" if self.chat(inp) else None
+
+    def why(self):
+        return "Mal trié, tout s'encrasse : %d objets sur %d." % (self.done, self.GOAL)
+
+    def power(self):
+        return 0.6 * self.done / self.GOAL
+
+    def draw_hall(self, surf):
+        g, t = self.g, self.t
+        k = (26, 24, 28)
+        surf.blit(self.hall, (0, 0))
+        for way, x in (("left", 2), ("right", 306)):
+            surf.blit(self.ovens[way], (x, 82))
+            big = 1.5 if self.heat[way] else 1.0
+            for q in range(6):  # les flammes
+                h = (12 + 8 * math.sin(t * 0.3 + q * 1.7)) * big
+                fx = x + 17 + q * 8
+                pygame.draw.polygon(surf, (240, 110, 40), [(fx - 5, 162), (fx + 5, 162), (fx + int(math.sin(t * 0.2 + q) * 3), 162 - int(h) - 8)])
+                pygame.draw.polygon(surf, (255, 214, 80), [(fx - 3, 162), (fx + 3, 162), (fx, 162 - int(h * 0.6))])
+        # le cadran : la puissance envoyee a la ville
+        x, y = 192, 46
+        pygame.draw.rect(surf, k, (124, 184, 136, 30), border_radius=4)  # le bac a ferraille
+        pygame.draw.rect(surf, (96, 118, 140), (126, 186, 132, 28), border_radius=3)
+        img = g.font_s.render("FERRAILLE", False, (240, 244, 250))
+        surf.blit(img, img.get_rect(center=(192, 204)))
+        pygame.draw.rect(surf, k, (156, 22, 72, 48), border_radius=4)  # le frigo a bieres
+        pygame.draw.rect(surf, (214, 224, 232), (158, 24, 68, 44), border_radius=3)
+        pygame.draw.rect(surf, (60, 80, 110), (162, 36, 60, 28))
+        for q in range(min(6, g.beers)):
+            surf.blit(g.art.beer, (164 + q * 9, 50))
+        img = g.font_s.render("BIÈRES", False, (40, 60, 100))
+        surf.blit(img, img.get_rect(center=(192, 31)))
+
+    def draw_belt(self, surf):
+        t = self.t
+        k = (26, 24, 28)
+        pygame.draw.polygon(surf, k, [(84, 94), (170, 124), (170, 134), (84, 104)])  # le tapis
+        pygame.draw.polygon(surf, (74, 76, 86), [(84, 96), (168, 125), (168, 131), (84, 102)])
+        for q in range(6):
+            u = (q / 6.0 + t * 0.006) % 1
+            pygame.draw.circle(surf, (130, 134, 146), (int(86 + 82 * u), int(99 + 29 * u)), 2)
+        pygame.draw.rect(surf, k, (166, 128, 52, 9), border_radius=3)
+        pygame.draw.rect(surf, (150, 154, 166), (168, 129, 48, 6), border_radius=2)
+        surf.fill(k, (188, 136, 8, 34))
+        for i in range(3, 0, -1):
+            u = 1 - (i - self.slide) * 0.31 if i > 0 else 1
+            pic = self.small[self.queue[i]]
+            surf.blit(pic, pic.get_rect(midbottom=(int(86 + 82 * u), int(97 + 29 * u))))
+        u = self.slide
+        pic = self.pics[self.queue[0]]
+        surf.blit(pic, pic.get_rect(midbottom=(int(192 - 32 * u), int(129 - 10 * u))))
+        for kind, a, b, good, u in self.flying:
+            pic = pygame.transform.rotate(self.small[kind], u * 400)
+            surf.blit(pic, pic.get_rect(center=(int(a[0] + (b[0] - a[0]) * u), int(a[1] + (b[1] - a[1]) * u - math.sin(u * math.pi) * 30))))
+
+    def draw_tri(self, surf):
+        g = self.g
+        self.draw_hall(surf)
+        self.draw_belt(surf)
+        for way, x, y in (("left", 98, 146), ("right", 286, 146), ("up", 240, 58), ("down", 192, 178)):
+            dx, dy = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}[way]
+            col = (120, 240, 140) if self.heat[way] > 20 else (255, 240, 140)
+            pygame.draw.polygon(surf, (26, 24, 28), [(x + dx * 11, y + dy * 11), (x - dx * 5 + dy * 9, y - dy * 5 + dx * 9), (x - dx * 5 - dy * 9, y - dy * 5 - dx * 9)])
+            pygame.draw.polygon(surf, col, [(x + dx * 8, y + dy * 8), (x - dx * 3 + dy * 6, y - dy * 3 + dx * 6), (x - dx * 3 - dy * 6, y - dy * 3 - dx * 6)])
+        u = 1 - self.timer / float(self.limit())
+        surf.fill((26, 24, 28), (166, 140, 52, 5))
+        surf.fill((120, 220, 130) if u > 0.4 else (250, 110, 70), (167, 141, int(50 * max(0, u)), 3))
+        self.draw_bar(surf)
+
+    def draw_bar(self, surf):
+        g = self.g
+        surf.fill((18, 16, 24), (0, 0, W, 18))
+        self.draw_hud(surf)
+        g.text(surf, "%d / %d" % (self.done, self.GOAL), g.font_m, 162, 4, (255, 255, 255))
+        g.text(surf, "COURANT", g.font_s, 212, 6, (255, 226, 90))
+        surf.fill((58, 56, 70), (274, 6, 100, 7))
+        surf.fill((255, 214, 60), (274, 6, int(100 * self.power()), 7))
+
+    def draw_intro(self, surf):
+        self.draw_hall(surf)
+        draw_fighter(surf, "hero", 152, 172, 1, "calm", 0, self.t, self.g.art)
+        for i, n in enumerate(("sac", "chaussure", "caddie", "sac", "carton")):
+            surf.blit(self.small[n], (206 + i * 15, 152 - (i % 2) * 8))
+        self.draw_talk(surf, 178)
+
+    def draw_manque(self, surf):
+        self.draw_hall(surf)
+        if (self.t // 5) % 11 < 2:  # la lumiere vacille
+            veil = pygame.Surface((W, H))
+            veil.set_alpha(110)
+            surf.blit(veil, (0, 0))
+        draw_fighter(surf, "hero", 152, 172, 1, "calm", 0, self.t, self.g.art)
+        draw_mayor(surf, 246, 174, self.t, -1)
+        self.draw_bar(surf)
+        self.draw_talk(surf, 178)
+
+    def bot_tri(self, inp):
+        if self.timer == 14:
+            setattr(inp, SORT_TO[self.queue[0]] + "_pressed", True)
+
+
+# ================================================================== NIVEAU 28 : LE CHARBON DU CAZIER
+class CoalStage(TaleStage):
+    name = "Niveau 28 - Le charbon du Cazier"
+    tips = ["La mine du Bois du Cazier rouvre : Charleroi a besoin de charbon !",
+            "Gauche / Droite : pousser le wagon. ESPACE : un coup de pioche.",
+            "Wagon plein ? Ramène-le au début, à l'ascenseur !",
+            "Gare aux pierres : quand la poussière tombe, bouge !"]
+    fail = "La mine ferme !"
+    TALKS = {"intro": [("hero", ["Me revoilà au Bois du Cazier...", "Allez, au charbon !"])]}
+    SPOTS = {"hero": (104, 100)}
+    WIDE, LIFT, FLOOR = 1010, 74, 178
+    CAP, GOAL, TIME = 10, 40, 125 * 60
+
+    def __init__(self, game):
+        super().__init__(game)
+        self.x, self.face, self.cam = 104.0, 1, 0.0
+        self.load, self.sent, self.left = 0, 0, self.TIME
+        self.swing, self.stun, self.steps = 0, 0, 0.0
+        self.veins = [{"x": 330 + i * 125, "n": 9} for i in range(6)]
+        self.rocks, self.next = [], 200
+        self.shovel, self.lit = 0, 0
+        rnd = random.Random(4)
+        self.wall = pygame.Surface((W, H))
+        self.wall.fill((46, 40, 42))
+        for _ in range(260):
+            x, y, r = rnd.randrange(W), rnd.randrange(24, 178), rnd.randrange(3, 10)
+            pygame.draw.ellipse(self.wall, rnd.choice(((54, 47, 48), (40, 35, 38), (60, 52, 50))), (x - r, y - r // 2, r * 2, r))
+        self.wall.fill((34, 30, 32), (0, self.FLOOR, W, H))
+        self.homes = []
+        for x in range(4, W, 15):  # la ville, la nuit, pour la fin
+            h = rnd.randrange(24, 74)
+            self.homes.append((x, h, rnd.randrange(3), [(q, r, rnd.random()) for q in range(2) for r in range(h // 10)]))
+
+    def do_intro(self, inp):
+        if self.chat(inp):
+            self.go("mine")
+
+    def vein(self):
+        return next((v for v in self.veins if v["n"] and abs(v["x"] - self.x) < 24), None)
+
+    def do_mine(self, inp):
+        g = self.g
+        self.left -= 1
+        self.stun = max(0, self.stun - 1)
+        if self.swing:
+            self.swing -= 1
+            v = self.vein()
+            if self.swing == 6 and v:
+                g.audio.play("block")
+                self.spray(v["x"] - self.cam, 128, (30, 28, 34), 10, 3)
+                if self.load < self.CAP:
+                    v["n"] -= 1
+                    self.load += 1
+                    self.pop("+1", v["x"] - self.cam, 118)
+                    if self.load == self.CAP:
+                        self.pop("Wagon plein !", self.x - self.cam, 96, (255, 226, 90), 90)
+                        g.audio.play("bell")
+                else:
+                    self.pop("Wagon plein !", self.x - self.cam, 96, (255, 160, 110))
+        elif not self.stun:
+            if inp.space_pressed:
+                self.swing = 15
+                g.audio.play("swing")
+            d = int(inp.right) - int(inp.left)
+            if d:
+                self.face = d
+                self.x = clamp(self.x + d * (2.7 - 0.07 * self.load), 96, self.WIDE - 60)
+                self.steps += 1
+        if self.load and self.x < 112:
+            self.sent += self.load
+            n = self.load // 3 + (self.load == self.CAP)
+            if n:
+                g.add_beer(n)
+            self.pop("+%d charbon" % self.load, 130, 100, (150, 240, 150), 80)
+            self.load = 0
+            g.audio.play("puck")
+        self.cam += (clamp(self.x - 170, 0, self.WIDE - W) - self.cam) * 0.12
+        self.next -= 1
+        if self.next <= 0 and self.x > 200:
+            self.next = self.rnd.randint(130, 210)
+            self.rocks.append({"x": self.x + self.rnd.choice((0, 0, 40, -40)), "y": 34.0, "wait": 52, "v": 0.0})
+        for r in self.rocks:
+            if r["wait"]:
+                r["wait"] -= 1
+                continue
+            r["v"] += 0.28
+            r["y"] += r["v"]
+            if r["y"] > 126 and r["wait"] == 0 and abs(r["x"] - self.x) < 17 and not self.stun and r["y"] < 172:
+                self.stun = 60
+                lost = min(2, self.load)
+                self.load -= lost
+                r["y"] = 999
+                g.audio.play("hurt")
+                self.pop("Aïe, ma tête !" if not lost else "Aïe ! -%d charbon" % lost, self.x - self.cam, 96, (255, 130, 110))
+            elif self.FLOOR <= r["y"] < 900:
+                g.audio.play("stomp")
+                self.spray(r["x"] - self.cam, self.FLOOR, (96, 86, 84), 9, 2)
+                r["y"] = 999
+        self.rocks = [r for r in self.rocks if r["y"] < 900]
+        if self.sent >= self.GOAL:
+            self.go("four")
+            g.audio.play("clear")
+        elif self.left <= 0:
+            self.lose()
+
+    def why(self):
+        return "%d morceaux sur %d : Charleroi reste dans le noir..." % (self.sent, self.GOAL)
+
+    def do_four(self, inp):
+        self.swing = max(0, self.swing - 1)
+        if inp.space_pressed and not self.swing and self.shovel < 10:
+            self.swing = 14
+            self.shovel += 1
+            self.g.audio.play("puck")
+            self.spray(286, 128, (255, 170, 60), 16, 3)
+            self.pt = 0
+        if self.shovel >= 10 and self.pt > 60:
+            self.go("ville")
+            self.g.audio.play("power")
+
+    def do_ville(self, inp):
+        self.lit = min(1.0, self.pt / 200.0)
+        if self.pt < 200 and self.pt % 20 == 0:
+            self.g.audio.play("key")
+        if self.pt == 210:
+            self.g.audio.play("clear")
+            self.g.add_beer(8)
+        if self.pt > 200 and self.pt % 36 == 0:
+            self.spray(self.rnd.randrange(50, 334), self.rnd.randrange(36, 80), self.rnd.choice(((255, 214, 70), (250, 90, 80), (120, 200, 255))), 34, 3.4)
+        return "clear" if self.pt > 260 and inp.start_pressed else None
+
+    # ------------------------------------------ dessin
+    def draw_mine(self, surf):
+        g, t = self.g, self.t
+        k = (22, 20, 24)
+        cam = int(self.cam)
+        off = cam % W
+        surf.blit(self.wall, (-off, 0))
+        surf.blit(self.wall, (W - off, 0))
+        for x in range(40, self.WIDE, 110):  # les etais et leurs lampes
+            sx = x - cam
+            if -30 < sx < W + 30:
+                for q in (-1, 1):
+                    surf.fill(k, (sx + q * 40 - 5, 40, 10, 140))
+                    surf.fill((122, 84, 52), (sx + q * 40 - 4, 40, 8, 138))
+                surf.fill(k, (sx - 52, 32, 104, 12))
+                surf.fill((142, 98, 60), (sx - 51, 33, 102, 10))
+                pygame.draw.line(surf, k, (sx, 44), (sx, 54))
+                pygame.draw.circle(surf, (120, 96, 50), (sx, 58), 11 + (t // 9 + x) % 2)
+                pygame.draw.circle(surf, (255, 232, 150), (sx, 58), 5)
+        for v in self.veins:  # les filons
+            sx = v["x"] - cam
+            if -40 < sx < W + 40:
+                pygame.draw.ellipse(surf, (22, 20, 26), (sx - 32, 82, 64, 78))
+                for q in range(v["n"] * 2):
+                    a = q * 2.4
+                    x, y = sx + int(math.cos(a) * (5 + q * 1.2)), 121 + int(math.sin(a) * (6 + q * 1.6))
+                    pygame.draw.polygon(surf, (52, 52, 64), [(x - 6, y + 3), (x - 3, y - 5), (x + 5, y - 3), (x + 6, y + 4)])
+                    surf.fill((150, 154, 176), (x - 2, y - 3, 2, 2))
+        for x in range(-(cam % 14), W, 14):  # les rails
+            surf.fill((84, 58, 40), (x, self.FLOOR + 3, 9, 5))
+        surf.fill((150, 154, 164), (0, self.FLOOR, W, 3))
+        lx = self.LIFT - cam
+        if lx > -60:  # l'ascenseur du debut
+            surf.fill(k, (lx - 40, 24, 64, 156))
+            surf.fill((92, 98, 110), (lx - 38, 26, 60, 152))
+            surf.fill((40, 40, 48), (lx - 32, 60, 48, 116))
+            for y in range(64, 176, 14):
+                pygame.draw.line(surf, (92, 98, 110), (lx - 32, y), (lx + 15, y + 12))
+            for q in range(min(14, self.sent // 3)):
+                pygame.draw.circle(surf, (26, 26, 34), (lx - 26 + q % 5 * 9, 171 - q // 5 * 7), 6)
+            surf.fill((250, 214, 70), (lx - 34, 36, 52, 13))
+            img = g.font_s.render("DÉPART", False, k)
+            surf.blit(img, img.get_rect(center=(lx - 8, 43)))
+        for r in self.rocks:
+            sx = int(r["x"]) - cam
+            if r["wait"]:
+                for q in range(5):
+                    surf.fill((170, 156, 144), (sx - 8 + q * 4, 44 + (t * 3 + q * 17) % 60, 2, 3))
+                if (t // 6) % 2:
+                    g.text(surf, "!", g.font_big, sx, 56, (255, 110, 80), center=True)
+            else:
+                pygame.draw.polygon(surf, k, [(sx - 11, int(r["y"])), (sx - 5, int(r["y"]) - 13), (sx + 8, int(r["y"]) - 11), (sx + 11, int(r["y"]) + 1), (sx, int(r["y"]) + 5)])
+                pygame.draw.polygon(surf, (128, 116, 110), [(sx - 9, int(r["y"]) - 1), (sx - 4, int(r["y"]) - 11), (sx + 7, int(r["y"]) - 9), (sx + 9, int(r["y"])), (sx, int(r["y"]) + 3)])
+        x = int(self.x) - cam
+        self.draw_wagon(surf, x + 40)
+        self.draw_miner(surf, x, self.FLOOR + 2)
+        if self.phase == "mine":
+            surf.fill((18, 16, 20), (0, 0, W, 18))
+            self.draw_hud(surf, hearts=False)
+            g.text(surf, "WAGON %d/%d" % (self.load, self.CAP), g.font_m, 66, 4, (255, 226, 90) if self.load == self.CAP else (255, 255, 255))
+            g.text(surf, "CHARBON %d/%d" % (self.sent, self.GOAL), g.font_m, 192, 4, (150, 240, 150))
+            sec = max(0, self.left // 60)
+            g.text(surf, "%d:%02d" % (sec // 60, sec % 60), g.font_m, 350, 4, (255, 110, 90) if sec < 15 else (255, 255, 255))
+            tip = "<- Ramène le wagon à l'ascenseur !" if self.load == self.CAP else "ESPACE : piocher !" if self.vein() else "Cherche le charbon ->" if not self.load else ""
+            if tip and (t // 25) % 3:
+                g.text(surf, tip, g.font_m, W // 2, 202, (255, 240, 140), center=True)
+
+    def draw_wagon(self, surf, x):
+        k, y = (22, 20, 24), self.FLOOR
+        for q in range(self.load):
+            pygame.draw.circle(surf, k, (x - 13 + q % 5 * 7, y - 31 - q // 5 * 6), 6)
+            pygame.draw.circle(surf, (54, 54, 66), (x - 14 + q % 5 * 7, y - 32 - q // 5 * 6), 4)
+        pygame.draw.polygon(surf, k, [(x - 24, y - 31), (x + 24, y - 31), (x + 18, y - 6), (x - 18, y - 6)])
+        pygame.draw.polygon(surf, (150, 74, 52), [(x - 22, y - 29), (x + 22, y - 29), (x + 16, y - 8), (x - 16, y - 8)])
+        surf.fill((186, 100, 70), (x - 21, y - 29, 42, 3))
+        for q in (-1, 1):
+            pygame.draw.circle(surf, k, (x + q * 11, y - 4), 6)
+            pygame.draw.circle(surf, (140, 144, 154), (x + q * 11, y - 4), 4)
+            a = self.x * 0.2
+            pygame.draw.line(surf, k, (x + q * 11, y - 4), (x + q * 11 + math.cos(a) * 4, y - 4 + math.sin(a) * 4))
+
+    def draw_miner(self, surf, x, feet):
+        """Le heros et sa pioche."""
+        t = self.t
+        u = 1 - self.swing / 15.0 if self.swing else 0
+        a = -2.3 + (math.sin(u * math.pi) * 2.1 if self.swing else 0)
+        draw_fighter(surf, "hero", x, feet, self.face if not self.swing else 1, "hit" if self.stun > 30 else "calm", 0.5, t, self.g.art)
+        hx, hy = x + 9, feet - 40
+        ex, ey = hx + math.cos(a) * 25, hy + math.sin(a) * 25
+        pygame.draw.line(surf, (22, 20, 24), (hx, hy), (ex, ey), 5)
+        pygame.draw.line(surf, (168, 116, 70), (hx, hy), (ex, ey), 3)
+        nx, ny = -math.sin(a), math.cos(a)
+        tips = [(ex + nx * 13 - math.cos(a) * 5, ey + ny * 13 - math.sin(a) * 5), (ex + math.cos(a) * 3, ey + math.sin(a) * 3), (ex - nx * 13 - math.cos(a) * 5, ey - ny * 13 - math.sin(a) * 5)]
+        pygame.draw.lines(surf, (22, 20, 24), False, tips, 6)
+        pygame.draw.lines(surf, (190, 196, 208), False, tips, 3)
+        pygame.draw.circle(surf, SKIN, (hx, hy), 3)
+        surf.fill((255, 240, 150), (x + 4 * self.face - 2, feet - 66, 5, 4))  # la lampe sur la casquette
+
+    def draw_intro(self, surf):
+        self.draw_mine(surf)
+        self.draw_talk(surf, 202)
+
+    def draw_four(self, surf):
+        g, t = self.g, self.t
+        k = (24, 22, 26)
+        if not hasattr(self, "hall"):
+            self.hall = make_plant_hall()
+        surf.blit(self.hall, (0, 0))
+        pygame.draw.rect(surf, k, (236, 74, 112, 104), border_radius=10)
+        pygame.draw.rect(surf, (120, 68, 54), (239, 77, 106, 98), border_radius=8)
+        pygame.draw.rect(surf, k, (254, 104, 66, 62), border_radius=12)
+        for q in range(9):
+            h = (14 + self.shovel * 2.6) * (0.8 + 0.3 * math.sin(t * 0.3 + q * 1.9))
+            fx = 260 + q * 7
+            pygame.draw.polygon(surf, (242, 112, 40), [(fx - 6, 164), (fx + 6, 164), (fx + int(math.sin(t * 0.2 + q) * 3), 160 - int(h))])
+            pygame.draw.polygon(surf, (255, 220, 90), [(fx - 3, 164), (fx + 3, 164), (fx, 162 - int(h * 0.55))])
+        for q in range(max(0, 16 - self.shovel)):  # le tas de charbon
+            pygame.draw.circle(surf, k, (64 + q % 6 * 10 + q // 6 * 5, 172 - q // 6 * 9), 7)
+            pygame.draw.circle(surf, (56, 56, 68), (63 + q % 6 * 10 + q // 6 * 5, 171 - q // 6 * 9), 4)
+        u = math.sin((1 - self.swing / 14.0) * math.pi) if self.swing else 0
+        draw_fighter(surf, "hero", 168 + int(u * 14), 176, 1, "punch" if self.swing else "calm", u * 0.5, t, g.art)
+        a = (180 + int(u * 14), 138)
+        b = (a[0] + 34, 152 - int(u * 22))
+        pygame.draw.line(surf, k, a, b, 5)
+        pygame.draw.line(surf, (170, 120, 72), a, b, 3)
+        pygame.draw.ellipse(surf, k, (b[0] - 4, b[1] - 6, 22, 11))
+        pygame.draw.ellipse(surf, (150, 156, 168), (b[0] - 2, b[1] - 4, 18, 7))
+        k2 = 0.6 + 0.4 * self.shovel / 10.0
+        surf.fill((18, 16, 24), (0, 0, W, 18))
+        g.text(surf, "COURANT", g.font_s, 102, 6, (255, 226, 90))
+        surf.fill((58, 56, 70), (164, 6, 120, 7))
+        surf.fill((120, 230, 120) if k2 >= 1 else (255, 214, 60), (164, 6, int(120 * k2), 7))
+        g.text(surf, "%d %%" % round(k2 * 100), g.font_s, 292, 6, (255, 255, 255))
+        if self.shovel < 10:
+            g.text(surf, "Retour à la centrale ! ESPACE : pelleter le charbon", g.font_m, W // 2, 200, (255, 240, 140), center=True)
+
+    def draw_ville(self, surf):
+        g, t = self.g, self.t
+        lit = self.lit
+        shade_sky(surf, (14, 16, 40), (50, 40, 84), 176)
+        for i in range(40):
+            surf.fill((200, 204, 230), ((i * 97) % W, (i * 53) % 90, 1, 1))
+        for x, h, w in ((70, 70, 96), (300, 84, 110)):
+            pygame.draw.polygon(surf, (26, 26, 46), [(x - w, 176), (x - 8, 176 - h), (x + 8, 176 - h), (x + w, 176)])
+        for i, (x, h, c, wins) in enumerate(self.homes):
+            col = ((44, 34, 48), (36, 34, 52), (52, 38, 46))[c]
+            surf.fill(col, (x - 4, 176 - h, 14, h))
+            pygame.draw.polygon(surf, [v * 3 // 4 for v in col], [(x - 5, 176 - h), (x + 3, 169 - h), (x + 10, 176 - h)])
+            for q, r, chance in wins:
+                on = lit * 1.15 > (x / float(W)) * 0.8 + chance * 0.35
+                surf.fill((255, 224, 120) if on else (24, 24, 40), (x - 2 + q * 6, 180 - h + r * 10, 4, 5))
+        surf.fill((36, 32, 48), (180, 66, 24, 110))  # le beffroi
+        pygame.draw.polygon(surf, (50, 86, 80), [(178, 66), (192, 34), (206, 66)])
+        pygame.draw.circle(surf, (255, 250, 210) if lit > 0.5 else (50, 50, 64), (192, 82), 8)
+        if lit > 0.5:
+            for y in range(98, 172, 12):
+                surf.fill((255, 224, 120), (188, y, 8, 6))
+        surf.fill((30, 28, 40), (0, 176, W, 40))
+        for x in range(16, W, 44):  # les reverberes
+            surf.fill((80, 82, 96), (x, 156, 2, 26))
+            if lit > x / float(W):
+                pygame.draw.circle(surf, (120, 104, 70), (x + 1, 155), 8)
+                pygame.draw.circle(surf, (255, 240, 170), (x + 1, 155), 3)
+        draw_front_hero(surf, 176, 212, t, 0.7 if self.pt > 200 else 0.0, mic=False)
+        draw_mayor(surf, 216, 212, t, -1, joy=self.pt > 200)
+        if self.pt > 200:
+            self.panel(surf, 24, [(g.font_big, "C'est bon !", (255, 226, 90)), (g.font_m, "Charleroi est alimentée en électricité !", (255, 255, 255))])
+        if self.pt > 260:
+            self.hint(surf, 90)
+
+    def bot_mine(self, inp):
+        left = [r for r in self.rocks if abs(r["x"] - self.x) < 24 and r["y"] < 150]
+        if left and not self.swing:
+            inp.right = left[0]["x"] <= self.x and self.x < self.WIDE - 80
+            inp.left = not inp.right
+        elif self.load >= self.CAP:
+            inp.left = True
+        elif self.vein():
+            inp.space_pressed = self.swing == 0
+        else:
+            v = next((q for q in self.veins if q["n"]), None)
+            inp.right, inp.left = (v["x"] > self.x, v["x"] < self.x) if v else (False, True)
+
+    def bot_four(self, inp):
+        inp.space_pressed = self.pt % 20 == 19
+
+    def bot_ville(self, inp):
+        inp.start_pressed = self.pt == 280
+
+
+# ================================================================== NIVEAU 29 : L'ABBAYE D'AULNE
+def draw_abbey(surf, x, base):
+    """Les ruines de l'abbaye : la grande facade, sa rosace vide et ses arches ouvertes."""
+    k, a, b, sky = (92, 84, 78), (206, 190, 164), (180, 164, 140), (150, 206, 238)
+    pts = [(x - 70, base), (x - 70, base - 66), (x - 62, base - 72), (x - 50, base - 62), (x - 34, base - 78), (x - 30, base - 112), (x - 18, base - 122), (x, base - 134), (x + 16, base - 120), (x + 30, base - 114), (x + 33, base - 82), (x + 48, base - 70), (x + 56, base - 56), (x + 72, base - 60), (x + 76, base)]
+    pygame.draw.polygon(surf, k, [(px, py - 1) for px, py in pts])
+    pygame.draw.polygon(surf, a, [(px, py + 1) for px, py in pts])
+    for y in range(int(base) - 56, int(base), 8):
+        surf.fill(b, (x - 69, y, 144, 1))
+    pygame.draw.circle(surf, b, (x, base - 96), 15)
+    pygame.draw.circle(surf, sky, (x, base - 96), 12)
+    for q in range(4):
+        dx, dy = math.cos(q * math.pi / 4) * 12, math.sin(q * math.pi / 4) * 12
+        pygame.draw.line(surf, a, (x - dx, base - 96 - dy), (x + dx, base - 96 + dy), 2)
+    for ax, w, h, c in ((-50, 16, 36, sky), (0, 26, 62, (96, 128, 84)), (52, 16, 34, sky), (-24, 9, 40, sky), (24, 9, 40, sky)):
+        pygame.draw.rect(surf, b, (x + ax - w // 2 - 2, base - h + 4, w + 4, h - 4))
+        pygame.draw.circle(surf, b, (x + ax, base - h + 5), w // 2 + 2)
+        pygame.draw.rect(surf, c, (x + ax - w // 2, base - h + 6, w, h - 6))
+        pygame.draw.circle(surf, c, (x + ax, base - h + 7), w // 2)
+    for ix, iy in ((-66, -58), (-40, -66), (34, -74), (66, -52), (-14, -118)):  # le lierre
+        pygame.draw.circle(surf, (74, 122, 62), (x + ix, base + iy), 6)
+        pygame.draw.circle(surf, (104, 154, 80), (x + ix - 2, base + iy - 2), 3)
+
+
+def draw_tree(surf, x, base, r=15):
+    surf.fill((96, 66, 44), (x - 2, base - r, 5, r))
+    pygame.draw.circle(surf, (44, 84, 44), (x, base - r - 6), r)
+    pygame.draw.circle(surf, (84, 138, 66), (x - 1, base - r - 8), r - 2)
+    pygame.draw.circle(surf, (120, 170, 86), (x - 4, base - r - 12), r // 3)
+
+
+def draw_duck(surf, x, y, face, t, i, open_beak=False):
+    """Un colvert sur l'eau."""
+    y += int(math.sin(t * 0.1 + i) * 1.5)
+    k = (34, 30, 30)
+    f = lambda a: x + a * face
+    pygame.draw.ellipse(surf, k, (x - 11, y - 7, 22, 12))
+    pygame.draw.ellipse(surf, (178, 170, 160), (x - 10, y - 6, 20, 10))
+    pygame.draw.ellipse(surf, (120, 92, 70), (min(f(-7), f(5)), y - 6, 12, 6))
+    pygame.draw.polygon(surf, k, [(f(-9), y - 3), (f(-14), y - 7), (f(-10), y)])
+    pygame.draw.circle(surf, k, (f(9), y - 10), 6)
+    pygame.draw.circle(surf, (36, 128, 82), (f(9), y - 10), 5)
+    surf.fill((244, 244, 240), (min(f(5), f(10)), y - 6, 6, 2))
+    surf.fill((255, 255, 255), (f(10), y - 12, 2, 2))
+    h = 2 if open_beak else 0
+    pygame.draw.polygon(surf, (246, 186, 50), [(f(13), y - 11 - h), (f(20), y - 10 - h), (f(13), y - 8)])
+    if open_beak:
+        pygame.draw.polygon(surf, (226, 150, 40), [(f(13), y - 8), (f(19), y - 6), (f(13), y - 6)])
+
+
+class AulneStage(TaleStage):
+    name = "Niveau 29 - L'abbaye d'Aulne"
+    tips = ["Après le boulot, la détente : en péniche jusqu'à l'abbaye d'Aulne !",
+            "Des supporters jettent leurs frites dans la Sambre...",
+            "Flèches : nager. Mange les frites avant les canards !",
+            "La mayonnaise te donne un coup de turbo."]
+    first = "peniche"
+    fail = "Le ventre vide !"
+    TALKS = {"peniche": [("hero", ["Ah, le soleil, la Sambre...", "Ça fait du bien de se détendre !"]), ("hero", ["Prochain arrêt :", "l'abbaye d'Aulne, près de Leernes !"])],
+             "arrivee": [("fan", ["J'en peux plus, de mes frites !", "Allez, hop, à l'eau !"]), ("hero", ["Des frites dans l'eau ?!", "Et moi qui ai si faim... Je plonge !"])]}
+    SPOTS = {"hero": (150, 104), "fan": (262, 62)}
+    GOAL, TIME = 30, 80 * 60
+    SEA = pygame.Rect(14, 98, 356, 106)
+
+    def __init__(self, game):
+        super().__init__(game)
+        self.sail = 0.0
+        self.x, self.y, self.face = 120.0, 160.0, 1
+        self.eaten, self.stolen, self.left, self.turbo, self.chew = 0, 0, self.TIME, 0, 0
+        self.fries, self.next = [], 30
+        self.ducks = [{"x": 40.0 + i * 74, "y": 116.0 + i * 37 % 80, "face": 1, "full": 0} for i in range(5)]
+        self.fans = [(150, (196, 60, 60), 0), (206, None, 0), (262, (70, 110, 180), 0), (318, None, 0)]
+        self.throw = [0] * 4
+
+    def do_peniche(self, inp):
+        self.sail += 0.7
+        if self.talk < 2 and self.chat(inp) and self.sail < 420:
+            self.sail = max(self.sail, 330.0)
+        if self.sail > 560 and self.talk >= 2:
+            self.go("arrivee")
+
+    def do_arrivee(self, inp):
+        if self.chat(inp):
+            self.go("nage")
+            self.g.audio.play("splash")
+
+    def do_nage(self, inp):
+        g = self.g
+        self.left -= 1
+        self.turbo, self.chew = max(0, self.turbo - 1), max(0, self.chew - 1)
+        dx, dy = int(inp.right) - int(inp.left), int(inp.down) - int(inp.up)
+        v = (2.5 if self.turbo else 1.75) * (0.75 if dx and dy else 1)
+        self.x = clamp(self.x + dx * v, self.SEA.left, self.SEA.right)
+        self.y = clamp(self.y + dy * v, self.SEA.top, self.SEA.bottom)
+        self.face = dx or self.face
+        self.throw = [max(0, q - 1) for q in self.throw]
+        self.next -= 1
+        if self.next <= 0:
+            self.next = self.rnd.randint(62, 92)
+            i = self.rnd.randrange(4)
+            self.throw[i] = 18
+            mayo = self.rnd.random() < 0.09
+            cx = clamp(self.fans[i][0] + self.rnd.uniform(-130, 90), 30, W - 30)
+            cy = self.rnd.uniform(108, 196)
+            for _ in range(1 if mayo else self.rnd.randint(1, 3)):
+                self.fries.append({"x0": self.fans[i][0], "tx": clamp(cx + self.rnd.uniform(-24, 24), 20, W - 20), "ty": clamp(cy + self.rnd.uniform(-14, 14), 102, 202),
+                                   "u": 0.0, "a": self.rnd.uniform(0, 3), "mayo": mayo, "life": 560})
+            g.audio.play("swing")
+        for f in self.fries:
+            if f["u"] < 1:
+                f["u"] = min(1.0, f["u"] + 0.022)
+                continue
+            f["life"] -= 1
+            if math.hypot(f["tx"] - self.x, (f["ty"] - self.y) * 1.2) < 15:
+                f["life"] = 0
+                self.chew = 16
+                if f["mayo"]:
+                    self.turbo = 360
+                    g.audio.play("power")
+                    self.pop("Mayo ! Turbo !", self.x, self.y - 20, (255, 246, 180))
+                else:
+                    self.eaten += 1
+                    g.audio.play("key")
+                    self.pop("Miam !" if self.eaten % 5 == 0 else "+1", self.x, self.y - 20, (255, 226, 90), 34)
+                    if self.eaten % 5 == 0:
+                        g.add_beer(1)
+        floating = [f for f in self.fries if f["u"] >= 1 and f["life"] > 0 and not f["mayo"]]
+        for i, d in enumerate(self.ducks):
+            if d["full"]:
+                d["full"] -= 1
+                continue
+            goal = min(floating, key=lambda f: math.hypot(f["tx"] - d["x"], f["ty"] - d["y"]), default=None)
+            if goal is None:
+                d["x"] += math.sin(self.t * 0.01 + i * 2) * 0.4
+                continue
+            gx, gy = goal["tx"] - d["x"], goal["ty"] - d["y"]
+            n = math.hypot(gx, gy)
+            if n < 9:
+                goal["life"] = 0
+                floating.remove(goal)
+                self.stolen += 1
+                d["full"] = 80
+            else:
+                d["x"] += gx / n * 0.95
+                d["y"] += gy / n * 0.95
+                d["face"] = 1 if gx > 0 else -1
+        self.fries = [f for f in self.fries if f["life"] > 0]
+        if self.eaten >= self.GOAL:
+            self.go("fin")
+            g.add_beer(4)
+            g.audio.play("clear")
+        elif self.left <= 0:
+            self.lose()
+
+    def do_fin(self, inp):
+        return "clear" if inp.start_pressed and self.pt > 50 else None
+
+    def why(self):
+        return "%d frites sur %d : les canards ont tout mangé !" % (self.eaten, self.GOAL)
+
+    def draw_peniche(self, surf):
+        g, t = self.g, self.t
+        s = self.sail
+        shade_sky(surf, (104, 180, 232), (190, 226, 244), 120)
+        pygame.draw.circle(surf, (255, 244, 180), (320, 34), 17)
+        pygame.draw.circle(surf, (255, 226, 90), (320, 34), 14)
+        for i in range(4):
+            x = (i * 130 - s * 0.1) % (W + 80) - 40
+            for q in range(3):
+                pygame.draw.circle(surf, (250, 252, 255), (int(x + q * 11), 30 + i * 13 % 30 - (q == 1) * 5), 9)
+        for i in range(7):
+            pygame.draw.ellipse(surf, (110, 158, 92), (int(i * 120 - s * 0.3) - 60, 82, 170, 80))
+        surf.fill((126, 176, 92), (0, 118, W, 24))
+        draw_abbey(surf, int(760 - s), 128)
+        for i in range(16):
+            x = int(i * 62 - s)
+            if -30 < x < W + 30 and abs(i * 62 - 760) > 100:
+                draw_tree(surf, x, 136, 13 + i * 5 % 7)
+        surf.fill((150, 140, 124), (0, 138, W, 5))
+        surf.fill((72, 142, 176), (0, 143, W, H))
+        for i in range(24):
+            surf.fill((130, 190, 214), (int((i * 53 - s * 1.2) % (W + 30)) - 20, 150 + i * 19 % 62, 16, 1))
+        y = 178 + int(math.sin(t * 0.05) * 1.5)
+        k = (28, 26, 32)
+        pygame.draw.polygon(surf, k, [(34, y - 14), (330, y - 14), (346, y - 20), (328, y + 14), (46, y + 14)])
+        pygame.draw.polygon(surf, (62, 70, 92), [(37, y - 12), (330, y - 12), (341, y - 16), (326, y + 12), (48, y + 12)])
+        surf.fill((206, 60, 54), (44, y + 5, 286, 5))
+        surf.fill((240, 240, 236), (40, y - 14, 292, 3))
+        pygame.draw.rect(surf, k, (52, y - 44, 58, 32), border_radius=3)
+        pygame.draw.rect(surf, (238, 232, 214), (54, y - 42, 54, 28), border_radius=2)
+        for q in range(3):
+            surf.fill((96, 150, 190), (59 + q * 16, y - 37, 11, 11))
+        surf.fill((206, 60, 54), (48, y - 48, 66, 5))
+        draw_belgian_flag(surf, 44, y - 14, t, 26, 4, 10)
+        for q, c in enumerate(((206, 70, 60), (240, 200, 80), (200, 90, 150), (240, 240, 240))):  # les jardinieres
+            surf.fill((130, 84, 54), (232 + q * 20, y - 18, 15, 6))
+            pygame.draw.circle(surf, (80, 140, 70), (239 + q * 20, y - 20), 6)
+            pygame.draw.circle(surf, c, (238 + q * 20, y - 23), 3)
+        draw_fighter(surf, "hero", 150, y - 12, 1, "calm", 0, t, g.art)
+        surf.blit(pygame.transform.scale(g.art.beer, (14, 16)), (160, y - 48))
+        if self.talk < 2:
+            self.draw_talk(surf, 204)
+
+    def draw_shore(self, surf):
+        g, t = self.g, self.t
+        shade_sky(surf, (120, 190, 236), (196, 228, 244), 60)
+        surf.fill((120, 170, 90), (0, 46, W, 40))
+        draw_tree(surf, 122, 66, 14)
+        draw_abbey(surf, 56, 80)
+        k = (40, 32, 32)
+        surf.fill(k, (124, 74, W, 14))  # la terrasse du restaurant
+        surf.fill((178, 126, 80), (124, 75, W, 11))
+        for x in range(128, W, 12):
+            surf.fill((146, 98, 62), (x, 75, 1, 11))
+        surf.fill((122, 60, 54), (340, 22, 60, 52))
+        for x in range(338, W, 12):
+            surf.fill((240, 240, 236) if x // 12 % 2 else (204, 56, 52), (x, 20, 12, 9))
+        img = g.font_s.render("RESTO", False, (255, 240, 200))
+        surf.blit(img, img.get_rect(center=(363, 40)))
+        for i, (x, shirt, _n) in enumerate(self.fans):
+            up = "up" if self.throw[i] > 6 else "down"
+            if shirt is None:
+                draw_scarf_fan(surf, x, 78, t + i * 40, 0.8 if self.throw[i] else 0.0)
+            else:
+                draw_person(surf, x, 78, t, shirt, arms=up)
+        for x in (178, 234, 292):  # les tables et leurs cornets
+            pygame.draw.rect(surf, k, (x - 10, 62, 20, 4))
+            surf.fill((236, 230, 216), (x - 9, 62, 18, 2))
+            surf.fill(k, (x - 1, 66, 2, 10))
+            pygame.draw.polygon(surf, (232, 80, 60), [(x - 5, 54), (x + 5, 54), (x, 63)])
+            for q in range(4):
+                surf.fill((250, 210, 90), (x - 4 + q * 2, 49 + q % 2 * 2, 2, 6))
+        surf.fill((146, 138, 124), (0, 86, W, 4))
+        surf.fill((64, 134, 168), (0, 90, W, H))
+        for i in range(34):
+            surf.fill((112, 176, 200), (int((i * 47 + t * 0.25) % (W + 20)) - 16, 96 + i * 23 % 118, 14, 1))
+
+    def draw_swimmer(self, surf):
+        t, x, y = self.t, int(self.x), int(self.y)
+        s = pygame.Surface((64, 44), pygame.SRCALPHA)
+        k = (26, 22, 26)
+        st = math.sin(t * 0.25)
+        pygame.draw.ellipse(s, (176, 218, 232), (8, 22, 48, 14), 1)
+        pygame.draw.rect(s, k, (12, 20, 24, 10), border_radius=4)
+        for q in range(7):
+            s.fill((245, 245, 245) if q % 2 else (24, 24, 28), (13 + q * 3, 21, 3, 8))
+        for q in range(3):
+            pygame.draw.line(s, HAIR if q % 2 else HAIR_DK, (36, 13 + q * 3), (24 - q * 2, 14 + q * 4 + int(st * 2)), 3)
+        pygame.draw.circle(s, k, (41, 17), 9)
+        pygame.draw.circle(s, SKIN, (41, 17), 8)
+        pygame.draw.rect(s, (36, 70, 170), (33, 7, 16, 6), border_radius=3)
+        s.fill((24, 46, 120), (46, 11, 8, 3))
+        s.fill(k, (45, 15, 2, 2))
+        s.fill(HAIR_DK, (42, 20, 8, 3))
+        if self.chew:
+            pygame.draw.circle(s, (110, 26, 30), (47, 24), 3)
+        a = (32, 24)
+        b = (44 + int(st * 10), 28 - int(max(0, math.cos(t * 0.25)) * 14))
+        pygame.draw.line(s, k, a, b, 6)
+        pygame.draw.line(s, SKIN, a, b, 4)
+        s.fill((64, 134, 168), (6, 31, 52, 12))
+        if self.face < 0:
+            s = pygame.transform.flip(s, True, False)
+        surf.blit(s, (x - 34 if self.face > 0 else x - 30, y - 24))
+        if self.turbo:
+            for q in range(4):
+                surf.fill((235, 248, 252), (x - self.face * (22 + q * 6 + t % 5), y + 2 + q % 2 * 4, 5, 2))
+
+    def draw_nage(self, surf):
+        g, t = self.g, self.t
+        self.draw_shore(surf)
+        for f in self.fries:
+            if f["u"] >= 1 and (f["life"] > 100 or (t // 5) % 2):
+                self.draw_fry(surf, f, f["tx"], f["ty"] + math.sin(t * 0.09 + f["a"]))
+        for i, d in sorted(enumerate(self.ducks), key=lambda e: e[1]["y"]):
+            draw_duck(surf, int(d["x"]), int(d["y"]), d["face"], t, i, d["full"] > 60)
+            if d["full"] > 50:
+                g.text(surf, "Coin !", g.font_s, int(d["x"]), int(d["y"]) - 24, (255, 255, 255), center=True)
+        self.draw_swimmer(surf)
+        for f in self.fries:
+            if f["u"] < 1:
+                u = f["u"]
+                self.draw_fry(surf, dict(f, a=f["a"] + u * 9), f["x0"] + (f["tx"] - f["x0"]) * u, 46 + (f["ty"] - 46) * u - math.sin(u * math.pi) * 26)
+        surf.fill((18, 22, 34), (0, 0, W, 18))
+        self.draw_hud(surf, hearts=False)
+        g.text(surf, "FRITES %d / %d" % (min(self.eaten, self.GOAL), self.GOAL), g.font_m, 84, 4, (255, 226, 90))
+        g.text(surf, "Canards : %d" % self.stolen, g.font_s, 226, 6, (150, 230, 180))
+        sec = max(0, self.left // 60)
+        g.text(surf, "%d:%02d" % (sec // 60, sec % 60), g.font_m, 350, 4, (255, 110, 90) if sec < 10 else (255, 255, 255))
+
+    def draw_fry(self, surf, f, x, y):
+        if f["mayo"]:
+            pygame.draw.rect(surf, (90, 90, 100), (x - 6, y - 7, 12, 13), border_radius=3)
+            pygame.draw.rect(surf, (255, 250, 214), (x - 5, y - 6, 10, 11), border_radius=3)
+            surf.fill((60, 120, 200), (x - 5, y - 1, 10, 3))
+            return
+        dx, dy = math.cos(f["a"]) * 7, math.sin(f["a"]) * 4
+        pygame.draw.line(surf, (150, 100, 30), (x - dx, y - dy + 1), (x + dx, y + dy + 1), 5)
+        pygame.draw.line(surf, (255, 216, 92), (x - dx, y - dy), (x + dx, y + dy), 3)
+
+    def draw_arrivee(self, surf):
+        self.draw_shore(surf)
+        self.SPOTS = {"hero": (120, 134), "fan": (262, 50)}
+        for i, d in enumerate(self.ducks):
+            draw_duck(surf, int(d["x"]) + 40, int(d["y"]) + 20, 1, self.t, i)
+        k = (28, 26, 32)
+        pygame.draw.polygon(surf, k, [(0, 184), (196, 184), (210, 178), (192, 212), (0, 212)])
+        pygame.draw.polygon(surf, (62, 70, 92), [(0, 186), (196, 186), (205, 182), (190, 210), (0, 210)])
+        surf.fill((206, 60, 54), (0, 202, 192, 4))
+        draw_fighter(surf, "hero", 120, 187, 1, "calm", 0, self.t, self.g.art)
+        self.draw_talk(surf, 206)
+
+    def draw_fin(self, surf):
+        g = self.g
+        self.draw_nage(surf)
+        self.panel(surf, 96, [(g.font_big, "Bien mangé !", (255, 226, 90)), (g.font_m, "%d frites pour toi, %d pour les canards" % (self.eaten, self.stolen), (255, 255, 255))])
+        self.hint(surf, 176)
+
+    def bot_nage(self, inp):
+        near = [f for f in self.fries if f["u"] > 0.7]
+        if near:
+            f = min(near, key=lambda q: math.hypot(q["tx"] - self.x, q["ty"] - self.y))
+            inp.right, inp.left = self.x < f["tx"] - 3, self.x > f["tx"] + 3
+            inp.down, inp.up = self.y < f["ty"] - 3, self.y > f["ty"] + 3
+
+
+# ================================================================== NIVEAU 30 : LE MINI-GOLF
+GOLF_HOLES = [
+    {"name": "Le coin du moine", "tee": (70, 82), "cup": (304, 178), "grass": [(44, 56, 290, 52), (274, 56, 60, 146)], "posts": [(200, 70)], "sand": [(140, 84, 30, 24)], "water": [],
+     "path": [(70, 82), (304, 82), (304, 178)]},
+    {"name": "Les colonnes de l'abbaye", "tee": (64, 126), "cup": (322, 126), "grass": [(40, 68, 306, 116)], "posts": [(130, 126), (180, 96), (180, 156), (232, 126), (276, 92), (276, 160)], "sand": [(296, 150, 30, 24)], "water": [],
+     "path": [(64, 126), (322, 126)]},
+    {"name": "L'étang aux canards", "tee": (74, 72), "cup": (312, 72), "grass": [(48, 48, 56, 154), (48, 146, 290, 56), (284, 48, 54, 154)], "posts": [(134, 158)], "sand": [(222, 176, 34, 26)], "water": [(166, 172, 40, 30)],
+     "path": [(74, 72), (74, 172), (312, 162), (312, 72)]},
+]
+
+
+class GolfStage(TaleStage):
+    name = "Niveau 30 - Le mini-golf de l'abbaye"
+    tips = ["Trois trous contre un supporter, au pied de l'abbaye !",
+            "Gauche / Droite : direction. Haut / Bas : effet.",
+            "ESPACE : lancer la jauge, puis ESPACE : frapper !",
+            "Celui qui fait le moins de coups gagne la partie."]
+    fail = "Le supporter gagne !"
+    TALKS = {"intro": [("fan", ["Bien mangé ? Alors viens,", "je te prends au mini-golf !"]), ("hero", ["Trois trous, et le perdant", "paie sa tournée !"])]}
+    SPOTS = {"fan": (250, 92), "hero": (134, 92)}
+    MAXI, CUP, FORCE = 7, 6, 5.4
+
+    def __init__(self, game):
+        super().__init__(game)
+        self.total = [0, 0]
+        self.card = []
+        self.start_hole(0)
+
+    def start_hole(self, i):
+        self.no, self.hole = i, GOLF_HOLES[i]
+        tx, ty = self.hole["tee"]
+        self.balls = [{"x": tx, "y": ty - 6.0, "vx": 0.0, "vy": 0.0, "spin": 0.0, "n": 0, "in": False}, {"x": tx, "y": ty + 6.0, "vx": 0.0, "vy": 0.0, "spin": 0.0, "n": 0, "in": False}]
+        self.turn, self.mode, self.wait = 0, "vise", 0
+        nx, ny = self.hole["path"][1]
+        self.angle, self.spin, self.gauge, self.think = math.atan2(ny - ty, nx - tx), 0.0, 0.0, None
+        self.field = self.make_field()
+
+    def make_field(self):
+        s = pygame.Surface((W, H))
+        rnd = random.Random(self.no)
+        s.fill((98, 148, 74))
+        for _ in range(300):
+            s.fill(rnd.choice(((88, 136, 66), (110, 160, 82))), (rnd.randrange(W), rnd.randrange(H), 3, 1))
+        for grow, c in ((6, (52, 40, 32)), (5, (178, 152, 116)), (2, (120, 94, 68))):
+            for r in self.hole["grass"]:
+                pygame.draw.rect(s, c, pygame.Rect(r).inflate(grow * 2, grow * 2))
+        for r in self.hole["grass"]:
+            s.fill((62, 168, 84), r)
+        for r in self.hole["grass"]:
+            x, y, w, h = r
+            for q in range(x // 16 * 16, x + w, 32):
+                a, b = max(x, q), min(x + w, q + 16)
+                if b > a:
+                    s.fill((70, 180, 92), (a, y, b - a, h))
+        for r in self.hole["sand"]:
+            pygame.draw.ellipse(s, (196, 172, 110), r)
+            pygame.draw.ellipse(s, (232, 210, 146), pygame.Rect(r).inflate(-4, -4))
+        for r in self.hole["water"]:
+            pygame.draw.rect(s, (40, 88, 130), r, border_radius=6)
+            pygame.draw.rect(s, (84, 158, 206), pygame.Rect(r).inflate(-4, -4), border_radius=5)
+        for x, y in ((18, 40), (366, 44), (20, 196), (368, 196), (358, 120), (14, 116)):
+            draw_tree(s, x, y + 12, 12)
+        for x, y in self.hole["posts"]:  # les colonnes, vues du ciel
+            pygame.draw.circle(s, (40, 60, 40), (x + 2, y + 3), 11)
+            pygame.draw.circle(s, (92, 84, 78), (x, y), 11)
+            pygame.draw.circle(s, (212, 198, 172), (x, y), 9)
+            pygame.draw.circle(s, (184, 168, 142), (x, y), 5, 1)
+        cx, cy = self.hole["cup"]
+        pygame.draw.circle(s, (236, 240, 236), (cx, cy), 7)
+        pygame.draw.circle(s, (18, 24, 20), (cx, cy), 6)
+        return s
+
+    def on_grass(self, x, y):
+        return any(gx + 3 <= x <= gx + w - 3 and gy + 3 <= y <= gy + h - 3 or gx + 3 <= x <= gx + w - 3 and gy <= y <= gy + h and self.joined(x, y, 0, 3)
+                   or gy + 3 <= y <= gy + h - 3 and gx <= x <= gx + w and self.joined(x, y, 3, 0) for gx, gy, w, h in self.hole["grass"])
+
+    def joined(self, x, y, mx, my):
+        """Vrai pres d'un bord qui touche un autre morceau de pelouse : la balle passe."""
+        inside = lambda px, py: any(gx <= px <= gx + w and gy <= py <= gy + h for gx, gy, w, h in self.hole["grass"])
+        return inside(x - mx, y - my) and inside(x + mx, y + my)
+
+    def roll(self, b):
+        """Avance une balle d'une image. Renvoie "trou", "eau", "stop", "choc" ou None."""
+        out = None
+        v = math.hypot(b["vx"], b["vy"])
+        a = math.atan2(b["vy"], b["vx"]) + b["spin"] * 0.011  # l'effet courbe la balle
+        b["spin"] *= 0.985
+        b["vx"], b["vy"] = math.cos(a) * v, math.sin(a) * v
+        n = 2 if v > 3 else 1
+        for _ in range(n):
+            nx = b["x"] + b["vx"] / n
+            if self.on_grass(nx, b["y"]):
+                b["x"] = nx
+            else:
+                b["vx"], out, b["spin"] = -b["vx"] * 0.8, "choc", 0.0
+            ny = b["y"] + b["vy"] / n
+            if self.on_grass(b["x"], ny):
+                b["y"] = ny
+            else:
+                b["vy"], out, b["spin"] = -b["vy"] * 0.8, "choc", 0.0
+            for px, py in self.hole["posts"]:
+                dx, dy = b["x"] - px, b["y"] - py
+                d = math.hypot(dx, dy)
+                if 0 < d < 14:
+                    dx, dy = dx / d, dy / d
+                    dot = b["vx"] * dx + b["vy"] * dy
+                    if dot < 0:
+                        b["vx"], b["vy"], out = (b["vx"] - 2 * dot * dx) * 0.85, (b["vy"] - 2 * dot * dy) * 0.85, "choc"
+                    if self.on_grass(px + dx * 14, py + dy * 14):
+                        b["x"], b["y"] = px + dx * 14, py + dy * 14
+            cx, cy = self.hole["cup"]
+            if math.hypot(b["x"] - cx, b["y"] - cy) < self.CUP + 1 and v < 3.0:
+                return "trou"
+        slow = 0.90 if any(pygame.Rect(r).collidepoint(b["x"], b["y"]) for r in self.hole["sand"]) else 0.978
+        b["vx"] *= slow
+        b["vy"] *= slow
+        if any(pygame.Rect(r).inflate(-6, -6).collidepoint(b["x"], b["y"]) for r in self.hole["water"]):
+            return "eau"
+        return "stop" if v < 0.09 else out
+
+    def remains(self, x, y):
+        """Le chemin qui reste jusqu'au trou, en suivant les virages."""
+        path, best = self.hole["path"], 1e9
+        for i, (a, b) in enumerate(zip(path, path[1:])):
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            n = dx * dx + dy * dy
+            u = clamp(((x - a[0]) * dx + (y - a[1]) * dy) / n, 0, 1)
+            off = math.hypot(x - a[0] - dx * u, y - a[1] - dy * u)
+            rest = math.sqrt(n) * (1 - u) + sum(math.hypot(q[0] - p[0], q[1] - p[1]) for p, q in zip(path[i + 1:], path[i + 2:]))
+            if off * 3 + rest < best:
+                best = off * 3 + rest
+        return best
+
+    def try_shot(self, b, angle, power, spin):
+        """Ce que donnerait un coup : plus la note est basse, mieux c'est."""
+        c = dict(b, vx=math.cos(angle) * power * self.FORCE, vy=math.sin(angle) * power * self.FORCE, spin=spin)
+        for _ in range(400):
+            r = self.roll(c)
+            if r == "trou":
+                return -100
+            if r == "eau":
+                return 900
+            if r == "stop":
+                break
+        return self.remains(c["x"], c["y"])
+
+    def search(self, b, tries, rnd):
+        """Un essai par image, pour ne jamais ralentir le jeu ; renvoie le coup choisi a la fin."""
+        if self.think is None:
+            self.think = [0, 1e9, None]
+            self.guess = min(self.hole["path"][1:], key=lambda p: (self.remains(*p) > self.remains(b["x"], b["y"]) - 12, -math.hypot(p[0] - b["x"], p[1] - b["y"]) if self.remains(*p) < 1 else math.hypot(p[0] - b["x"], p[1] - b["y"])))
+        self.think[0] += 1
+        gx, gy = self.guess
+        base = math.atan2(gy - b["y"], gx - b["x"])
+        d = math.hypot(gx - b["x"], gy - b["y"])
+        a = base + (0 if self.think[0] == 1 else rnd.gauss(0, 0.35))
+        p = clamp(d / 225.0 * rnd.uniform(0.85, 1.35) + 0.04, 0.08, 1.0)
+        note = self.try_shot(b, a, p, 0.0)
+        if note < self.think[1]:
+            self.think[1:] = [note, (a, p)]
+        if self.think[0] >= tries or note == -100:
+            shot, self.think = self.think[2], None
+            return shot
+        return None
+
+    def do_intro(self, inp):
+        if self.chat(inp):
+            self.go("jeu")
+
+    def strike(self, b, angle, power, spin):
+        b["vx"], b["vy"], b["spin"] = math.cos(angle) * power * self.FORCE, math.sin(angle) * power * self.FORCE, spin
+        b["old"] = (b["x"], b["y"])
+        b["n"] += 1
+        self.mode = "roule"
+        self.g.audio.play("puck")
+
+    def do_jeu(self, inp):
+        g, b = self.g, self.balls[self.turn]
+        self.wait = max(0, self.wait - 1)
+        if self.mode == "vise" and self.turn == 0:
+            self.angle += (int(inp.right) - int(inp.left)) * 0.022
+            self.spin = clamp(self.spin + (int(inp.down) - int(inp.up)) * 0.03, -1, 1)
+            if inp.space_pressed and not self.wait:
+                self.mode, self.gauge = "force", 0.0
+        elif self.mode == "force":
+            self.gauge += 0.018
+            if inp.space_pressed and self.gauge > 0.05:
+                self.strike(b, self.angle, max(0.06, self.level()), self.spin)
+        elif self.mode == "vise":  # au supporter de jouer : il vise bien, mais pas parfaitement
+            if self.wait:
+                return
+            shot = self.search(b, 34, self.rnd)
+            if shot:
+                self.angle = shot[0] + self.rnd.gauss(0, 0.075)
+                self.strike(b, self.angle, clamp(shot[1] * self.rnd.uniform(0.82, 1.16), 0.06, 1), 0.0)
+        elif self.mode == "roule":
+            r = self.roll(b)
+            if r == "choc":
+                g.audio.play("block")
+            elif r == "eau":
+                b["x"], b["y"] = b["old"]
+                b["vx"] = b["vy"] = 0.0
+                g.audio.play("splash")
+                self.pop("Plouf ! On rejoue.", 192, 120, (150, 210, 255))
+                self.next_turn()
+            elif r == "trou":
+                b["in"], b["vx"], b["vy"] = True, 0.0, 0.0
+                b["x"], b["y"] = self.hole["cup"]
+                g.audio.play("clear" if self.turn == 0 else "bell")
+                self.pop("Dans le trou ! %d coup%s" % (b["n"], "s" if b["n"] > 1 else ""), 192, 110, (255, 226, 90) if self.turn == 0 else (255, 200, 160), 90)
+                self.next_turn()
+            elif r == "stop":
+                b["vx"] = b["vy"] = 0.0
+                self.next_turn()
+
+    def level(self):
+        """La jauge monte puis redescend, sans fin."""
+        u = self.gauge % 2.0
+        return u if u <= 1 else 2.0 - u
+
+    def next_turn(self):
+        for b in self.balls:
+            if b["n"] >= self.MAXI and not b["in"]:  # trop de coups : on ramasse la balle
+                b["in"] = True
+                b["n"] = self.MAXI + 1
+        self.mode, self.wait = "vise", 26
+        if all(b["in"] for b in self.balls):
+            self.card.append((self.balls[0]["n"], self.balls[1]["n"]))
+            self.total = [sum(c[q] for c in self.card) for q in (0, 1)]
+            self.go("score")
+            return
+        self.turn = 1 - self.turn
+        if self.balls[self.turn]["in"]:
+            self.turn = 1 - self.turn
+        if self.turn == 0:
+            b = self.balls[0]
+            ahead = [p for p in self.hole["path"][1:] if self.remains(*p) < self.remains(b["x"], b["y"]) - 10] or [self.hole["cup"]]
+            self.angle, self.spin = math.atan2(ahead[0][1] - b["y"], ahead[0][0] - b["x"]), 0.0
+
+    def do_score(self, inp):
+        if self.pt < 40 or not inp.start_pressed:
+            return None
+        if self.no < 2:
+            self.start_hole(self.no + 1)
+            self.go("jeu")
+            return None
+        if self.total[0] <= self.total[1]:
+            return "clear"
+        self.lose()
+        return None
+
+    def why(self):
+        return "%d coups contre %d : c'est toi qui paies !" % tuple(self.total)
+
+    def draw_intro(self, surf):
+        t = self.t
+        shade_sky(surf, (120, 190, 236), (200, 230, 244), 130)
+        surf.fill((110, 160, 84), (0, 126, W, H))
+        draw_abbey(surf, 192, 134)
+        draw_tree(surf, 40, 146, 20)
+        draw_tree(surf, 344, 146, 20)
+        pygame.draw.ellipse(surf, (62, 168, 84), (40, 150, 304, 60))
+        draw_fighter(surf, "hero", 134, 186, 1, "calm", 0, t, self.g.art)
+        big = pygame.Surface((90, 60), pygame.SRCALPHA)
+        draw_scarf_fan(big, 56, 56, t, 0.0)
+        surf.blit(pygame.transform.scale(big, (135, 90)), (250 - 84, 186 - 84))
+        for x in (152, 232):
+            pygame.draw.line(surf, (60, 60, 70), (x, 150), (x + 4, 184), 3)
+            surf.fill((150, 156, 170), (x + 2, 182, 10, 5))
+        self.draw_talk(surf, 204)
+
+    def draw_jeu(self, surf):
+        g, t = self.g, self.t
+        surf.blit(self.field, (0, 0))
+        cx, cy = self.hole["cup"]
+        b = self.balls[self.turn]
+        for i in (1 - self.turn, self.turn):  # les joueurs, a cote de leur balle
+            q = self.balls[i]
+            if not q["in"] and i == self.turn and self.mode != "roule":
+                a = self.angle if i == 0 or self.think else self.angle
+                px, py = q["x"] - math.cos(a) * 4 + math.sin(a) * 15, q["y"] - math.sin(a) * 4 - math.cos(a) * 15
+                turn = int(round((a + math.pi / 2) / (math.pi / 8))) % 16
+                ped = make_top_ped(_TRASH_LOOK, 0, turn)
+                pygame.draw.line(surf, (50, 48, 56), (px, py), (q["x"] - math.cos(a) * 5, q["y"] - math.sin(a) * 5), 2)
+                surf.blit(ped, ped.get_rect(center=(int(px), int(py))))
+                pygame.draw.circle(surf, (36, 70, 170) if i == 0 else (110, 70, 40), (int(px), int(py)), 4)
+        if self.phase == "jeu" and self.turn == 0 and self.mode in ("vise", "force") and not b["in"]:
+            x, y, a, s = b["x"], b["y"], self.angle, self.spin
+            for q in range(13):
+                a += s * 0.011 * 1.5
+                s *= 0.975
+                x, y = x + math.cos(a) * 7, y + math.sin(a) * 7
+                if q % 2 == 0:
+                    surf.fill((255, 255, 255), (int(x) - 1, int(y) - 1, 3, 3))
+        for q, c in ((1, (255, 214, 60)), (0, (255, 255, 255))):
+            ball = self.balls[q]
+            if not ball["in"]:
+                x, y = int(ball["x"]), int(ball["y"])
+                pygame.draw.circle(surf, (34, 84, 48), (x + 1, y + 2), 4)
+                pygame.draw.circle(surf, (30, 30, 34), (x, y), 4)
+                pygame.draw.circle(surf, c, (x, y), 3)
+        pygame.draw.line(surf, (240, 240, 240), (cx, cy), (cx, cy - 26), 2)
+        w = int(math.sin(t * 0.12) * 2)
+        pygame.draw.polygon(surf, (226, 50, 50), [(cx + 1, cy - 26), (cx + 15, cy - 21 + w), (cx + 1, cy - 16)])
+        surf.fill((18, 28, 24), (0, 0, W, 18))
+        g.text(surf, "Trou %d : %s" % (self.no + 1, self.hole["name"]), g.font_s, 6, 6, (255, 255, 255))
+        n = [self.total[q] + (self.balls[q]["n"] if self.phase == "jeu" else 0) for q in (0, 1)]
+        g.text(surf, "TOI %d" % n[0], g.font_m, 226, 4, (255, 255, 255))
+        g.text(surf, "THOMAS %d" % n[1], g.font_m, 284, 4, (255, 214, 60))
+        if self.phase != "jeu":
+            return
+        if self.turn == 0:
+            y = {0: 176, 1: 30, 2: 96}[self.no]
+            x0 = {0: 46, 1: 74, 2: 118}[self.no]
+            pygame.draw.rect(surf, (18, 28, 24), (x0, y, 154, 26), border_radius=4)
+            g.text(surf, "FORCE", g.font_s, x0 + 5, y + 3, (255, 255, 255))
+            surf.fill((60, 74, 68), (x0 + 46, y + 4, 102, 7))
+            v = self.level() if self.mode == "force" else 0
+            surf.fill((250, int(220 - 150 * v), 60), (x0 + 46, y + 4, int(102 * v), 7))
+            g.text(surf, "EFFET", g.font_s, x0 + 5, y + 14, (255, 255, 255))
+            surf.fill((60, 74, 68), (x0 + 46, y + 17, 102, 3))
+            pygame.draw.circle(surf, (120, 200, 255), (x0 + 97 + int(48 * self.spin), y + 18), 4)
+        elif self.mode == "vise":
+            g.text(surf, "Thomas vise...", g.font_m, W // 2, 208, (255, 226, 120), center=True)
+
+    def draw_score(self, surf):
+        g = self.g
+        self.draw_jeu(surf)
+        a, b = self.card[-1]
+        lines = [(g.font_big, "Trou %d" % (self.no + 1), (255, 226, 90)), (g.font_m, "Toi : %d      Thomas : %d" % (a, b), (255, 255, 255)), (g.font_m, "Total : %d à %d" % tuple(self.total), (190, 230, 255))]
+        if self.no == 2:
+            lines.append((g.font_m, "Tu gagnes la partie !" if self.total[0] < self.total[1] else "Égalité : tournée générale !" if self.total[0] == self.total[1] else "Thomas gagne la partie...", (150, 240, 150)))
+        self.panel(surf, 70, lines)
+        self.hint(surf, 180)
+
+    def bot_jeu(self, inp):
+        if self.turn or self.mode == "roule":
+            return
+        if self.mode == "vise":
+            if not self.wait:
+                if getattr(self, "plan", None) is None:
+                    self.plan = self.search(self.balls[0], 60, self.rnd)
+                if self.plan:
+                    self.angle = self.plan[0]
+                    inp.space_pressed = True
+        elif self.level() >= self.plan[1] - 0.01 or self.gauge > 1:
+            inp.space_pressed, self.plan = True, None
+
+    def bot_score(self, inp):
+        inp.start_pressed = self.pt == 60
+
+
+# ================================================================== NIVEAU 31 : L'AUTOROUTE E42
+def make_back_car(kind, col):
+    """L'arriere d'une voiture (ou d'un camion), 80 x 72."""
+    s = pygame.Surface((80, 72), pygame.SRCALPHA)
+    k, dark = (22, 22, 28), [v * 2 // 3 for v in col]
+    if kind == "camion":
+        pygame.draw.rect(s, k, (4, 0, 72, 60), border_radius=2)
+        pygame.draw.rect(s, col, (6, 2, 68, 54))
+        s.fill(dark, (39, 2, 2, 54))
+        for x in (12, 64):
+            s.fill((210, 214, 220), (x, 6, 2, 46))
+        s.fill((240, 200, 50), (6, 48, 68, 4))
+    else:
+        top = 10 if kind == "break" else 18
+        pygame.draw.polygon(s, k, [(17, top), (63, top), (72, 38), (72, 60), (8, 60), (8, 38)])
+        pygame.draw.polygon(s, col, [(19, top + 2), (61, top + 2), (70, 38), (70, 58), (10, 58), (10, 38)])
+        pygame.draw.polygon(s, (60, 84, 112), [(22, top + 5), (58, top + 5), (64, 35), (16, 35)])
+        pygame.draw.polygon(s, (110, 142, 172), [(24, top + 6), (36, top + 6), (28, 34), (18, 34)])
+        s.fill(dark, (10, 48, 60, 10))
+        s.fill((244, 240, 226), (30, 47, 20, 8))
+        s.fill((190, 40, 40), (32, 50, 16, 2))
+    for x in (9, 59):
+        s.fill(k, (x - 1, 39 if kind != "camion" else 53, 14, 8))
+        s.fill((236, 54, 44), (x, 40 if kind != "camion" else 54, 12, 6))
+        s.fill(k, (x, 60, 12, 10))
+    return s
+
+
+class RoadStage(TaleStage):
+    name = "Niveau 31 - L'autoroute E42"
+    tips = ["Cap sur les lacs de l'Eau d'Heure, par l'E42 !",
+            "L'accélérateur est coincé : impossible de ralentir !",
+            "Gauche / Droite : changer de bande.",
+            "Évite les voitures... et les trous dans la route !"]
+    first = "jeu"
+    fail = "En panne !"
+    LONG, HOR, LANE, SPEED = 62 * 60, 84, 150.0, 0.085
+
+    def __init__(self, game):
+        super().__init__(game)
+        self.cars = [make_back_car("auto", c) for c in ((206, 60, 54), (70, 120, 190), (236, 236, 236), (90, 150, 90))]
+        self.cars += [make_back_car("break", (120, 124, 136)), make_back_car("camion", (226, 226, 220)), make_back_car("camion", (70, 110, 160))]
+        self.lane, self.cam, self.wheel, self.shake, self.inv = 1, 0.5, 0.0, 0, 0
+        self.things, at, lane = [], 210.0, 1
+        while at < self.LONG - 120:  # l'heure d'arrivee de chaque obstacle : jamais les deux bandes a la fois
+            hole = self.rnd.random() < 0.42
+            self.things.append({"at": at, "lane": lane, "hole": hole, "pic": self.rnd.randrange(len(self.cars)), "v": self.SPEED if hole else self.rnd.uniform(0.042, 0.052), "hit": False, "by": False})
+            swap = self.rnd.random() < 0.68
+            hard = at / self.LONG
+            at += self.rnd.uniform(62, 84) - 20 * hard if swap else self.rnd.uniform(34, 50)
+            lane = 1 - lane if swap else lane
+
+    def put(self, wx, z):
+        """Un point de la route (wx : 0 = ligne du milieu, 1 = une bande) a la profondeur z (1 = le pare-chocs)."""
+        q = 1.0 / z
+        return 192 + (wx - self.cam) * self.LANE * q + self.bend() * (1 - q) ** 3, self.HOR + 100 * q
+
+    def bend(self):
+        return math.sin(self.pt / 210.0) * 70 + math.sin(self.pt / 97.0) * 24
+
+    def do_jeu(self, inp):
+        g = self.g
+        self.shake, self.inv = max(0, self.shake - 1), max(0, self.inv - 1)
+        old = self.lane
+        if inp.left_pressed:
+            self.lane = 0
+        elif inp.right_pressed:
+            self.lane = 1
+        if self.lane != old:
+            g.audio.play("swing")
+        goal = self.lane - 0.5
+        d = goal - self.cam
+        self.cam += clamp(d * 0.17, -0.085, 0.085)
+        self.wheel += (clamp(d * 70, -45, 45) - self.bend() * 0.12 - self.wheel) * 0.2
+        for o in self.things:
+            if o["by"] or self.pt < o["at"] - 4:
+                continue
+            near = abs(o["lane"] - 0.5 - self.cam) < (0.36 if o["hole"] else 0.62)
+            if near and not self.inv:
+                o["hit"], self.inv, self.shake = True, 80, 26
+                self.ouch("Boum, un trou !" if o["hole"] else "Crac, la carrosserie !", 192, 74)
+                g.audio.play("stomp" if o["hole"] else "boom")
+                if not self.live():
+                    return
+            if self.pt > o["at"] + 5:
+                o["by"] = True
+                if not o["hit"] and not o["hole"]:
+                    self.g.audio.play("puck")
+        if self.pt >= self.LONG:
+            self.go("fin")
+            g.add_beer(4 + 2 * self.hearts)
+            g.audio.play("clear")
+
+    def do_fin(self, inp):
+        return "clear" if inp.start_pressed and self.pt > 50 else None
+
+    def why(self):
+        return "La voiture n'ira pas plus loin aujourd'hui..."
+
+    def km(self):
+        return max(0, int(math.ceil(38 * (1 - self.pt / float(self.LONG)))))
+
+    def draw_world(self, surf):
+        g, t = self.g, self.pt
+        shade_sky(surf, (92, 166, 226), (206, 232, 244), self.HOR + 2)
+        turn = self.bend()
+        for i in range(5):
+            x = int((i * 110 - turn * 0.8) % (W + 120)) - 60
+            for q in range(3):
+                pygame.draw.circle(surf, (248, 250, 255), (x + q * 13, 34 + i * 17 % 30 - (q == 1) * 5), 10)
+        for i in range(9):  # collines et un terril
+            pygame.draw.ellipse(surf, (112, 152, 112), (int(i * 70 - 60 - turn * 0.6), 66 + i * 7 % 9, 130, 50))
+        pygame.draw.polygon(surf, (86, 96, 92), [(int(70 - turn * 0.6), 86), (int(112 - turn * 0.6), 58), (int(150 - turn * 0.6), 86)])
+        for y in range(self.HOR, 192, 2):  # la route, tranche par tranche
+            q = max(0.012, (y + 1 - self.HOR) / 100.0)
+            z = 1.0 / q
+            far = (z + t * self.SPEED) % 1.6 if z < 14 else 0.6
+            cx = 192 - self.cam * self.LANE * q + turn * (1 - q) ** 3
+            wide = self.LANE * q
+            surf.fill((106, 160, 78) if (z + t * self.SPEED) % 3.2 < 1.6 or z > 14 else (98, 150, 72), (0, y, W, 2))
+            surf.fill((150, 146, 138), (int(cx - wide * 1.42), y, int(wide * 2.84), 2))
+            surf.fill((86, 88, 96) if far < 0.8 else (82, 84, 92), (int(cx - wide * 1.22), y, int(wide * 2.44), 2))
+            for e in (-1.08, 1.08):
+                surf.fill((240, 240, 236), (int(cx + e * wide - 3 * q), y, max(1, int(6 * q)), 2))
+            if far < 0.65:
+                surf.fill((240, 240, 236), (int(cx - 3 * q), y, max(1, int(6 * q)), 2))
+        for i in range(12, -1, -1):  # les poteaux d'eclairage et les panneaux
+            z = 1 + i * 3 - (t * self.SPEED) % 3
+            if z < 1.05:
+                continue
+            q = 1 / z
+            n = int(t * self.SPEED // 3) + i
+            for side in (-1, 1):
+                x, y = self.put(side * 1.62, z)
+                if -80 < x < W + 80:
+                    h = 118 * q
+                    pygame.draw.line(surf, (112, 116, 126), (x, y), (x, y - h), max(1, int(4 * q)))
+                    pygame.draw.line(surf, (112, 116, 126), (x, y - h), (x - side * 44 * q, y - h - 5 * q), max(1, int(3 * q)))
+            if n % 14 == 7:
+                x, y = self.put(1.95, z)
+                w, h = 150 * q, 60 * q
+                if w > 6:
+                    pygame.draw.rect(surf, (96, 100, 110), (x - w * 0.3, y - h * 1.3, max(1, 4 * q), h * 1.3))
+                    pygame.draw.rect(surf, (240, 244, 250), (x - w / 2, y - h * 2.2, w, h))
+                    pygame.draw.rect(surf, (24, 78, 160), (x - w / 2 + 1, y - h * 2.2 + 1, w - 2, h - 2))
+                    if w > 34:
+                        sign = pygame.Surface((108, 42), pygame.SRCALPHA)
+                        pygame.draw.rect(sign, (30, 130, 70), (4, 3, 26, 12))
+                        sign.blit(g.font_s.render("E42", False, (255, 255, 255)), (8, 4))
+                        for r, tx in enumerate(("Lacs de l'Eau d'Heure", "%d km" % self.km())):
+                            sign.blit(g.font_s.render(tx, False, (255, 255, 255)), (4, 17 + r * 12))
+                        surf.blit(pygame.transform.scale(sign, (int(w * 0.94), int(h * 0.88))), (int(x - w * 0.47), int(y - h * 2.12)))
+        for o in sorted(self.things, key=lambda q: -(q["at"] - t) * q["v"]):
+            z = 1.12 + (o["at"] - t) * o["v"]
+            if o["by"] or not 0.8 < z < 30:
+                continue
+            x, y = self.put(o["lane"] - 0.5, z)
+            q = 1 / z
+            if o["hole"]:
+                w, h = 100 * q, max(2, 24 * q)
+                pygame.draw.ellipse(surf, (120, 116, 112), (x - w / 2 - 2 * q, y - h / 2 - 2 * q, w + 4 * q, h + 4 * q))
+                pygame.draw.ellipse(surf, (22, 20, 24), (x - w / 2, y - h / 2, w, h))
+                c = 22 * q
+                for e in (x - w * 0.62, x + w * 0.62):  # deux cones orange pour prevenir
+                    pygame.draw.polygon(surf, (246, 120, 40), [(e - c / 2, y), (e + c / 2, y), (e, y - c * 1.8)])
+                    pygame.draw.line(surf, (250, 250, 250), (e - c / 4, y - c * 0.8), (e + c / 4, y - c * 0.8), max(1, int(c / 5)))
+            else:
+                w, h = max(3, int(112 * q)), max(3, int(100 * q))
+                pic = pygame.transform.scale(self.cars[o["pic"]], (w, h))
+                pygame.draw.ellipse(surf, (52, 52, 58), (x - w * 0.5, y - 5 * q, w, 10 * q))
+                surf.blit(pic, (int(x - w / 2), int(y - h * 0.96)))
+
+    def draw_cabin(self, surf):
+        g, t = self.g, self.t
+        k = (18, 18, 24)
+        pygame.draw.polygon(surf, k, [(0, 0), (30, 0), (0, 96)])
+        pygame.draw.polygon(surf, k, [(W, 0), (W - 30, 0), (W, 96)])
+        pygame.draw.polygon(surf, k, [(0, 170), (70, 160), (314, 160), (W, 170), (W, H), (0, H)])
+        pygame.draw.polygon(surf, (52, 48, 60), [(0, 173), (70, 163), (314, 163), (W, 173), (W, H), (0, H)])
+        pygame.draw.polygon(surf, (78, 72, 88), [(0, 173), (70, 163), (314, 163), (W, 173), (W, 176), (314, 166), (70, 166), (0, 176)])
+        pygame.draw.rect(surf, k, (250, 176, 88, 34), border_radius=4)  # l'autoradio
+        pygame.draw.rect(surf, (30, 60, 50), (256, 181, 76, 12))
+        g.text(surf, "%d km" % self.km(), g.font_s, 294, 187, (130, 250, 170), center=True)
+        for q in range(4):
+            pygame.draw.circle(surf, (120, 118, 134), (264 + q * 20, 202), 4)
+        surf.fill(k, (170, 176, 58, 34))
+        g.text(surf, "160", g.font_big, 199, 187, (255, 110, 80), center=True)
+        g.text(surf, "BLOQUÉ", g.font_s, 199, 203, (255, 200, 90) if (t // 20) % 2 else (120, 90, 50), center=True)
+        cx, cy, a = 98, 206, math.radians(self.wheel)
+        pygame.draw.circle(surf, k, (cx, cy), 46, 10)
+        pygame.draw.circle(surf, (96, 66, 50), (cx, cy), 44, 6)
+        for q in (0, math.pi * 0.5, math.pi):
+            pygame.draw.line(surf, k, (cx, cy), (cx + math.cos(a + q) * 40, cy + math.sin(a + q) * 40), 7)
+        pygame.draw.circle(surf, k, (cx, cy), 12)
+        for q in (-2.65, -0.5):  # les mains du heros
+            hx, hy = cx + math.cos(a + q) * 42, cy + math.sin(a + q) * 42
+            side = -1 if q < -1.5 else 1
+            pygame.draw.line(surf, k, (hx, hy), (cx + side * 62, 218), 17)
+            pygame.draw.line(surf, SKIN, (hx, hy), (cx + side * 62, 218), 13)
+            pygame.draw.circle(surf, k, (int(hx), int(hy)), 10)
+            pygame.draw.circle(surf, SKIN, (int(hx), int(hy)), 8)
+        pygame.draw.rect(surf, k, (146, 19, 92, 27), border_radius=6)  # le retroviseur : on y voit le heros
+        surf.fill((150, 190, 214), (150, 23, 84, 19))
+        surf.fill(SKIN, (172, 26, 34, 16))
+        surf.fill((36, 70, 170), (170, 23, 38, 6))
+        surf.fill(HAIR, (164, 28, 8, 14))
+        surf.fill(HAIR, (206, 28, 8, 14))
+        blink = t % 170 < 6
+        for x in (180, 193):
+            surf.fill((255, 255, 255) if not blink else SKIN, (x, 32, 6, 4))
+            surf.fill(k, (x + 2 + int(clamp(self.wheel / 20, -1, 1)), 33, 2, 1 if blink else 3))
+        pygame.draw.line(surf, k, (192, 0), (192, 20), 4)
+        fx = 192 + int(math.sin(t * 0.09) * 4 + self.wheel * 0.1)  # le petit velo qui pend
+        pygame.draw.line(surf, (230, 230, 230), (192, 46), (fx, 57))
+        for q in (-5, 5):
+            pygame.draw.circle(surf, (250, 210, 60), (fx + q, 63), 4, 1)
+        pygame.draw.line(surf, (250, 210, 60), (fx - 5, 63), (fx + 4, 58))
+
+    def draw_jeu(self, surf):
+        g = self.g
+        self.draw_world(surf)
+        if self.shake:
+            surf.blit(surf.copy(), (random.randint(-3, 3), random.randint(-3, 3)))
+        self.draw_cabin(surf)
+        surf.fill((18, 16, 24), (0, 0, W, 18))
+        self.draw_hud(surf)
+        g.text(surf, "LES LACS", g.font_s, 170, 6, (255, 226, 90))
+        surf.fill((58, 56, 70), (232, 6, 140, 7))
+        surf.fill((120, 210, 250), (232, 6, int(140 * min(1.0, self.pt / float(self.LONG) if self.phase == "jeu" else 1)), 7))
+
+    def draw_fin(self, surf):
+        g, t = self.g, self.t
+        shade_sky(surf, (92, 166, 226), (206, 232, 244), 100)
+        for i in range(6):
+            pygame.draw.ellipse(surf, (92, 140, 84), (i * 80 - 50, 74 + i * 7 % 12, 150, 60))
+        surf.fill((62, 138, 186), (0, 104, W, 50))
+        for i in range(20):
+            surf.fill((130, 194, 222), (int((i * 47 + t * 0.2) % W), 110 + i * 11 % 40, 14, 1))
+        surf.fill((228, 206, 150), (0, 150, W, 70))
+        pic = pygame.transform.scale(self.cars[0], (110, 99))
+        surf.blit(pic, (228, 104))
+        draw_fighter(surf, "hero", 150, 196, 1, "win", 0, t, g.art)
+        self.panel(surf, 26, [(g.font_big, "Les lacs de l'Eau d'Heure !", (255, 226, 90)), (g.font_m, "La voiture fume, mais on y est.", (255, 255, 255))])
+        self.hint(surf, 206)
+
+    def bot_jeu(self, inp):
+        nxt = next((o for o in self.things if not o["by"] and o["at"] > self.pt - 6), None)
+        if nxt and nxt["at"] - self.pt < 45 and nxt["lane"] == self.lane:
+            inp.left_pressed, inp.right_pressed = self.lane == 1, self.lane == 0
+
+
+# ================================================================== NIVEAU 32 : LE TELESKI
+WAKE_FIGS = [("180", "spin", 180), ("Ollie", "grab", 0), ("Indy grab", "grab", 20), ("Tantrum", "flip", -360), ("Raley", "raley", 0), ("360", "spin", 360),
+             ("Backroll", "flip", -360), ("Front flip", "flip", 360), ("Method", "grab", -25), ("S-Bend", "raley", 360), ("540", "spin", 540), ("Hoochie Glide", "raley", 20),
+             ("Krypt", "raley", 180), ("Double backroll", "flip", -720)]
+WAKE_RAILS = ["Boardslide", "Nosepress", "50-50"]
+WAKE_RAMPS = {  # le profil de chaque tremplin : (distance, hauteur) ; l'elan ; la couleur
+    "kicker": ([(0, 0), (54, 24)], 4.5, (226, 70, 60)),
+    "grand": ([(0, 0), (40, 10), (74, 30), (92, 48)], 5.2, (240, 170, 50)),
+    "table": ([(0, 0), (40, 24), (110, 24), (130, 32)], 4.6, (70, 140, 210)),
+    "marches": ([(0, 0), (30, 16), (58, 16), (88, 34), (112, 34)], 4.5, (150, 90, 190)),
+    "rail": ([(0, 0), (22, 18), (170, 18)], 4.2, (90, 176, 110)),
+    "bosse": ([(0, 0), (30, 18), (62, 26), (94, 18), (126, 36)], 4.7, (230, 110, 170)),
+}
+ARROWS = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
+
+
+def draw_arrow(surf, way, x, y, col, r=8):
+    """Une touche flechee."""
+    dx, dy = ARROWS[way]
+    pygame.draw.rect(surf, (20, 22, 34), (x - r - 2, y - r - 2, r * 2 + 4, r * 2 + 4), border_radius=4)
+    pygame.draw.rect(surf, col, (x - r, y - r, r * 2, r * 2), border_radius=3)
+    pygame.draw.polygon(surf, (20, 22, 34), [(x + dx * 6, y + dy * 6), (x - dx * 3 + dy * 6, y - dy * 3 + dx * 6), (x - dx * 3 - dy * 6, y - dy * 3 - dx * 6)])
+
+
+class WakeStage(TaleStage):
+    name = "Niveau 32 - Le téléski nautique"
+    tips = ["Le câble te tire sur le lac de l'Eau d'Heure : place au wakeboard !",
+            "ESPACE au bout du tremplin : sauter plus haut.",
+            "En l'air, tape les flèches demandées pour faire la figure.",
+            "Une erreur et c'est la gamelle. Vise la coupe !"]
+    fail = "Pas de coupe..."
+    TALKS = {"intro": [("moniteur", ["Tiens bien la poignée, Mulet !", "Fais-nous de belles figures."]), ("hero", ["Le bmx, le wakeboard...", "c'est la même chose, mais mouillé !"])]}
+    SPOTS = {"moniteur": (286, 92), "hero": (152, 92)}
+    WATER, AT, GOAL, COUNT, V = 168, 112, 2600, 14, 2.5
+
+    def __init__(self, game):
+        super().__init__(game)
+        self.dist, self.mode, self.y, self.vy, self.fall = 0.0, "eau", 0.0, 0.0, 0
+        self.score, self.combo, self.done, self.clean = 0, 0, 0, 0
+        self.keys, self.typed, self.fig, self.turn, self.air = [], 0, None, 0.0, 0
+        self.power, self.won = False, 0
+        order = []
+        while len(order) < self.COUNT:  # tous les tremplins passent avant de revenir
+            bag = list(WAKE_RAMPS)
+            self.rnd.shuffle(bag)
+            if order and bag[0] == order[-1]:
+                bag.append(bag.pop(0))
+            order += bag
+        self.ramps, x = [], 420.0
+        figs = WAKE_FIGS[:]
+        self.rnd.shuffle(figs)
+        figs.sort(key=lambda f: abs(f[2]) > 360)
+        for i in range(self.COUNT):
+            kind = order[i]
+            fig = (self.rnd.choice(WAKE_RAILS), "rail", 0) if kind == "rail" else figs[i % len(figs)]
+            keys = []
+            for _ in range(2 + (i >= 3) + (i >= 9)):
+                keys.append(self.rnd.choice([w for w in ARROWS if not keys or w != keys[-1]]))
+            self.ramps.append({"x": x, "kind": kind, "fig": fig, "keys": keys, "used": False})
+            x += WAKE_RAMPS[kind][0][-1][0] + self.rnd.randint(330, 400)
+        self.end = x
+
+    def ramp_h(self, r, u):
+        pts = WAKE_RAMPS[r["kind"]][0]
+        for (a, ha), (b, hb) in zip(pts, pts[1:]):
+            if a <= u <= b:
+                return ha + (hb - ha) * (u - a) / float(b - a)
+        return None
+
+    def do_intro(self, inp):
+        if self.chat(inp):
+            self.go("glisse")
+
+    def crash(self):
+        self.mode, self.fall, self.combo, self.y = "chute", 80, 0, 0.0
+        self.g.audio.play("splash")
+        self.spray(self.AT, self.WATER, (220, 240, 250), 34, 4)
+        self.pop("Gamelle !", self.AT, 104, (255, 140, 120), 80)
+
+    def do_glisse(self, inp):
+        g = self.g
+        if self.mode != "chute":
+            self.dist += self.V
+        me = self.dist
+        r = next((q for q in self.ramps if not q["used"] and me >= q["x"]), None)
+        if self.mode == "eau":
+            self.y = 0.0
+            if r:
+                self.mode, self.now, self.power = "rampe", r, False
+                g.audio.play("block")
+        if self.mode == "rampe":
+            u = me - self.now["x"]
+            long = WAKE_RAMPS[self.now["kind"]][0][-1][0]
+            if inp.space_pressed and not self.power and u > long - 46:
+                self.power = True
+                g.audio.play("jump")
+                self.pop("Bien poussé !", self.AT, 150, (150, 240, 255))
+            h = self.ramp_h(self.now, u)
+            if h is None:  # le bout du tremplin : on decolle
+                self.now["used"] = True
+                self.mode, self.air, self.typed = "air", 0, 0
+                self.fig, self.keys = self.now["fig"], self.now["keys"]
+                self.vy = WAKE_RAMPS[self.now["kind"]][1] * (1.14 if self.power else 1.0)
+            else:
+                self.y = h
+        elif self.mode == "air":
+            self.air += 1
+            self.vy -= 0.082
+            self.y += self.vy
+            pressed = [w for w in ARROWS if getattr(inp, w + "_pressed")]
+            if pressed and self.typed < len(self.keys):
+                if self.keys[self.typed] in pressed:
+                    self.typed += 1
+                    g.audio.play("key")
+                    if self.typed == len(self.keys):
+                        self.combo += 1
+                        n = 100 * len(self.keys) + (50 if self.power else 0) + 25 * min(4, self.combo - 1)
+                        self.score += n
+                        self.clean += 1
+                        g.audio.play("power")
+                        self.pop("%s ! +%d" % (self.fig[0], n), 250, 122, (255, 226, 90), 90)
+                        if self.clean % 3 == 0:
+                            g.add_beer(1)
+                else:
+                    g.audio.play("wrong")
+                    self.typed = 99
+            goal = 1.0 if self.typed == len(self.keys) else 0.0 if self.typed != 99 else 0.35
+            self.turn += (goal - self.turn) * 0.07
+            if self.y <= 0:
+                self.done += 1
+                good = self.typed == len(self.keys)
+                self.y, self.turn = 0.0, 0.0
+                if good:
+                    self.mode = "eau"
+                    g.audio.play("splash")
+                    self.spray(self.AT, self.WATER, (220, 240, 250), 16, 3)
+                else:
+                    self.crash()
+        elif self.mode == "chute":
+            self.fall -= 1
+            if self.fall <= 0:
+                self.mode = "eau"
+        if self.dist > self.end:
+            if self.score >= self.GOAL:
+                self.go("fin")
+                g.add_beer(10)
+                g.audio.play("clear")
+            else:
+                self.lose()
+
+    def do_fin(self, inp):
+        if self.pt % 34 == 1:
+            self.spray(self.rnd.randrange(40, 344), self.rnd.randrange(30, 70), self.rnd.choice(((255, 214, 70), (250, 90, 80), (120, 200, 255))), 30, 3.2)
+        return "clear" if inp.start_pressed and self.pt > 80 else None
+
+    def why(self):
+        return "%d points sur %d : allez, encore un tour !" % (self.score, self.GOAL)
+
+    def draw_lake(self, surf):
+        t, s = self.t, self.dist
+        shade_sky(surf, (86, 168, 230), (208, 234, 246), 112)
+        pygame.draw.circle(surf, (255, 240, 170), (62, 44), 13)
+        for i in range(5):
+            x = int((i * 104 - s * 0.05) % (W + 90)) - 45
+            for q in range(3):
+                pygame.draw.circle(surf, (250, 252, 255), (x + q * 12, 40 + i * 19 % 28 - (q == 1) * 5), 9)
+        for i in range(8):
+            pygame.draw.ellipse(surf, (98, 146, 96), (int((i * 83 - s * 0.14) % (W + 170)) - 160, 86 + i * 5 % 12, 160, 60))
+        for i in range(12):
+            x = int((i * 46 - s * 0.3) % (W + 60)) - 30
+            pygame.draw.circle(surf, (58, 104, 62), (x, 116), 10 + i * 3 % 6)
+        surf.fill((226, 206, 152), (0, 120, W, 6))
+        for i in range(14):  # les gens sur la plage
+            x = int((i * 53 - s * 0.45) % (W + 60)) - 30
+            c = ((214, 60, 60), (250, 206, 70), (240, 240, 240), (30, 30, 34))[i % 4]
+            up = (t // 10 + i) % 4 == 0
+            surf.fill(c, (x, 113 - up, 5, 7))
+            surf.fill(SKIN, (x + 1, 109 - up, 3, 4))
+            if i % 5 == 0:
+                pygame.draw.polygon(surf, c, [(x + 10, 108), (x + 20, 100), (x + 30, 108)])
+                surf.fill((240, 240, 240), (x + 20, 104, 1, 17))
+        surf.fill((46, 122, 172), (0, 126, W, H))
+        for i in range(44):
+            y = 130 + i * 37 % 84
+            v = 0.4 + (y - 126) / 70.0
+            surf.fill((96, 170, 208) if i % 3 else (150, 206, 230), (int((i * 61 - s * v) % (W + 30)) - 24, y, 8 + i % 4 * 5, 1))
+
+    def draw_cable(self, surf, hx, hy):
+        k = (40, 44, 54)
+        for i in range(4):  # les pylones
+            x = int((i * 190 - self.dist * 0.7) % 760) - 120
+            pygame.draw.line(surf, k, (x - 10, 128), (x, 22), 3)
+            pygame.draw.line(surf, k, (x + 10, 128), (x, 22), 3)
+            for q in range(3):
+                pygame.draw.line(surf, k, (x - 8 + q * 3, 106 - q * 28), (x + 8 - q * 3, 106 - q * 28), 1)
+        pygame.draw.line(surf, k, (0, 25), (W, 25), 2)
+        pygame.draw.rect(surf, (214, 60, 54), (258, 22, 16, 7))
+        pygame.draw.line(surf, (236, 236, 230), (266, 29), (hx, hy), 1)
+
+    def rider(self):
+        """Le heros sur sa planche, sur une image a part que l'on peut faire tourner. Renvoie l'image et la poignee."""
+        s = pygame.Surface((110, 110), pygame.SRCALPHA)
+        k = (22, 20, 26)
+        cx, cy = 55, 55
+        style = self.fig[1] if self.mode == "air" and self.fig and self.typed != 99 else None
+        low = 6 if self.mode == "rampe" else int(math.sin(self.t * 0.2) * 1.5)
+        raley = style == "raley" and self.turn > 0.15
+        grab = style == "grab" and self.turn > 0.15
+        fx, fy = (cx - 30, cy + 2) if raley else (cx, cy + (14 if grab else 27))
+        board = [(fx - 24, fy + 1), (fx - 18, fy + 5), (fx + 18, fy + 5), (fx + 25, fy)]
+        pygame.draw.lines(s, k, False, board, 7)
+        pygame.draw.lines(s, (250, 210, 60), False, board, 4)
+        pygame.draw.line(s, (214, 50, 50), (fx - 6, fy + 5), (fx + 6, fy + 5), 3)
+        hips = (cx - 6, cy + 4 + low // 2)
+        for q in (-9, 9):
+            knee = ((hips[0] + fx + q) / 2 + (0 if raley else 5), (hips[1] + fy) / 2 - (3 if grab else 0))
+            pygame.draw.lines(s, k, False, [hips, knee, (fx + q, fy)], 8)
+            pygame.draw.lines(s, (40, 60, 130), False, [hips, knee], 6)
+            pygame.draw.lines(s, SKIN, False, [knee, (fx + q, fy)], 5)
+        neck = (cx + (12 if raley else 1), cy - 13 + low)
+        pygame.draw.line(s, k, hips, neck, 16)
+        pygame.draw.line(s, (214, 60, 54), hips, neck, 13)
+        mid = ((hips[0] + neck[0]) // 2, (hips[1] + neck[1]) // 2)
+        pygame.draw.line(s, (250, 230, 120), (mid[0] - 5, mid[1]), (mid[0] + 5, mid[1]), 2)
+        head = (neck[0] + 4, neck[1] - 9)
+        for q in range(4):
+            pygame.draw.line(s, HAIR if q % 2 else HAIR_DK, (head[0] - 5, head[1] - 2 + q * 3), (head[0] - 17 - q, head[1] + 1 + q * 3 + int(math.sin(self.t * 0.4 + q) * 2)), 3)
+        pygame.draw.circle(s, k, head, 9)
+        pygame.draw.circle(s, SKIN, head, 8)
+        pygame.draw.rect(s, k, (head[0] - 9, head[1] - 10, 18, 8), border_radius=4)  # le casque
+        pygame.draw.rect(s, (36, 70, 170), (head[0] - 8, head[1] - 9, 16, 6), border_radius=3)
+        s.fill(k, (head[0] + 3, head[1] - 1, 2, 2))
+        s.fill(HAIR_DK, (head[0], head[1] + 3, 8, 3))
+        hand = (cx + 25, neck[1] + (-2 if raley else 8))
+        pygame.draw.line(s, k, (neck[0], neck[1] + 4), hand, 7)
+        pygame.draw.line(s, SKIN, (neck[0], neck[1] + 4), hand, 5)
+        pygame.draw.line(s, k, (hand[0], hand[1] - 5), (hand[0], hand[1] + 5), 3)
+        if grab:
+            pygame.draw.line(s, SKIN, (neck[0] - 2, neck[1] + 5), (fx - 3, fy + 2), 5)
+        return s, (hand[0] - cx, hand[1] - cy), style
+
+    def draw_glisse(self, surf):
+        g, t = self.g, self.t
+        self.draw_lake(surf)
+        base = self.WATER
+        for r in self.ramps:
+            x0 = int(r["x"] - self.dist) + self.AT
+            pts, _v, col = WAKE_RAMPS[r["kind"]]
+            if x0 > W + 20 or x0 + pts[-1][0] < -30:
+                continue
+            line = [(x0 + a, base + 6 - h) for a, h in pts]
+            end = line[-1]
+            if r["kind"] == "rail":
+                for q in range(24, 171, 48):
+                    pygame.draw.line(surf, (30, 34, 44), (x0 + q, base + 8), (x0 + q, base - 12), 4)
+                pygame.draw.lines(surf, (24, 26, 34), False, line, 9)
+                pygame.draw.lines(surf, col, False, line, 6)
+                continue
+            pygame.draw.polygon(surf, (24, 26, 34), [(x0 - 3, base + 9)] + [(a, b - 2) for a, b in line] + [(end[0] + 3, base + 9)])
+            pygame.draw.polygon(surf, col, line + [(end[0], base + 7)])
+            for q in range(12, pts[-1][0], 16):
+                h = self.ramp_h(r, q) or 0
+                pygame.draw.line(surf, [v * 3 // 4 for v in col], (x0 + q, base + 7), (x0 + q, base + 7 - h), 2)
+            pygame.draw.lines(surf, (250, 250, 250), False, line, 2)
+        y = base - 26 - (self.y if self.y < 36 else 36 + (self.y - 36) * 0.26)  # de tres haut, la camera suit un peu
+        if self.mode == "chute":
+            for q in range(3):
+                pygame.draw.ellipse(surf, (206, 232, 244), (self.AT - 14 - q * 9, base - q * 2, 28 + q * 18, 8 + q * 4), 1)
+            pygame.draw.circle(surf, (22, 20, 26), (self.AT, base - 4), 9)
+            pygame.draw.circle(surf, SKIN, (self.AT, base - 4), 8)
+            pygame.draw.rect(surf, (36, 70, 170), (self.AT - 8, base - 13, 16, 6), border_radius=3)
+            surf.fill((46, 122, 172), (self.AT - 12, base + 1, 24, 6))
+            pygame.draw.line(surf, (250, 210, 60), (self.AT + 16, base - 1), (self.AT + 46, base + 2 + int(math.sin(t * 0.1) * 2)), 4)
+            self.draw_cable(surf, self.AT + 40, base - 20)
+        else:
+            pic, hand, style = self.rider()
+            a, wide = 0.0, 1.0
+            if style == "flip":
+                a = -self.fig[2] * self.turn
+            elif style in ("grab", "raley"):
+                a = self.fig[2] * self.turn
+            elif self.mode == "rampe":
+                a = 16
+            elif self.typed == 99:
+                a = -70 * self.turn
+            if style == "spin":
+                k = wide = math.cos(math.radians(self.fig[2] * self.turn))
+                pic = pygame.transform.scale(pic if k >= 0 else pygame.transform.flip(pic, True, False), (max(24, int(110 * abs(k))), 110))
+            if a:
+                pic = pygame.transform.rotate(pic, a)
+            b = math.radians(-a)
+            hx, hy = hand[0] * math.cos(b) - hand[1] * math.sin(b), hand[0] * math.sin(b) + hand[1] * math.cos(b)
+            self.draw_cable(surf, self.AT + hx * wide, y + hy)
+            if self.mode == "eau":  # le sillage
+                for q in range(12):
+                    r = 2 + (q * 7 + t) % 5
+                    pygame.draw.circle(surf, (224, 242, 250), (self.AT - 18 - q * 9, base + 5 - q % 3 * 2), max(1, r - q // 4))
+            elif self.mode == "air":
+                pygame.draw.ellipse(surf, (34, 98, 144), (self.AT - 18, base + 4, 36, 6))
+            surf.blit(pic, pic.get_rect(center=(self.AT, int(y))))
+        surf.fill((14, 24, 40), (0, 0, W, 18))
+        self.draw_hud(surf, hearts=False)
+        g.text(surf, "%d / %d points" % (self.score, self.GOAL), g.font_m, 90, 4, (150, 240, 150) if self.score >= self.GOAL else (255, 255, 255))
+        g.text(surf, "Tremplin %d / %d" % (min(self.COUNT, self.done + 1), self.COUNT), g.font_s, 284, 6, (190, 220, 250))
+        nxt = next((q for q in self.ramps if not q["used"]), None)
+        fig, keys, n = (self.fig, self.keys, self.typed) if self.mode == "air" else (nxt["fig"], nxt["keys"], 0) if nxt and nxt["x"] - self.dist < 230 else (None, [], 0)
+        if fig and self.phase == "glisse" and self.mode != "chute":
+            w = max(len(keys) * 24, g.font_big.size(fig[0])[0]) + 20
+            box = pygame.Surface((w, 46), pygame.SRCALPHA)
+            box.fill((14, 24, 40, 200))
+            surf.blit(box, (250 - w // 2, 34))
+            g.text(surf, fig[0], g.font_big, 250, 45, (255, 226, 90), center=True)
+            for i, way in enumerate(keys):
+                x = 250 + int((i - (len(keys) - 1) / 2.0) * 24)
+                live = self.mode == "air"
+                draw_arrow(surf, way, x, 67, (110, 226, 120) if i < n and n != 99 else (240, 100, 90) if n == 99 else (255, 236, 130) if live and i == n else (190, 196, 210) if live else (130, 136, 152))
+            if self.mode == "rampe" and not self.power:
+                g.text(surf, "ESPACE !", g.font_m, self.AT + 10, 92, (150, 240, 255), center=True)
+
+    def draw_intro(self, surf):
+        g, t = self.g, self.t
+        self.draw_lake(surf)
+        self.draw_cable(surf, 330, 120)
+        k = (40, 30, 26)
+        surf.fill(k, (96, 172, W, 14))
+        surf.fill((176, 128, 82), (96, 173, W, 11))
+        for x in range(100, W, 14):
+            surf.fill((140, 98, 62), (x, 173, 1, 11))
+        for x in (120, 210, 300, 370):
+            surf.fill(k, (x, 185, 6, 31))
+        draw_fighter(surf, "hero", 152, 173, 1, "calm", 0, t, g.art)
+        big = pygame.Surface((60, 60), pygame.SRCALPHA)
+        draw_person(big, 30, 56, t, (240, 150, 40), (220, 190, 110), arms="left")
+        surf.blit(pygame.transform.scale(big, (84, 84)), (286 - 42, 173 - 78))
+        pygame.draw.rect(surf, (250, 210, 60), (196, 122, 10, 50), border_radius=5)
+        surf.fill((214, 50, 50), (196, 142, 10, 6))
+        self.draw_talk(surf, 202)
+
+    def draw_fin(self, surf):
+        g, t = self.g, self.t
+        self.draw_lake(surf)
+        surf.fill((228, 206, 150), (0, 164, W, 60))
+        k = (40, 30, 20)
+        pygame.draw.rect(surf, (240, 240, 236), (150, 176, 84, 24))
+        pygame.draw.rect(surf, k, (150, 176, 84, 24), 1)
+        g.text(surf, "1", g.font_big, 192, 189, (206, 50, 50), center=True)
+        draw_front_hero(surf, 192, 177, t, 0.8, mic=False)
+        cx, cy = 226, 120 + int(math.sin(t * 0.1) * 2)  # la coupe
+        pygame.draw.circle(surf, k, (cx - 13, cy), 8, 4)
+        pygame.draw.circle(surf, k, (cx + 13, cy), 8, 4)
+        pygame.draw.circle(surf, (230, 170, 40), (cx - 13, cy), 7, 2)
+        pygame.draw.circle(surf, (230, 170, 40), (cx + 13, cy), 7, 2)
+        pygame.draw.polygon(surf, k, [(cx - 15, cy - 13), (cx + 15, cy - 13), (cx + 9, cy + 9), (cx + 3, cy + 13), (cx + 3, cy + 20), (cx + 10, cy + 27), (cx - 10, cy + 27), (cx - 3, cy + 20), (cx - 3, cy + 13), (cx - 9, cy + 9)])
+        pygame.draw.polygon(surf, (255, 206, 60), [(cx - 13, cy - 11), (cx + 13, cy - 11), (cx + 7, cy + 8), (cx + 1, cy + 12), (cx + 1, cy + 21), (cx + 7, cy + 25), (cx - 7, cy + 25), (cx - 1, cy + 21), (cx - 1, cy + 12), (cx - 7, cy + 8)])
+        surf.fill((255, 242, 170), (cx - 9, cy - 9, 3, 13))
+        for i in range(8):
+            surf.blit(g.art.beer, (92 + i % 4 * 13 - (i // 4) * 0, 186 - i // 4 * 14))
+        for i in range(4):
+            draw_cheerer(surf, (30, 68, 306, 350)[i], 204, t, i)
+        self.panel(surf, 24, [(g.font_big, "La coupe est pour toi !", (255, 226, 90)), (g.font_m, "%d points, %d figures sur %d" % (self.score, self.clean, self.COUNT), (255, 255, 255))], stars=1 + (self.score >= 3800) + (self.score >= 5000))
+        self.hint(surf, 208)
+
+    def bot_glisse(self, inp):
+        if self.mode == "air" and self.typed < len(self.keys) and self.air % 14 == 13:
+            setattr(inp, self.keys[self.typed] + "_pressed", True)
+        elif self.mode == "rampe":
+            inp.space_pressed = self.dist - self.now["x"] > WAKE_RAMPS[self.now["kind"]][0][-1][0] - 20
+
+
 NEW_STAGES = {"bar": BarStage, "path": PathStage, "arcade": ArcadeStage, "quiz": QuizStage, "fish": FishStage, "road2": MarketRoadStage, "market": MarketStage, "house": HouseStage,
-              "party": PartyStage, "police": PoliceStage, "ride": FootRideStage, "futsal": FutsalStage, "deco": DecoStage, "anthem": AnthemStage, "cans": CansStage, "palace": PalaceStage, "concert": ConcertStage, "sewer": SewerStage, "trash": TrashStage}
+              "party": PartyStage, "police": PoliceStage, "ride": FootRideStage, "futsal": FutsalStage, "deco": DecoStage, "anthem": AnthemStage, "cans": CansStage, "palace": PalaceStage, "concert": ConcertStage, "sewer": SewerStage, "trash": TrashStage,
+              "snow": SnowStage, "slide": SlideStage, "central": CentralStage, "coal": CoalStage, "aulne": AulneStage, "golf": GolfStage, "e42": RoadStage, "wake": WakeStage}
 
 
 # ================================================================== ENTREES
@@ -15304,21 +17674,24 @@ class Input:
         self.up_pressed = self.down_pressed = False
         self.bike_pressed = False  # C : le coup de velo de la bagarre
         self.up = self.down = False  # touches maintenues (le volant)
+        self.space = False  # ESPACE maintenu
         self.digit = 0
         self.typed = []
         self.text = []  # saisie libre (niveau 17)
         self.mouse = None  # le pointeur, en pixels du jeu
 
 
-LEVEL_KINDS = ["plat", "lanes", "race", "plat", "plat", "fries", "binche", "derby", "drive",
-               "bar", "path", "arcade", "quiz", "fish", "road2", "market", "house",
-               "party", "police", "ride", "futsal", "deco", "anthem", "cans", "palace", "concert", "sewer", "trash"]
+LEVEL_KINDS = ["plat", "lanes", "race", "plat", "plat", "fries", "snow", "binche", "derby", "drive",
+               "slide", "bar", "path", "arcade", "quiz", "fish", "road2", "market", "house",
+               "party", "police", "ride", "futsal", "deco", "anthem", "cans", "palace", "concert", "sewer", "trash",
+               "central", "coal", "aulne", "golf", "e42", "wake"]
 LEVEL_MENU = ["1. Ville-Basse", "2. Le Stade", "3. Les Terrils", "4. Bois du Cazier",
-              "5. En route chez Robert", "5 bis. La friterie", "6. Carnaval de Binche", "7. La foire", "8. La route du café",
+              "5. En route chez Robert", "5 bis. La friterie", "5 ter. Pipi dans la neige", "6. Carnaval de Binche", "7. La foire", "8. La route du café", "8 bis. Les bières au comptoir",
               "9. Le bar", "10. Le bon chemin", "11. Bd Tirou Arcade", "11 bis. Le coin à poissons", "12. La pêche", "13. En route pour le marché",
               "14. Le marché", "15. La maison", "16. La crémaillère", "17. Au poste", "18. La descente",
               "19. Mini-foot en salle", "20. On décore la ville", "21. La Brabançonne",
-              "22. Les canettes", "23. Le palais du roi", "24. Le concert du château", "25. Les égouts", "26. La décharge"]
+              "22. Les canettes", "23. Le palais du roi", "24. Le concert du château", "25. Les égouts", "26. La décharge",
+              "27. La centrale électrique", "28. Le charbon du Cazier", "29. L'abbaye d'Aulne", "30. Le mini-golf", "31. L'autoroute E42", "32. Le téléski nautique"]
 MENU_ROWS = 14
 
 
@@ -15389,7 +17762,7 @@ class Game:
         self.kind = "plat"
         self.menu_i = 0
         self.menu, self.mode_i = "mode", 0  # l'accueil : "mode", "pass" (mot de passe) ou "levels"
-        self.admin, self.typed, self.wrong = False, "", 0
+        self.admin, self.typed, self.wrong, self.vip = False, "", 0, 0
         self.leave = 0
         self.theme = "ville"
         self.finish = "stadium"
@@ -15748,8 +18121,15 @@ class Game:
 
     def update_title(self, inp):
         """L'accueil : la campagne depuis le niveau 1, ou le choix du niveau derriere un mot de passe."""
+        self.vip = max(0, self.vip - 1)
         if self.menu == "levels":
-            step = (MENU_ROWS if inp.right_pressed else 0) - (MENU_ROWS if inp.left_pressed else 0)
+            step = 0
+            if inp.right_pressed:  # colonne suivante ; sur la derniere, plus courte, on s'arrete au dernier niveau
+                step, last = MENU_ROWS, len(LEVEL_KINDS) - 1
+                if self.menu_i + step > last and self.menu_i // MENU_ROWS < last // MENU_ROWS:
+                    step = last - self.menu_i
+            elif inp.left_pressed:
+                step = -MENU_ROWS
             step += int(inp.down_pressed) - int(inp.up_pressed)
             if step:
                 self.menu_i = (self.menu_i + step) % len(LEVEL_KINDS)
@@ -15766,8 +18146,8 @@ class Game:
             self.wrong = max(0, self.wrong - 1)
             if inp.start_pressed:
                 if self.typed.lower() == self.PASSWORD:
-                    self.admin, self.menu = True, "levels"
-                    self.audio.play("power")
+                    self.admin, self.menu, self.vip = True, "levels", 260
+                    self.audio.speak("vip")
                 else:
                     self.typed, self.wrong = "", 100
                     self.audio.play("wrong")
@@ -16086,8 +18466,8 @@ class Game:
                 self.text(s, "Les pigeons ont gagné cette fois...", self.font_m, W // 2, 108, (230, 230, 230), center=True)
             else:
                 self.text(s, "CHAMPION !", self.font_b, W // 2, 48, (255, 220, 80), center=True)
-                self.text(s, "Des terrils aux égouts de Charleroi,", self.font_m, W // 2, 84, (240, 240, 240), center=True)
-                self.text(s, "te voilà le roi du vélo et de la Sambre propre !", self.font_m, W // 2, 102, (240, 240, 240), center=True)
+                self.text(s, "Des terrils de Charleroi aux lacs de l'Eau d'Heure,", self.font_m, W // 2, 84, (240, 240, 240), center=True)
+                self.text(s, "te voilà le roi du vélo, du golf et du wakeboard !", self.font_m, W // 2, 102, (240, 240, 240), center=True)
                 self.text(s, "Le roi et la reine paient leur tournée. Santé !", self.font_m, W // 2, 120,
                           (240, 240, 240), center=True)
             self.text(s, "Bières : %d    Ennemis : %d" % (self.beers, self.score), self.font_m, W // 2, 150,
@@ -16235,16 +18615,24 @@ class Game:
         if self.menu != "levels":
             self.draw_modes(s)
             return
+        page, pages = self.menu_i // (2 * MENU_ROWS), (len(LEVEL_MENU) - 1) // (2 * MENU_ROWS) + 1
         for i, label in enumerate(LEVEL_MENU):
-            x, y = 36 + (i // MENU_ROWS) * 170, 40 + (i % MENU_ROWS) * 9.0
+            if i // (2 * MENU_ROWS) != page:
+                continue
+            x, y = 36 + (i // MENU_ROWS % 2) * 170, 40 + (i % MENU_ROWS) * 9.0
             sel = i == self.menu_i
             if sel:
                 pygame.draw.rect(s, (200, 40, 45), (x - 8, int(y) - 1, 166, 12), border_radius=3)
             self.text(s, label, self.font_s, x, int(y), (255, 235, 130) if sel else (210, 220, 230))
-        keys = "Flèches : choisir le niveau    M : son    P : pause" + ("" if WEB else "    F11 : plein écran")
+        keys = "Flèches : choisir    Page %d / %d %s    M : son" % (page + 1, pages, "(suite : flèche droite)" if page == 0 else "(retour : flèche gauche)")
         self.text(s, keys, self.font_s, W // 2, 173, (170, 180, 195), center=True)
         if (self.t // 30) % 2:
             self.text(s, "ENTRÉE pour jouer", self.font_m, W // 2, 190, (255, 255, 255), center=True)
+        if self.vip:  # le tapis rouge
+            r = pygame.Rect(W // 2 - 126, 74, 252, 50)
+            pygame.draw.rect(s, (120, 14, 30), r, border_radius=8)
+            pygame.draw.rect(s, (255, 214, 70) if (self.vip // 8) % 2 else (255, 250, 210), r, 3, border_radius=8)
+            self.text(s, "T'ES UN VIP !", self.font_b, W // 2, 100 + int(math.sin(self.vip * 0.3) * 2), (255, 226, 90), center=True)
 
     def draw_splash(self):
         """Ecran d'ouverture en pleine resolution : l'autocollant sur fond noir."""
@@ -16311,6 +18699,7 @@ class Game:
         inp.jump_held = keys[pygame.K_UP] or keys[pygame.K_SPACE] or (not typing and (keys[pygame.K_z] or keys[pygame.K_w]))
         inp.up = keys[pygame.K_UP] or (not typing and (keys[pygame.K_z] or keys[pygame.K_w]))
         inp.down = keys[pygame.K_DOWN] or (not typing and keys[pygame.K_s])
+        inp.space = keys[pygame.K_SPACE]
         if self.joy:
             ax = self.joy.get_axis(0) if self.joy.get_numaxes() else 0
             hat = self.joy.get_hat(0) if self.joy.get_numhats() else (0, 0)
@@ -16320,6 +18709,7 @@ class Game:
             inp.up = inp.up or ay < -0.4 or hat[1] > 0
             inp.down = inp.down or ay > 0.4 or hat[1] < 0
             inp.jump_held = inp.jump_held or (self.joy.get_numbuttons() > 0 and self.joy.get_button(0))
+            inp.space = inp.space or (self.joy.get_numbuttons() > 0 and self.joy.get_button(0))
         ww, wh = self.window.get_size()
         sc = min(ww / W, wh / H)
         mx, my = pygame.mouse.get_pos()
@@ -16552,7 +18942,7 @@ def bot_input(g, f):
         bot_bar(g.stage, inp, f)
     elif g.kind == "path":
         bot_path(g.stage, inp, f)
-    elif g.kind in ("arcade", "quiz", "fish", "market", "house", "party", "police", "ride", "futsal", "deco", "anthem", "cans", "palace", "concert", "sewer", "trash"):
+    elif g.kind in ("arcade", "quiz", "fish", "market", "house", "party", "police", "ride", "futsal", "deco", "anthem", "cans", "palace", "concert", "sewer", "trash", "snow", "slide", "central", "coal", "aulne", "golf", "e42", "wake"):
         g.stage.bot(inp)
     elif g.kind in ("drive", "road2"):
         st = g.stage
@@ -16622,9 +19012,9 @@ def bot_input(g, f):
 
 
 def selftest():
-    """--selftest : tout. --part=1, 2, 4, 5 ou 6 : une partie des niveaux ; 3 : les tests precis (en parallele, c'est plus rapide)."""
+    """--selftest : tout. --part=1, 2, 4, 5, 6, 7 ou 8 : une partie des niveaux ; 3 : les tests precis (en parallele, c'est plus rapide)."""
     part = next((int(a[7:]) for a in sys.argv if a.startswith("--part=")), 0)
-    if part in (0, 1, 2, 4, 5, 6):
+    if part != 3:
         selftest_play(part)
     if part in (0, 3):
         selftest_checks()
@@ -16633,7 +19023,7 @@ def selftest():
 
 def selftest_play(part):
     """Le robot joue tous les niveaux a la suite."""
-    first, last = {1: (0, 10), 2: (10, 12), 4: (12, 17), 5: (22, 26), 6: (17, 22), 7: (26, 99)}.get(part, (0, 99))
+    first, last = {1: (0, 12), 2: (12, 14), 4: (14, 19), 6: (19, 24), 5: (24, 28), 7: (28, 32), 8: (32, 99)}.get(part, (0, 99))
     random.seed(1)
     g = Game()
     out_dir = os.path.dirname(os.path.abspath(__file__))
@@ -16810,7 +19200,7 @@ def selftest_checks():
         g.update(Input())
     assert st.me.v > 0.1
     # les ecrans d'histoire attendent vraiment ENTREE
-    g.load_level(6)
+    g.load_level(LEVEL_KINDS.index("binche"))
     for _ in range(900):
         g.update(Input())
     assert g.state == "intro", g.state
@@ -16944,7 +19334,7 @@ def selftest_checks():
         cg.update(Input())
     far = [math.hypot(p["x"] - cg.car["x"], p["y"] - cg.car["y"]) - d for p, d in runners]
     assert sum(far) / len(far) > 40 and all(cg.ground(p["x"], p["y"]) == 200 for p, _d in runners), far
-    assert not g.audio.ok or all("voix_" + n in g.audio.sounds for n in ("cri", "prix3", "prix5", "prix6", "prix9", "merci")), "voix absentes"
+    assert not g.audio.ok or all("voix_" + n in g.audio.sounds for n in ("cri", "prix3", "prix5", "prix6", "prix9", "merci", "vip")), "voix absentes"
     # CVV 6 : cambrioler un magasin attire la police, repeindre la voiture l'efface
     g.load_level(LEVEL_KINDS.index("arcade"))
     city = CityGame(g.stage)
@@ -17400,7 +19790,7 @@ def selftest_checks():
     for at, free in st.rows:
         assert all(abs(o["x"] - free) > 0.5 for o in solid if abs(o["at"] - at) < 1), at
     assert len(st.rows) > 38 and max(abs(a[1] - b[1]) for a, b in zip(st.rows, st.rows[1:])) < 0.9
-    for _ in range(500):
+    for _ in range(960):
         g.update(Input())
     assert st.phase == "rapide" and st.hearts == 3, (st.phase, st.pt)
     o = solid[0]
@@ -17459,6 +19849,137 @@ def selftest_checks():
         for _ in range(100):
             g.update(Input())
         assert (st.phase == "fin") == ok and bool(st.over) != ok, (kg, st.phase, st.over)
+    # le rat et sa biere
+    g.load_level(LEVEL_KINDS.index("trash"))
+    g.state, g.lives = "play", 5
+    st = g.stage
+    st.phase, st.rat_next, st.next = "play", 1, 9999
+    g.update(Input())
+    assert st.rat and st.rat["beer"]
+    st.x, st.y, beers = st.rat["x"], st.rat["y"], g.beers
+    g.update(Input())
+    assert st.gifts == 1 and not st.rat["beer"] and g.beers == beers + 3
+    for _ in range(500):
+        g.update(Input())
+    assert st.rat is None and st.gifts == 1
+    # ---- les niveaux racontes : 5 ter, 8 bis, 27 a 32
+    def tale(kind, phase=None):
+        g.load_level(LEVEL_KINDS.index(kind))
+        g.state, g.lives = "play", 5
+        if phase:
+            g.stage.go(phase)
+        return g.stage
+
+    def keys(n=1, **kw):
+        for _ in range(n):
+            q = Input()
+            for a, v in kw.items():
+                setattr(q, a, v)
+            g.update(q)
+
+    assert len(LEVEL_KINDS) == len(LEVEL_MENU) == 36 and LEVEL_KINDS[5:8] == ["fries", "snow", "binche"] and LEVEL_KINDS[9:12] == ["drive", "slide", "bar"]
+    # un robot distrait qui ne fait rien ne gagne jamais, et ENTREE suffit pour tous les dialogues
+    for kind, first in (("snow", "neige"), ("slide", "jeu"), ("central", "tri"), ("coal", "mine"), ("aulne", "nage"), ("golf", "jeu"), ("wake", "glisse")):
+        st = tale(kind)
+        keys(600)
+        assert st.phase == st.first or kind == "aulne", (kind, st.phase)
+        for _ in range(60):
+            keys(1, start_pressed=True)
+            keys(20)
+            if st.phase == first:
+                break
+        assert st.phase == first, (kind, st.phase)
+    # la neige : pipi a cote = rate, tout couvert = gagne
+    st = tale("snow", "neige")
+    st.x, st.y, st.tank = 200.0, 150.0, 3
+    keys(6, space=True)
+    assert st.over and st.score() < st.NEED
+    st = tale("snow", "neige")
+    st.wet = [True] * len(st.wet)
+    keys(1)
+    assert st.phase == "fin"
+    # le comptoir : la chope sans M coute un coeur, celle avec M se boit, un M rate coute un coeur
+    for mine, grab, hearts, drunk in ((False, True, 2, 0), (True, True, 3, 1), (True, False, 2, 0), (False, False, 3, 0)):
+        st = tale("slide", "jeu")
+        st.wait = 9999
+        st.mugs = [{"x": float(st.HAND), "v": 2.0, "mine": mine, "st": "slide", "n": 0, "to": 276}]
+        keys(1, space_pressed=grab)
+        keys(60)
+        assert (st.hearts, st.drunk) == (hearts, drunk), (mine, grab, st.hearts, st.drunk)
+    # la centrale : chaque objet a sa place, une erreur coute un coeur
+    assert set(SORT_TO.values()) == set(ARROWS)
+    for kind, way in SORT_TO.items():
+        for press_way in ARROWS:
+            st = tale("central", "tri")
+            st.queue[0] = kind
+            keys(1, **{press_way + "_pressed": True})
+            assert (st.done, st.hearts) == ((1, 3) if press_way == way else (0, 2)), (kind, press_way)
+    # la mine : piocher remplit le wagon, le ramener le vide ; 40 morceaux et on file au four
+    st = tale("coal", "mine")
+    st.x, st.next = float(st.veins[0]["x"]), 9999
+    keys(1, space_pressed=True)
+    keys(20)
+    assert st.load == 1 and st.veins[0]["n"] == 8
+    st.load, st.sent, st.x = 10, 30, 114.0
+    keys(3, left=True)
+    assert st.sent == 40 and st.phase == "four"
+    assert sum(v["n"] for v in st.veins) >= st.GOAL, "assez de charbon dans la mine"
+    # Aulne : manger une frite, ou se la faire voler
+    st = tale("aulne", "nage")
+    st.next, st.ducks = 9999, st.ducks[:1]
+    fry = {"x0": 0, "tx": st.x, "ty": st.y, "u": 1.0, "a": 0, "mayo": False, "life": 500}
+    st.ducks[0].update(x=300.0, y=150.0)
+    st.fries = [dict(fry), dict(fry, tx=300.0, ty=150.0)]
+    keys(3)
+    assert (st.eaten, st.stolen) == (1, 1) and not st.fries
+    # le mini-golf : la balle ne sort jamais, le trou l'avale, l'etang la renvoie
+    st = tale("golf", "jeu")
+    rnd = random.Random(5)
+    for no in range(3):
+        st.start_hole(no)
+        assert st.on_grass(*st.hole["tee"]) and st.on_grass(*st.hole["cup"])
+        for _ in range(60):
+            ball = dict(st.balls[0])
+            a = rnd.uniform(0, 7)
+            ball.update(vx=math.cos(a) * st.FORCE, vy=math.sin(a) * st.FORCE, spin=rnd.uniform(-1, 1))
+            for _ in range(500):
+                r = st.roll(ball)
+                assert st.on_grass(ball["x"], ball["y"]), (no, ball)
+                if r in ("stop", "trou", "eau"):
+                    break
+            assert r in ("stop", "trou", "eau"), r
+    st.start_hole(2)
+    b = st.balls[0]
+    b.update(x=150.0, y=187.0)
+    st.strike(b, 0.0, 0.25, 0.0)
+    keys(80)
+    assert (b["x"], b["y"]) == (150.0, 187.0) and b["n"] == 1, "l'etang rend la balle"
+    # la E42 : toujours une bande libre, et le temps de changer
+    st = tale("e42")
+    for a, b in zip(st.things, st.things[1:]):
+        assert b["at"] - a["at"] > (38 if a["lane"] != b["lane"] else 30), (a, b)
+    keys(3000)
+    assert st.over, "sans tourner le volant, on n'arrive pas"
+    # le teleski : la bonne suite rapporte, la mauvaise fait tomber
+    st = tale("wake", "glisse")
+    assert len({r["kind"] for r in st.ramps}) == len(WAKE_RAMPS) and all(a["kind"] != b["kind"] for a, b in zip(st.ramps, st.ramps[1:]))
+    for good in (True, False):
+        st = tale("wake", "glisse")
+        while st.mode != "air":
+            keys(1)
+        for way in st.keys:
+            keys(1, **{(way if good else {"left": "right", "right": "left", "up": "down", "down": "up"}[way]) + "_pressed": True})
+            keys(4)
+        while st.mode == "air":
+            keys(1)
+        assert (st.score > 0, st.mode) == ((True, "eau") if good else (False, "chute")), (st.score, st.mode)
+    for score, ok in ((st.GOAL - 1, False), (st.GOAL, True)):
+        st = tale("wake", "glisse")
+        st.score, st.dist = score, st.end
+        for r in st.ramps:
+            r["used"] = True
+        keys(100)
+        assert (st.phase == "fin") == ok
     press("start_pressed")
     assert g.state == "win", g.state
 
